@@ -7,3 +7,14 @@ schema_version: "1.1"
 
 # Die Aufgabe „Briefing-Export Bot-Anhang“ läuft täglich zu dieser Uhrzeit; erst danach gilt die Datei von heute als fällig.
 export_uhrzeit: "21:41"
+
+# Tageslauf-Zeile (Kurzfassung/Telegram, nur Meldung, nie Stopp; betrieb/briefingstand.py): neuestes Briefing in daten/briefings
+# (Datum aus dem Dateinamen) mehr als so viele Kalendertage alt, fehlender Ordner oder eine ungültige, nicht quittierte Datei.
+meldung_max_alter_tage: 2
+
+# Bekannte ungültige Dateien (Jakob 30.11.2026): bleiben ungültig, werden als QUITTIERT gezeigt, lösen keinen Code 1 und keine
+# Tageslauf-Zeile aus. Jeder Eintrag: datei, grund, datum.
+quittiert:
+  - datei: 2026-11-19.json
+    grund: "altes item_key-Format ('s1-i1-indonesia') vor der Prompt-Verschärfung"
+    datum: "2026-11-30"

@@ -48,7 +48,7 @@ Das Tagesbriefing läuft als geplante Aufgaben in Claude und speichert jeden Lau
 | `ereignistyp` | `Zinsentscheid` = Notenbankentscheid oder Signale von Notenbankern zum Zinspfad; Datenveröffentlichungen sind `Konjunkturdaten` |
 | `ticker` | nur wenn eindeutig, sonst `null`; Kürzel ohne Börsenzusatz |
 | `quelle` | erste passende Artikel-URL aus dem Briefing, sonst `null`; `quellen` nennt immer die Newsletter |
-| `item_key` | `s<Abschnitt>-i<Eintrag>`, bei Sammelmeldungen `-b<Punkt>`, bei Quartalszahlen `e<Index>` |
+| `item_key` | `s<Abschnitt>-i<Eintrag>`, bei Sammelmeldungen `-b<Punkt>`, bei Quartalszahlen `e<Index>`; doppelte Schlüssel im selben Block macht die Übernahme in der Kopie eindeutig (`-d1`, `-d2` …, Original in `item_key_original`, `docs/BETRIEB.md`) |
 | `makro_kalender` | datierte Termine der 7 Folgetage, nur mit einem Datum aus einer Quelle |
 | allgemein | keine Kursprognosen, keine Kauf- oder Verkaufsempfehlungen |
 

@@ -19,7 +19,7 @@ FELDER_NACHRICHT = ["titel", "anlage", "ticker", "region", "ereignistyp", "richt
                     "wirkungsdauer", "quelle", "quellen", "block_id", "item_key", "story_id"]
 FELDER_TERMIN = ["datum", "ereignis", "region", "bedeutung"]
 DATUM = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-ITEM_KEY = re.compile(r"^(s\d+-i\d+(-b\d+)?|e\d+)$")
+ITEM_KEY = re.compile(r"^(s\d+-i\d+(-b\d+)?|e\d+)(-d\d+)?$")   # -dN: von der Übernahme eindeutig gemachte Dublette
 
 
 def pruefe(d):

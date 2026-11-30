@@ -211,3 +211,140 @@ def test_quelle_beim_zweiten_versuch_erreichbar(tmp_path, monkeypatch):
     monkeypatch.setattr(uebernahme.time, "sleep", lambda s: (pausen.append(s), quelle.mkdir(), _schreibe(quelle, GUELTIG)))
     assert uebernahme.main([]) == 0
     assert pausen == [5] and (tmp_path / "ablage" / "2026-11-10.json").exists()
+
+
+# --- Eindeutige item_keys (Jakob 30.11.2026) ---------------------------------------------------------------------------
+def _nachricht(block, key, titel="x"):
+    return {**GUELTIG["nachrichten"][0], "block_id": block, "item_key": key, "titel": titel}
+
+
+def _mit_nachrichten(*nachrichten, bloecke=("2026-11-10_0700",)):
+    d = copy.deepcopy(GUELTIG)
+    d["bloecke"] = list(bloecke)
+    d["nachrichten"] = list(nachrichten)
+    return d
+
+
+def test_mehrfachdubletten_bekommen_d1_d2_in_reihenfolge_und_original_bleibt_im_feld():
+    b = "2026-11-10_0700"
+    d = _mit_nachrichten(_nachricht(b, "s0-i0", "a"), _nachricht(b, "s0-i0", "b"), _nachricht(b, "s1-i0", "c"),
+                         _nachricht(b, "s0-i0", "d"))
+    neu, n = uebernahme.eindeutig_machen(json.dumps(d).encode("utf-8"))
+    ergebnis = json.loads(neu)["nachrichten"]
+    assert n == 2
+    assert [x["item_key"] for x in ergebnis] == ["s0-i0", "s0-i0-d1", "s1-i0", "s0-i0-d2"]
+    assert [x.get("item_key_original") for x in ergebnis] == [None, "s0-i0", None, "s0-i0"]
+    assert [x["titel"] for x in ergebnis] == ["a", "b", "c", "d"]
+    assert anhang.pruefe(json.loads(neu)) == []                       # neue Schlüssel sind gültig
+    assert not any("doppelte" in w for w in anhang.warnungen(json.loads(neu)))
+
+
+def test_dubletten_in_verschiedenen_bloecken_bleiben_unveraendert():
+    d = _mit_nachrichten(_nachricht("2026-11-10_0700", "s0-i0"), _nachricht("2026-11-10_1500", "s0-i0"),
+                         bloecke=("2026-11-10_0700", "2026-11-10_1500"))
+    roh = json.dumps(d).encode("utf-8")
+    assert uebernahme.eindeutig_machen(roh) == (roh, 0)
+
+
+def test_ohne_dubletten_und_ungueltige_dateien_bleiben_byteidentisch():
+    roh = json.dumps(GUELTIG, indent=4).encode("utf-8")
+    assert uebernahme.eindeutig_machen(roh) == (roh, 0)
+    kaputt = b"{kaputt"
+    assert uebernahme.eindeutig_machen(kaputt) == (kaputt, 0)
+    b = "2026-11-10_0700"
+    ungueltig = _mit_nachrichten(_nachricht(b, "s1-i1-indonesia"), _nachricht(b, "s1-i1-indonesia"))   # Fall 2026-11-19
+    roh = json.dumps(ungueltig).encode("utf-8")
+    assert uebernahme.eindeutig_machen(roh) == (roh, 0)
+
+
+def test_format_bleibt_erhalten():
+    b = "2026-11-10_0700"
+    d = _mit_nachrichten(_nachricht(b, "s0-i0"), _nachricht(b, "s0-i0"))
+    kompakt = json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    assert b"\n" not in uebernahme.eindeutig_machen(kompakt)[0]
+    eingerueckt = (json.dumps(d, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+    neu = uebernahme.eindeutig_machen(eingerueckt)[0]
+    assert neu.startswith(b'{\n "') and neu.endswith(b"\n")
+
+
+def test_uebernehmen_macht_nur_die_kopie_eindeutig_und_zweiter_lauf_aendert_nichts(tmp_path):
+    quelle, ablage = tmp_path / "drive", tmp_path / "ablage"
+    quelle.mkdir()
+    b = "2026-11-10_0700"
+    _schreibe(quelle, _mit_nachrichten(_nachricht(b, "s0-i0"), _nachricht(b, "s0-i0")))
+    original = (quelle / "2026-11-10.json").read_bytes()
+    assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "neu", "1 Schlüssel eindeutig gemacht")]
+    assert (quelle / "2026-11-10.json").read_bytes() == original       # Drive unverändert
+    kopie = (ablage / "2026-11-10.json").read_bytes()
+    assert [x["item_key"] for x in json.loads(kopie)["nachrichten"]] == ["s0-i0", "s0-i0-d1"]
+    assert anhang.pruefe_datei(ablage / "2026-11-10.json") == ("gültig", [])
+    assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "unverändert", "1 Schlüssel eindeutig gemacht")]
+    assert (ablage / "2026-11-10.json").read_bytes() == kopie
+
+
+def test_alte_kopie_wird_einmal_nachgezogen_ohne_geaendert_warnung(tmp_path):
+    quelle, ablage = tmp_path / "drive", tmp_path / "ablage"
+    quelle.mkdir()
+    ablage.mkdir()
+    b = "2026-11-10_0700"
+    _schreibe(quelle, _mit_nachrichten(_nachricht(b, "s0-i0"), _nachricht(b, "s0-i0")))
+    (ablage / "2026-11-10.json").write_bytes((quelle / "2026-11-10.json").read_bytes())      # Kopie von vor der Änderung
+    assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "nachgezogen", "1 Schlüssel eindeutig gemacht")]
+    assert uebernahme.uebernehmen(quelle, ablage)[0][1] == "unverändert"
+
+
+def test_echte_aenderung_der_quelle_bleibt_geaendert(tmp_path):
+    quelle, ablage = tmp_path / "drive", tmp_path / "ablage"
+    quelle.mkdir()
+    b = "2026-11-10_0700"
+    d = _mit_nachrichten(_nachricht(b, "s0-i0"), _nachricht(b, "s0-i0"))
+    _schreibe(quelle, d)
+    uebernahme.uebernehmen(quelle, ablage)
+    d["erstellt_um"] = "2026-11-10T22:00:00+01:00"
+    _schreibe(quelle, d)
+    assert uebernahme.uebernehmen(quelle, ablage)[0][1] == "geändert"
+
+
+# --- Quittierte ungültige Dateien, Protokoll --------------------------------------------------------------------------
+def _main_mit_quittung(tmp_path, monkeypatch, quittiert):
+    quelle = tmp_path / "drive"
+    quelle.mkdir()
+    (quelle / "2026-11-19.json").write_text("{kaputt", encoding="utf-8")
+    monkeypatch.setattr(uebernahme, "lade_konfiguration", lambda name: {
+        "quelle": str(quelle), "ablage": "ablage", "export_uhrzeit": "21:41", "quittiert": quittiert})
+    monkeypatch.setattr(uebernahme, "PROJEKT_WURZEL", tmp_path)
+
+
+QUITTUNG = [{"datei": "2026-11-19.json", "grund": "altes Format", "datum": "2026-11-30"}]
+
+
+def test_quittierte_ungueltige_datei_bleibt_ungueltig_aber_kein_code_1(tmp_path, monkeypatch, capsys):
+    _main_mit_quittung(tmp_path, monkeypatch, QUITTUNG)
+    assert uebernahme.main([]) == 0
+    aus = capsys.readouterr().out
+    assert "QUITTIERT: 2026-11-19.json" in aus and "altes Format" in aus and "UNGÜLTIG" not in aus
+    assert anhang.pruefe_datei(tmp_path / "ablage" / "2026-11-19.json")[0] == "ungültig"
+
+
+def test_nicht_quittierte_ungueltige_datei_gibt_code_1(tmp_path, monkeypatch, capsys):
+    _main_mit_quittung(tmp_path, monkeypatch, [])
+    assert uebernahme.main([]) == 1
+    assert "UNGÜLTIG: 2026-11-19.json" in capsys.readouterr().out
+
+
+def test_quittung_gilt_nur_fuer_die_genannte_datei(tmp_path, monkeypatch):
+    _main_mit_quittung(tmp_path, monkeypatch, [{"datei": "2026-11-18.json", "grund": "x", "datum": "2026-11-30"}])
+    assert uebernahme.main([]) == 1
+
+
+def test_protokoll_haengt_an_logdatei_an_und_faengt_fehler_ab(tmp_path, monkeypatch):
+    _main_mit_quittung(tmp_path, monkeypatch, QUITTUNG)
+    logdatei = tmp_path / "betrieb" / "briefing_uebernahme.log"
+    monkeypatch.setattr(uebernahme, "PROTOKOLL", logdatei)
+    assert uebernahme.main(["--protokoll"]) == 0
+    assert uebernahme.main(["--protokoll"]) == 0
+    log = logdatei.read_text(encoding="utf-8")
+    assert log.count("=== Briefing-Übernahme") == 2 and "Ausgang 0" in log
+    monkeypatch.setattr(uebernahme, "lauf", lambda ohne_kopie: 1 / 0)
+    assert uebernahme.main(["--protokoll"]) == 3
+    assert "ZeroDivisionError" in logdatei.read_text(encoding="utf-8")
