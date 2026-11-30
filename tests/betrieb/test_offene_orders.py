@@ -5,7 +5,6 @@ buchte sie als abgelehnt. Eine bei IBKR offene Order, die im Journal fehlt oder 
 Sofortmeldung und einen Protokolleintrag; nichts wird storniert."""
 from datetime import datetime
 
-from test_oberflaeche import JournalAttrappe, _erg, wurzel  # noqa: F401
 from test_read_only import ALLE_AN, ReadOnlyBroker, _freigebbar
 from test_tageslauf import ABEND, kurse_attrappe, lauf, umgebung  # noqa: F401
 from tradingbot.betrieb import benachrichtigung as bn

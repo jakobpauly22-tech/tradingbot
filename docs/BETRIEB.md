@@ -1,6 +1,6 @@
 # Betrieb (Paper Trading) – Abweichungen und Festlegungen
 
-Ablauf am Abend: `docs/BETRIEB_ABEND.md`.
+Ablauf am Abend: Abschnitt „Ablauf am Abend“ unten.
 
 ## Abweichungen zum Backtest
 
@@ -238,6 +238,77 @@ Stops und alle übrigen Sperren bleiben unverändert.
     prüft damit die Tage ab 04.11. und schlägt den nachgeholten EUNN-Stop und EUNK neu vor.
   - Alle 41 bei IBKR angekommenen Orders standen schon korrekt als „gesendet“ mit Order-ID im Journal.
 
+## Ablauf am Abend (übernommen aus `docs/BETRIEB_ABEND.md`, entfernt 30.11.2026)
+
+Stand der Freischaltung: Am 03.11.2026 hat Jakob das Senden global eingeschaltet, je Buch zuerst nur **real** und
+**crossover**. Am 04.11.2026 folgten Fundamental A, Fundamental B und Momentum, am 15.11.2026 regime
+(`config/betrieb.yaml`, `buecher.<buch>.senden_freigeschaltet`). Nicht freigeschaltete Bücher zeigen ihre Vorschläge,
+sind aber nicht freigebbar.
+
+### Ablauf
+
+1. **IB Gateway starten** und mit dem Paper-Konto anmelden (Port 4002, nur 127.0.0.1). **Read-Only bleibt zunächst an.**
+2. **Ab 18 Uhr `Tageslauf_neu.bat`** starten. Der Tageslauf liest die Ausführungen, gleicht die Bestände ab und rechnet
+   die Vorschläge. Dafür reicht Read-Only. Im Protokoll sollten „Gateway verbunden, Konto DU…“ und „Journal gesichert: …“
+   stehen. Steht dort „Journal NICHT gesichert“, ist `JOURNAL_BACKUP_DIR` in `.env` nicht gesetzt.
+3. **Vorschläge prüfen:** Übersicht je Buch und Detailbereich je Vorschlag. Real: einzeln auswählen; Skalierungsbücher:
+   Sammelfreigabe je Buch.
+4. **Read-Only im Gateway erst unmittelbar vor der ersten Freigabe ausschalten** (Gateway: Konfiguration → API →
+   Einstellungen → „Read-Only API“ abwählen → Übernehmen). Das Fenster bleibt dabei offen. Danach **„Status prüfen“**:
+   Erst wenn die Lampe „Schreibzugriff“ grün zeigt, ist „Freigeben und senden“ bedienbar. Vor dem Senden verbindet sich
+   der Bot neu, liest die Ausführungen ein und gleicht erneut ab.
+5. **„Freigeben und senden“** drücken und bestätigen. Vor dem Senden prüft der Bot den Schreibzugriff zusätzlich selbst
+   (seit 10.11.2026). Ist Read-Only noch an, wird **nichts** an IBKR übergeben, auch kein Tausch, und es erscheint
+   „Read-Only im Gateway ist aktiv – bitte ausschalten und Tageslauf neu starten“. Die Freigaben bleiben bis 24 Uhr
+   gültig. Das Protokoll zeigt je Order „von IBKR angenommen (Order …)“ oder den Grund der Ablehnung. Während des
+   Sendens bleibt das Fenster bedienbar, lässt sich aber nicht schließen; **nicht schließen**, bis „Verbindung zum
+   Gateway getrennt“ im Protokoll steht.
+6. **Nach dem Senden** Read-Only im Gateway wieder einschalten. Das Fenster schließen.
+
+Probe: `Tageslauf_Probe_neu.bat` rechnet auf einer Kopie des echten Journals, Gateway nur lesend, sendet nie, kein
+Messbeginn. Read-Only darf dabei an bleiben. Eine Probe auf dem eigenen Probe-Journal (`daten/betrieb/probe`) gibt es
+nur noch über die Konsole (`tools/tageslauf.py --probe` mit Fenster oder `--probe --ohne-fenster`).
+
+### Was technisch dahintersteht
+
+- Beim Verbinden ruft der Bot Positionen, offene Orders, Kontodaten und Ausführungen ab (reqExecutions, auch unter
+  Read-Only erlaubt). Den Abruf abgeschlossener Orders (ReqCompletedOrders) beim Verbinden schaltet der Bot seit dem
+  03.11.2026 ab. Er wird dafür nicht gebraucht, und IBKR hat ihn unter Read-Only als Schreibzugriff abgelehnt. Der
+  Abgleich hängt also nicht davon ab, ob Read-Only an oder aus ist. Fehlermeldungen des Gateways landen als
+  „(kein Abbruch) Gateway-Meldung …“ im Protokoll. Die Prüfung vor dem Senden nutzt ReqCompletedOrders dagegen gezielt
+  als Probe (Abschnitt „Read-Only-Vorfall 09.11.2026“).
+- Unter Read-Only lehnt das Gateway auch ReqOpenOrders ab (Meldung 321). Bis Read-Only aus ist, sieht der Bot keine
+  offenen Orders bei IBKR. Den Schutz vor Doppelorders übernimmt dann das Journal (Orders unterwegs).
+- **Laufsperre:** Solange ein Tageslauf-Fenster offen ist, verweigert ein zweiter Start desselben Journals den Lauf
+  (Sperrdatei `daten/betrieb/tageslauf.sperre`, Probe getrennt). Nach einem Absturz wird die Sperre automatisch
+  übernommen, weil der eintragende Prozess nicht mehr läuft.
+- **Orders unterwegs:** Gesendete, noch nicht ausgeführte Orders reservieren die Kasse (Limit plus höchstens 1 % Gebühr)
+  und sperren neue Vorschläge für denselben Titel im selben Buch. Ein zweiter Tageslauf am selben Abend wiederholt
+  keine Käufe. Am nächsten Abend werden sie entweder als Ausführung eingelesen oder, wenn nicht ausgeführt, als
+  „verfallen“ markiert. Danach ist der Titel wieder frei.
+- **1-%-Regel vom Limit:** Satellite-Käufe riskieren höchstens 1 % des Buchwerts, gemessen vom Limit als schlechtestem
+  Einstiegskurs bis zum Stop. Die Stückzahl wird schon im Vorschlag entsprechend begrenzt.
+
+### Korrektur nach dem ersten Sendeversuch (03.11.2026)
+
+- Der erste Versuch um 20:47 scheiterte: Die Orders 3–7 wurden mit dem Xetra-Kürzel als IBKR-Symbol gesendet (conId 0).
+  IBKR führt EUNM als „IEMA“ und EUNN als „IJPA“ und lehnte mit Fehler 200 ab; das Protokoll meldete trotzdem
+  „gesendet“. Das Journal ist korrigiert: Die Orders sind „abgelehnt“ und der Messbeginn ist zurückgesetzt
+  (`tools/journal_korrektur_20261103.py`).
+- Seitdem gilt:
+  - Vor jedem Senden wird der Kontrakt qualifiziert (`config/kontrakte.yaml`, erzeugt mit `tools/kontrakte_pruefen.py`).
+    Bei unbekanntem Kontrakt wird nicht gesendet, und der Vorschlag bekommt ein Veto „Kontrakt unbekannt“.
+  - „Gesendet“ erst bei Annahme durch IBKR (PreSubmitted, Submitted). Eine Ablehnung wird „abgelehnt“ mit Fehlertext,
+    ohne Reservierung. Bleibt nach 8 s jede Antwort aus, wird die Order „unbestätigt“: Sie reserviert die Kasse und ist
+    im Gateway bzw. Client Portal zu prüfen.
+  - Der Messbeginn eines Buchs beginnt erst mit seiner ersten angenommenen Order.
+
+### Am nächsten Abend
+
+Ausführungen und Abgleich prüfen: Stimmt der Abgleich („Bestände aller Bücher stimmen mit IBKR überein“), und sind die
+Ausführungen plausibel (Preis ≤ Limit, Gebühr)? Nach dieser Prüfung hat Jakob am 04.11.2026 die übrigen Bücher
+freigeschaltet; für neu freizuschaltende Bücher gilt dieselbe Prüfung.
+
 ## Neue Oberfläche des Tageslaufs (Jakob 10.11.2026)
 
 - **Variante A: Tkinter mit ttk**, Theme sv-ttk 2.6.1 (reines Python/Tcl, unter Python 3.15/Tk 9.0 geprüft; Extra
@@ -247,8 +318,8 @@ Stops und alle übrigen Sperren bleiben unverändert.
   - `Tageslauf_neu.bat` (`tools/tageslauf.py --neu`): echtes Journal.
   - `Tageslauf_Probe_neu.bat` (`--neu --kopie`): Probe auf einer Kopie des echten Journals, Gateway nur lesend, sendet
     nie.
-  - Die alte Oberfläche (`Tageslauf.bat`, `betrieb/oberflaeche.py`) bleibt Reserve. Umgestellt wird erst nach einem
-    sauberen Probelauf und einem echten Abend mit der neuen Oberfläche.
+  - Die alte Oberfläche (`Tageslauf.bat`, `Tageslauf_Probe.bat`, `betrieb/oberflaeche.py`) ist am 30.11.2026 entfernt
+    (Jakob). `--neu` bleibt als Schalter ohne Wirkung, damit die beiden `_neu.bat` unverändert laufen.
 - **Nur Darstellung:** Die Daten kommen aus `betrieb/ansicht.py` (nur lesend). Freigabe und Senden laufen unverändert
   über `freigeben_und_senden`. Wählbar ist wie bisher: ohne Veto, in freigeschalteten Büchern (Probe: alle), Realbuch
   einzeln, Skalierungsbücher als Sammelfreigabe. Neu im Laufergebnis, nur zur Anzeige: Signaltage (Xetra/NYSE), letzte

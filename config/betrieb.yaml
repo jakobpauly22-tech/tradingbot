@@ -122,7 +122,7 @@ daten:
   betriebsbereich: daten/betrieb
   kursquelle: yahoo                    # kein Xetra-Marktdaten-Abo bei IBKR (Jakob 02.11.2026)
   # Messbeginn je Buch = Tag der ersten Freigabe, im Journal festgehalten (02.11.2026)
-  # Freigaben im Probe-Modus (Tageslauf_Probe.bat) oder bei ausgeschaltetem Senden zählen nie als Messbeginn (03.11.2026)
+  # Freigaben im Probe-Modus (Tageslauf_Probe_neu.bat, tools/tageslauf.py --probe) oder bei ausgeschaltetem Senden zählen nie als Messbeginn (03.11.2026)
 
 benachrichtigung:
   # Jakob 12.11.2026 (tradingbot/betrieb/benachrichtigung.py): (a) Kurzfassung nach jedem echten Tageslauf, (b) Erinnerung,
@@ -156,7 +156,7 @@ journal:
   konto_anzeige: gekuerzt              # Kontonummer nur gekürzt (z.B. „DUR3…“)
 
 bedienung:
-  start: Tageslauf.bat                 # Doppelklick, ohne Terminal: Tageslauf und Freigabe in einem Fenster
+  start: Tageslauf_neu.bat             # Doppelklick, ohne Terminal: Tageslauf und Freigabe in einem Fenster
   gateway_pruefen_vor_senden: true     # nicht verbunden → sauber abbrechen, Vorschläge bleiben bis 24 Uhr freigebbar
 
 sec_meldungen:                         # SEC-Aktualisierung Schritt 3 (Festlegung Jakob 23.11.2026, docs/BETRIEB.md); nur Meldung, nie Stopp

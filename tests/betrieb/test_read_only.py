@@ -3,7 +3,6 @@ Senden prüfen, bei Read-Only nichts an IBKR übergeben (auch keinen Tausch), kl
 
 import pytest
 
-from test_oberflaeche import JournalAttrappe, _erg, wurzel  # noqa: F401
 from test_tageslauf import ABEND, AN, BrokerAttrappe, kurse_attrappe, lauf, umgebung  # noqa: F401
 from tradingbot.betrieb.tageslauf import READ_ONLY_MELDUNG, freigeben_und_senden, ist_read_only_ablehnung
 from tradingbot.broker.basis import SendeErgebnis
@@ -114,23 +113,3 @@ def test_schreibzugriff_ohne_order(tmp_path, verhalten, ok, text):
     erg = b.schreibzugriff()
     assert erg[0] is ok and text in erg[1] and ib.orders == [] and ib.RequestTimeout == 0
 
-
-# --- Fenster: Ablehnung oder Fehler beendet es nie -----------------------------------------------------------------------
-def test_fenster_ueberlebt_fehler_beim_senden(wurzel, monkeypatch):  # noqa: F811
-    from tradingbot.betrieb import oberflaeche
-    from tradingbot.betrieb.oberflaeche import Freigabefenster
-    meldungen = []
-    monkeypatch.setattr(oberflaeche.messagebox, "askyesno", lambda *a, **k: True)
-    monkeypatch.setattr(oberflaeche.messagebox, "showerror", lambda *a, **k: meldungen.append(("fehler", a)))
-    monkeypatch.setattr(oberflaeche.messagebox, "showwarning", lambda *a, **k: meldungen.append(("warnung", a)))
-
-    def kaputt(ids):
-        raise RuntimeError("Gateway weg")
-    erg = _erg(10)
-    f = Freigabefenster(wurzel, erg, JournalAttrappe(), lade_konfiguration("betrieb"), probe=True, senden_fn=kaputt)
-    next(var for vid, var in f.auswahl.items()).set(True)
-    f.senden()                                                                         # keine Ausnahme
-    assert meldungen and meldungen[0][0] == "fehler" and "Gateway weg" in f.protokoll.get("1.0", "end")
-    f.senden_fn = lambda ids: [f"{READ_ONLY_MELDUNG} (Fehler 321). Nichts gesendet."]
-    f.senden()
-    assert meldungen[-1][0] == "warnung"

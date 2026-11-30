@@ -1,16 +1,18 @@
-r"""Tageslauf und Freigabe des Paper Tradings (Bedienung per Doppelklick auf Tageslauf.bat, ohne Terminal).
+r"""Tageslauf und Freigabe des Paper Tradings (Bedienung per Doppelklick auf Tageslauf_neu.bat, ohne Terminal).
 
 Ablauf: Fenster öffnen → Tageslauf rechnen (Betriebsmodus, protokolliert) → Vorschläge je Buch mit These und Urteil des
 Risk-Managers anzeigen → Freigabe (Realbuch einzeln je Order, Skalierungsbücher als Sammelfreigabe je Buch) → Senden
 über das IB Gateway (nur wenn alle Riegel offen sind; `senden_freigeschaltet` steht bis zu Jakobs Freigabe auf aus).
 
+Das Fenster ist immer die Oberfläche aus betrieb/oberflaeche_neu.py; die alte Oberfläche ist seit 30.11.2026 entfernt.
+`--neu` wird weiter angenommen (die .bat-Dateien übergeben es), wirkt aber nicht mehr.
+
 Aufrufe:
-  Tageslauf.bat                 Fenster (pythonw, ohne Konsole), echtes Journal, Freigabe 18–24 Uhr
-  Tageslauf_Probe.bat           Fenster im Probe-Modus: Probe-Journal (daten/betrieb/probe), jederzeit bedienbar, sendet nie,
-                                setzt nie einen Messbeginn
+  Tageslauf_neu.bat             Fenster (pythonw, ohne Konsole), echtes Journal, Freigabe 18–24 Uhr
+  Tageslauf_Probe_neu.bat       Fenster auf einer Kopie des echten Journals (--neu --kopie), Gateway nur lesend, sendet nie
+  .venv\Scripts\python tools\tageslauf.py --probe                  Fenster auf dem Probe-Journal (daten/betrieb/probe),
+                                jederzeit bedienbar, sendet nie, setzt nie einen Messbeginn
   .venv\Scripts\python tools\tageslauf.py --probe --ohne-fenster   Probelauf als Bericht auf der Konsole und in daten/betrieb/probe/
-  Tageslauf_neu.bat             neue Oberfläche (--neu), echtes Journal; Tageslauf_Probe_neu.bat: neue Oberfläche auf einer
-                                Kopie des echten Journals (--neu --kopie), sendet nie
   .venv\Scripts\python tools\tageslauf.py --kopie                   Probelauf aller Bücher auf einer Kopie des echten Journals
                                 (Gateway nur lesend, sendet nie, keine Sicherung; Kopie und Bericht in daten/betrieb/probe/)
 """
@@ -176,53 +178,21 @@ def _ohne_fenster(probe: bool, kopie: bool = False) -> int:
     return 0
 
 
-def fenster(probe: bool = False, neu: bool = False, kopie: bool = False) -> int:
-    """`neu`: neue Oberfläche (betrieb/oberflaeche_neu.py, 10.11.2026); die alte bleibt Reserve, bis Jakob umstellt.
+def fenster(probe: bool = False, kopie: bool = False) -> int:
+    """Fenster des Tageslaufs (betrieb/oberflaeche_neu.py; die alte Oberfläche ist seit 30.11.2026 entfernt).
     `kopie`: Probe-Fenster auf einer Kopie des echten Journals (Gateway nur lesend, sendet nie)."""
     import tkinter as tk
     from tkinter import messagebox
-
-    from tradingbot.betrieb.oberflaeche import Freigabefenster
 
     betrieb = lade_konfiguration("betrieb")
     wurzel = tk.Tk()
     hinweise: list[str] = []
     try:
         with laufsperre(sperrdatei(probe), zweck="Probefenster" if probe else "Tageslauf-Fenster", meldungen=hinweise):
-            if neu:
-                return _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise)
-            return _fenster(tk, messagebox, Freigabefenster, betrieb, wurzel, probe, hinweise)
+            return _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise)
     except LaufGesperrt as f:
         messagebox.showerror("Tageslauf läuft schon", str(f))
         return 2
-
-
-def _fenster(tk, messagebox, Freigabefenster, betrieb, wurzel, probe, hinweise) -> int:
-    try:
-        erg, journal, broker = rechnen(probe=probe)
-        erg.meldungen = hinweise + erg.meldungen
-        melden_nach_lauf(erg, journal, betrieb, probe)
-    except Exception as f:  # noqa: BLE001
-        fehler_melden("Tageslauf", f, betrieb, probe)
-        messagebox.showerror("Tageslauf fehlgeschlagen", traceback.format_exc()[-1500:])
-        return 1
-
-    def senden_fn(ids):
-        with betriebsmodus("Probe-Freigabe" if probe else "Freigabe"):
-            if probe:
-                return freigeben_und_senden(journal, ids, None, datetime.now(BERLIN), probe=True)
-            from tradingbot.broker.ibkr import IbkrBroker
-            start = datetime.now()
-            m = freigeben_und_senden(journal, ids, broker or IbkrBroker(betrieb, PROJEKT_WURZEL), datetime.now(BERLIN),
-                                     fortschritt=wurzel.update)             # Fenster bleibt während des Sendens bedienbar
-            return senden_melden(journal, ids, start, m, betrieb)
-
-    Freigabefenster(wurzel, erg, journal, betrieb, probe=probe, senden_fn=senden_fn)
-    wurzel.mainloop()
-    if broker:
-        broker.trennen()
-    journal.schliessen()
-    return 0
 
 
 def _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise) -> int:
@@ -278,7 +248,8 @@ def main() -> int:
     a.add_argument("--probe", action="store_true", help="eigenes Probe-Journal, keine Sicherung, sendet nie")
     a.add_argument("--ohne-fenster", action="store_true")
     a.add_argument("--kopie", action="store_true", help="Probelauf auf einer Kopie des echten Journals (nur lesend, ohne Fenster)")
-    a.add_argument("--neu", action="store_true", help="neue Oberfläche (10.11.2026); mit --kopie als Probe-Fenster auf einer Kopie")
+    a.add_argument("--neu", action="store_true", help="ohne Wirkung (die neue Oberfläche ist seit 30.11.2026 die einzige); "
+                   "bleibt für Tageslauf_neu.bat und Tageslauf_Probe_neu.bat; mit --kopie als Probe-Fenster auf einer Kopie")
     arg = a.parse_args()
     logging.basicConfig(level=logging.WARNING)
     if arg.probe or arg.kopie:
@@ -293,8 +264,8 @@ def main() -> int:
 
 
 def _starten(arg) -> int:
-    if arg.neu:
-        return fenster(probe=arg.probe or arg.kopie, neu=True, kopie=arg.kopie)
+    if arg.neu:                                       # Tageslauf_neu.bat und Tageslauf_Probe_neu.bat (unverändert)
+        return fenster(probe=arg.probe or arg.kopie, kopie=arg.kopie)
     if arg.kopie:
         return ohne_fenster(True, kopie=True)
     if arg.ohne_fenster:

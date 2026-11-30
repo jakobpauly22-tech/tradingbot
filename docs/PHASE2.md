@@ -76,5 +76,5 @@ geändert. Begründung:
 
 **Freischaltung (Jakob, 03.11.2026):** Senden global an, zunächst nur für die Bücher real und crossover; Fundamental A,
 Fundamental B und Momentum bleiben gesperrt, bis die ersten Ausführungen und der Abgleich geprüft sind. Ablauf am Abend:
-`docs/BETRIEB_ABEND.md`.
+`docs/BETRIEB.md`, Abschnitt Ablauf am Abend.
 

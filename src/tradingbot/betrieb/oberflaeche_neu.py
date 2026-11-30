@@ -12,7 +12,7 @@ Die Fußleiste mit Auswahlzähler und „Freigeben und senden“ ist immer sicht
 „Status prüfen“ grün zeigt.
 
 Nur Darstellung: Daten aus betrieb/ansicht.py, Freigabe und Senden über `senden_fn` (tageslauf.freigeben_und_senden,
-unverändert). Die alte Oberfläche (betrieb/oberflaeche.py, Tageslauf.bat) bleibt Reserve, bis Jakob umstellt.
+unverändert). Die alte Oberfläche ist seit 30.11.2026 entfernt; dies ist das einzige Fenster.
 """
 from __future__ import annotations
 
