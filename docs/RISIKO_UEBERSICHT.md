@@ -181,6 +181,9 @@ ausgewiesen, der mit Ersatz gerechnet ist. Über 25 % gilt der VaR des Buchs als
   - **Lücke (A1):** nie mit 0 % gerechnet; Prozentwerte immer auf den ganzen Buchwert, Lücke daneben in EUR und %.
     Status: nicht berechenbar (Kurs fehlt) > nicht aussagekräftig (Lücke > 25 %, die Zusammenfassung zeigt dann keine
     Prozentzahl) > unvollständig (Lücke > 0) > eingeschränkt (Ersatz > 25 %) > ok.
+  - **Ergänzung A1 (Jakob 30.11.2026, nach dem ersten Lauf):** „nicht aussagekräftig“ auch, wenn die Lücke mehr als 50 %
+    des Positionswerts (Buchwert ohne Kasse) ausmacht; Anzeige „nicht aussagekräftig (Positionen x % Lücke)“. Gilt auch
+    für die Blöcke. Anlass: crossover 2008, Lücke 22 % des Buchwerts, aber 100 % der Positionen, zeigte „0,00 €“.
   - **2008 (A2):** EUR-Betrag = heutiger Wert × USD-Rendite, immer mit dem Kennzeichen „USD-Sicht ohne Währungseffekt“;
     Fremdwährungskasse 0 %. Feste Zeile in der Werkzeug-Zusammenfassung (Jakob 30.11.2026):
     „2008: nur US-Index-Näherung (_SP500TR, USD-Sicht). Bücher ohne US-Bezug nicht abbildbar. Keine Aussage über das Gesamtportfolio.“
@@ -195,7 +198,9 @@ ausgewiesen, der mit Ersatz gerechnet ist. Über 25 % gilt der VaR des Buchs als
     oder Ausführungsprobleme; Kasse 0 %; Kurse auf Xetra-Tage vorgetragen; Ersatzreihen ohne Beta.
   - Ablage (A5): Format und Schreibfunktion für `daten/betrieb/risiko/stress.parquet` (eine Zeile je Stichtag × Buch/Block
     × Szenario × Kennzahl) stehen; geschrieben wird erst ab Schritt 4 im Tageslauf. Das Werkzeug schreibt nur die
-    Handrechnungs-CSV, immer in die eigene Schicht `daten/betrieb/probe/risiko/` (jeder Lauf leert sie).
+    Handrechnungs-CSV, in den eigenen Ordner `daten/betrieb/probe/risiko/handrechnung/<Stichtag>/` (jeder Lauf leert
+    `daten/betrieb/probe/risiko/`). Hinweis Pfade (30.11.2026): Dateien, die über `schreibpfad` in eine Schicht gehen,
+    spiegeln den Baum unter `daten/` (z. B. `<Schicht>/betrieb/risiko/stress.parquet`); das ist kein doppelter Pfad.
 
 ## 8. Schwellen und Meldungen
 

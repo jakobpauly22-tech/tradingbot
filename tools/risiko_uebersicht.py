@@ -5,7 +5,7 @@ Schritt 3, Jakob 30.11.2026). Reine Auswertung, keine Wirkung auf Vorschläge, U
 - Läuft in einer eigenen Schicht `daten/betrieb/probe/risiko/` (jeder Lauf leert sie zuerst): Alles Schreiben, auch die
   Journal-Kopie, das Protokoll der Betriebsfreigabe und die CSV, landet dort. Betriebsdaten bleiben byteweise unverändert.
 - `--csv`: je Buch/Block und Szenario zwei Dateien für die Handrechnung (Posten und Tagespfad), Trennzeichen „;“,
-  Dezimalkomma, unter `<Schicht>/betrieb/risiko/handrechnung/<Stichtag>/`.
+  Dezimalkomma, unter `daten/betrieb/probe/risiko/handrechnung/<Stichtag>/` (eigene Ausgabe, kein gespiegelter Pfad).
 
   .venv\Scripts\python tools\risiko_uebersicht.py [--stichtag JJJJ-MM-TT] [--csv]
 """
@@ -71,26 +71,29 @@ def zeile(e) -> str:
 
     if e.status == rs.NICHT_BERECHENBAR:
         return f"  {e.name:28s} {e.szenario}  nicht berechenbar"
-    guv = "nicht aussagekräftig" if e.status == rs.NICHT_AUSSAGEKRAEFTIG else f"{_e(e.guv_eur)} ({_p(e.guv_prozent)})"
+    if e.status != rs.NICHT_AUSSAGEKRAEFTIG:
+        guv = f"{_e(e.guv_eur)} ({_p(e.guv_prozent)})"
+    elif e.luecke_anteil > rs.LUECKE_SCHWELLE:
+        guv = "nicht aussagekräftig"
+    else:
+        guv = f"nicht aussagekräftig (Positionen {e.luecke_anteil_positionen * 100:.0f} % Lücke)"
     mdd = "–" if e.status == rs.NICHT_AUSSAGEKRAEFTIG else f"{_e(e.mdd_eur)} ({_p(e.mdd_prozent)}, Tief {e.tief_tag:%d.%m.%Y})"
     s10 = "–" if e.status == rs.NICHT_AUSSAGEKRAEFTIG else f"{_e(e.schlechteste_10t_eur)}"
     v = {} if e.status == rs.NICHT_AUSSAGEKRAEFTIG else e.vergleich
     vgl = (f"VaR10/99 {_e(-v['var_10_99_eur']) if v else '–'}, ES10/99 {_e(-v['es_10_99_eur']) if v else '–'}; "
            f"MDD = {_f(v.get('mdd_zu_es'))} ES, schl. 10 T = {_f(v.get('schlechteste_10t_zu_var'))} VaR") if v else "VaR-Vergleich –"
-    return (f"  {e.name:28s} {e.szenario}  Wert {_e(e.buchwert_eur).lstrip("+"):>12s}  GuV {guv:<28s} MDD {mdd:<42s} "
+    return (f"  {e.name:28s} {e.szenario}  Wert {_e(e.buchwert_eur).lstrip("+"):>12s}  GuV {guv:<50s} MDD {mdd:<42s} "
             f"schl. 10 T {s10:<12s} Ersatz {_p(e.ersatz_anteil, 0):>6s}  Lücke {_p(e.luecke_anteil, 0):>6s}  "
             f"[{e.status}{', ' + e.sicht + '-Sicht' if e.sicht != 'EUR' else ''}]  {vgl}")
 
 
 def csv_schreiben(e, ordner: Path) -> list[Path]:
-    from tradingbot.daten.schicht import schreibpfad
-
     name = e.name.replace(" ", "_")
     pfade = []
     for teil, df, index in (("posten", e.posten, False), ("pfad", e.pfad, True)):
         if df is None:
             continue
-        ziel = schreibpfad(ordner / f"{e.szenario}_{name}_{teil}.csv")
+        ziel = ordner / f"{e.szenario}_{name}_{teil}.csv"
         ziel.parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(ziel, sep=";", decimal=",", index=index, encoding="utf-8-sig", float_format="%.10g")
         pfade.append(ziel)
@@ -159,7 +162,7 @@ def main() -> int:
             print(f"  Buchwert {buch}: Übersicht {_e(b.wert_eur)}, gespeichert {_e(z['wert']) if z else '–'}"
                   + (f"  ← {meldung}" if meldung else ""))
 
-        ordner = PROJEKT_WURZEL / "daten" / "betrieb" / "risiko" / "handrechnung" / f"{stichtag:%Y-%m-%d}"
+        ordner = schicht / "handrechnung" / f"{stichtag:%Y-%m-%d}"     # Ausgabe des Werkzeugs, kein gespiegelter Betriebspfad
         alle, pfade, hinweise = [], [], []
         for sz in szenarien:
             print(f"\nSzenario {sz.name}: {sz.von:%d.%m.%Y} bis {sz.bis:%d.%m.%Y} ({sz.begruendung}; Sicht {sz.sicht})")
@@ -170,6 +173,7 @@ def main() -> int:
                 for b in gruppe.values():
                     v = rv.var_es(b, kurse, stichtag, etfs=etfs, vorgaenger=vorg)
                     e = rs.stress(b, sz, kurse, etfs=etfs, vorgaenger=vorg, var_erg=v, luecke_schwelle=sk["luecke_schwelle"],
+                                  luecke_schwelle_positionen=sk["luecke_schwelle_positionen"],
                                   sprung_schwelle=sk["sprung_schwelle"], titel_hinweise=sk.get("titel_hinweise"))
                     alle.append(e)
                     print(zeile(e))

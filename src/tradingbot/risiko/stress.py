@@ -15,7 +15,8 @@ Methode (Quelle: wissen/04_Finanzielles_Risikomanagement.md, Abschnitt 3, Stress
   USD-Sicht (2008, Variante b): US-Einzelaktien (eigen, Vorgänger, sonst `us_index`) und `us_titel` über `us_index`
   in USD ohne Währungseffekt, Kasse 0 %; alles Übrige ist Lücke.
 - Lücke (A1): nie mit 0 % gerechnet, sondern in EUR und als Anteil am Buchwert ausgewiesen; Prozentwerte beziehen sich
-  immer auf den ganzen Buchwert. Status: nicht berechenbar (Kurs fehlt) > nicht aussagekräftig (Lücke > 25 %) >
+  immer auf den ganzen Buchwert. Status: nicht berechenbar (Kurs fehlt) > nicht aussagekräftig (Lücke > 25 % des
+  Buchwerts oder > 50 % des Positionswerts, also Buchwert ohne Kasse; Ergänzung Jakob 30.11.2026) >
   unvollständig (Lücke > 0) > eingeschränkt (Ersatz > 25 %) > ok.
 - Gewinne werden nicht gekappt (A9). Sprünge über ±25 % je Tag werden nur gemeldet (A7).
 
@@ -39,6 +40,7 @@ from tradingbot.risiko.klumpen import Basis
 TRESOR_AB = date(2025, 1, 1)
 ZEHN_TAGE = 10
 LUECKE_SCHWELLE = 0.25
+LUECKE_SCHWELLE_POSITIONEN = 0.50                    # A1-Ergänzung (Jakob 30.11.2026): Lücke am Positionswert
 SPRUNG_SCHWELLE = 0.25
 
 OK, EINGESCHRAENKT, UNVOLLSTAENDIG = "ok", "eingeschränkt", "unvollständig"
@@ -119,6 +121,8 @@ class StressErgebnis:
     ersatz_anteil: float = 0.0
     luecke_eur: float = 0.0
     luecke_anteil: float = 0.0
+    luecke_positionen_eur: float = 0.0                   # Lücke nur aus Titeln (ohne Fremdwährungskasse)
+    luecke_anteil_positionen: float = float("nan")       # Lücke der Titel / Positionswert (Buchwert ohne Kasse)
     vergleich: dict = field(default_factory=dict)        # VaR/ES (10 Tage, 99 %) und Verhältnisse
     posten: pd.DataFrame | None = None                   # je Posten: Quelle, Kurse, Renditen, GuV (CSV)
     pfad: pd.DataFrame | None = None                     # je Tag: GuV je Posten, Wert, Spitze, Drawdown (CSV)
@@ -157,7 +161,8 @@ def _schluss(kurse, ticker: str | None, tage) -> pd.Series | None:
 
 
 def stress(basis: Basis, sz: Szenario, kurse, *, etfs: dict, vorgaenger: dict | None = None, var_erg=None,
-           luecke_schwelle: float = LUECKE_SCHWELLE, sprung_schwelle: float = SPRUNG_SCHWELLE,
+           luecke_schwelle: float = LUECKE_SCHWELLE, luecke_schwelle_positionen: float = LUECKE_SCHWELLE_POSITIONEN,
+           sprung_schwelle: float = SPRUNG_SCHWELLE,
            titel_hinweise: dict | None = None) -> StressErgebnis:
     """Stresstest eines Buchs oder Gesamtblocks für ein Szenario. `kurse(ticker) -> DataFrame | None` (close, dividende).
     `var_erg`: VaR-Ergebnis derselben Basis (Schritt 2) für den Vergleich."""
@@ -196,6 +201,7 @@ def stress(basis: Basis, sz: Szenario, kurse, *, etfs: dict, vorgaenger: dict | 
              "wert_eur": p.wert_eur, "quelle": q.quelle or LUECKE, "genutzt": q.genutzt or "", "waehrung": waehrung}
         if reihe is None:
             erg.luecke_eur += p.wert_eur
+            erg.luecke_positionen_eur += p.wert_eur
             zeilen.append({**z, "rendite": np.nan, "guv_eur": np.nan, "hinweis": hinweis})
             continue
         werte[p.ticker], reihen[p.ticker] = p.wert_eur, reihe
@@ -256,12 +262,17 @@ def stress(basis: Basis, sz: Szenario, kurse, *, etfs: dict, vorgaenger: dict | 
         erg.schlechteste_10t_prozent = erg.schlechteste_10t_eur / wert_buch
         erg.ersatz_anteil = sum(werte[t] for t in werte if _quelle(erg.posten, t) == rv.ERSATZ) / wert_buch
         erg.luecke_anteil = erg.luecke_eur / wert_buch
+    if basis.positionen_eur > 0:
+        erg.luecke_anteil_positionen = erg.luecke_positionen_eur / basis.positionen_eur
     erg.pfad = guv_pfad.assign(wert_eur=v, spitze_eur=spitze, drawdown=dd)
     erg.pfad.index.name = "tag"
 
     if erg.luecke_anteil > luecke_schwelle:
         erg.status = NICHT_AUSSAGEKRAEFTIG
         erg.hinweise.append(f"{basis.name}: {sz.name} Lücke {erg.luecke_anteil:.1%} des Buchwerts – nicht aussagekräftig")
+    elif erg.luecke_anteil_positionen > luecke_schwelle_positionen:
+        erg.status = NICHT_AUSSAGEKRAEFTIG
+        erg.hinweise.append(f"{basis.name}: {sz.name} Positionen {erg.luecke_anteil_positionen:.0%} Lücke – nicht aussagekräftig")
     elif erg.luecke_eur > 1e-9:
         erg.status = UNVOLLSTAENDIG
         erg.hinweise.append(f"{basis.name}: {sz.name} Lücke {erg.luecke_anteil:.1%} des Buchwerts nicht gerechnet – unvollständig")
@@ -294,7 +305,8 @@ def vergleich_var(erg: StressErgebnis, var_erg) -> dict:
 
 # --- Ablage (Format für Schritt 4) ----------------------------------------------------------------------------------
 KENNZAHLEN = ("buchwert_eur", "guv_eur", "guv_prozent", "mdd_eur", "mdd_prozent", "schlechteste_10t_eur",
-              "schlechteste_10t_prozent", "ersatz_anteil", "luecke_eur", "luecke_anteil", "var_10_99_eur", "es_10_99_eur")
+              "schlechteste_10t_prozent", "ersatz_anteil", "luecke_eur", "luecke_anteil",
+              "luecke_anteil_positionen", "var_10_99_eur", "es_10_99_eur")
 
 
 def zeilen(stichtag, ergebnisse: list[StressErgebnis]) -> pd.DataFrame:

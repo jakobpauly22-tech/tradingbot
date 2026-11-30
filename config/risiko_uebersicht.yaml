@@ -43,6 +43,9 @@ stress:
   # Annahme A1 (Jakob 30.11.2026): Eine Lücke wird nie mit 0 % gerechnet, sondern ausgewiesen; über diesem Anteil am
   # Buchwert zeigt die Zusammenfassung „nicht aussagekräftig“ statt einer Prozentzahl.
   luecke_schwelle: 0.25
+  # Ergänzung A1 (Jakob 30.11.2026): ebenso „nicht aussagekräftig“, wenn die Lücke mehr als diesen Anteil am
+  # Positionswert (Buchwert ohne Kasse) ausmacht, z. B. crossover 2008: 22 % des Buchwerts, aber 100 % der Positionen.
+  luecke_schwelle_positionen: 0.50
   # Annahme A7: Tagesrenditen einer genutzten Reihe über diesem Betrag im Fenster werden gemeldet, nichts korrigiert.
   sprung_schwelle: 0.25
   # Annahme A8 (Jakob 30.11.2026): fester Hinweis je Titel, wenn er im Szenario mit Ersatz gerechnet wird.

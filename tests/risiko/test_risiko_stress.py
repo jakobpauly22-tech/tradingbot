@@ -199,3 +199,49 @@ def test_ablage_ersetzt_nur_denselben_tag(tmp_path):
     assert len(df) == 2 * len(rs.KENNZAHLEN) and set(df["tag"]) == {"2026-11-27", "2026-11-30"}
     z = df[(df["tag"] == "2026-11-30") & (df["kennzahl"] == "guv_eur")].iloc[0]
     assert z["wert"] == pytest.approx(-10.0) and z["szenario"] == "T" and z["tief_tag"] == "2020-03-23"
+
+
+def test_luecke_ueber_haelfte_der_positionen_nicht_aussagekraeftig():
+    """Ergänzung A1 (Jakob 30.11.2026): crossover 2008 – Lücke 22 % des Buchwerts, aber 100 % der Positionen."""
+    b = _basis([Posten("IUSP.DE", 53, 40.11, _etf("IUSP.DE", "Schwellenländer"))], {"EUR": 7614.55}, name="crossover")
+    e = rs.stress(b, SZ_USD, _quelle({"_SP500TR": _reihe(_linear(100, 50))}), etfs=ETFS)
+    assert e.luecke_anteil == pytest.approx(2125.83 / 9740.38, abs=1e-4) and e.luecke_anteil < rs.LUECKE_SCHWELLE
+    assert e.luecke_anteil_positionen == pytest.approx(1.0) and e.status == rs.NICHT_AUSSAGEKRAEFTIG
+    assert any("Positionen 100% Lücke" in h for h in e.hinweise)
+    # genau 50 % der Positionen: noch „unvollständig“ (Schwelle „mehr als“)
+    b2 = _basis([Posten("IUSA.DE", 1, 100.0, _etf("IUSA.DE")), Posten("EUNK.DE", 1, 100.0, _etf("EUNK.DE", "Europa"))], {"EUR": 1000.0})
+    e2 = rs.stress(b2, SZ_USD, _quelle({"_SP500TR": _reihe(_linear(100, 50))}), etfs=ETFS)
+    assert e2.luecke_anteil_positionen == pytest.approx(0.5) and e2.status == rs.UNVOLLSTAENDIG
+
+
+def test_luecke_positionen_gilt_auch_fuer_bloecke():
+    kurse = _quelle({"_SP500TR": _reihe(_linear(100, 50))})
+    a = _basis([Posten("IUSP.DE", 10, 40.0, _etf("IUSP.DE", "Schwellenländer"), ("a",))], {"EUR": 5000.0}, name="a")
+    b = _basis([Posten("EUNK.DE", 10, 50.0, _etf("EUNK.DE", "Europa"), ("b",)), Posten("IUSA.DE", 1, 100.0, _etf("IUSA.DE"), ("b",))],
+               {"EUR": 5000.0}, name="b")
+    eg = rs.stress(gesamtblock("gesamt", [a, b]), SZ_USD, kurse, etfs=ETFS)
+    assert eg.luecke_anteil < rs.LUECKE_SCHWELLE                       # 900 von 11.000
+    assert eg.luecke_anteil_positionen == pytest.approx(900 / 1000) and eg.status == rs.NICHT_AUSSAGEKRAEFTIG
+
+
+def test_ablage_echter_pfad_mit_und_ohne_schicht(tmp_path, monkeypatch):
+    """Pfad der späteren Ablage: ohne Schicht genau daten/betrieb/risiko/stress.parquet unter der Wurzel; in der Probe
+    genau einmal Schicht + Pfad relativ zu daten/ (Spiegel), das Original bleibt unverändert."""
+    import tradingbot.konfiguration as konf
+    from tradingbot.daten.schicht import lesepfad, probe_schicht
+
+    monkeypatch.setattr(konf, "PROJEKT_WURZEL", tmp_path)
+    echt = tmp_path / "daten" / "betrieb" / "risiko" / "stress.parquet"
+    b = _basis([Posten("IUSA.DE", 1, 100.0, _etf("IUSA.DE"))])
+    e = rs.stress(b, SZ, _quelle({"IUSA.DE": _reihe(_linear(100, 90))}), etfs=ETFS)
+    assert rs.speichern(rs.zeilen("2026-11-27", [e]), echt) == echt and echt.exists()
+    original = echt.read_bytes()
+    schicht = tmp_path / "daten" / "betrieb" / "probe" / "cache"
+    with probe_schicht(schicht):
+        ziel = rs.speichern(rs.zeilen("2026-11-30", [e]), echt)
+        assert ziel == (schicht / "betrieb" / "risiko" / "stress.parquet").resolve()
+        assert ziel.relative_to(schicht.resolve()).as_posix() == "betrieb/risiko/stress.parquet"
+        assert lesepfad(echt) == ziel
+        assert set(pd.read_parquet(ziel)["tag"]) == {"2026-11-27", "2026-11-30"}         # Original gelesen, ergänzt
+    assert echt.read_bytes() == original
+    assert set(pd.read_parquet(echt)["tag"]) == {"2026-11-27"}
