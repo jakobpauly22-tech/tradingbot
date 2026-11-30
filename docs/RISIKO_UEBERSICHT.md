@@ -170,6 +170,33 @@ ausgewiesen, der mit Ersatz gerechnet ist. Über 25 % gilt der VaR des Buchs als
     Ende 2008 gegenüber dem Euro).
 - **Tresor:** Alle Stressfenster liegen vor dem 01.01.2025.
 
+- **Umsetzung (Schritt 3, 30.11.2026, Plan und Annahmen A1–A9 freigegeben von Jakob):** `risiko/stress.py`, Fenster in
+  `config/risiko_uebersicht.yaml` (`stress`), Werkzeug `tools/risiko_uebersicht.py`.
+  - Bewertungsbasis wie beim VaR (`klumpen.buchbasis` mit `kasse_bewertet`); Wertpfad je Posten
+    Vᵢ(t) = Wertᵢ · Iᵢ(t) / Iᵢ(von) mit dem Gesamtrendite-Index in EUR auf Xetra-Tagen; Reihen nach 6a über das
+    Stressfenster. Gesamtblöcke wie in Abschnitt 1; Block = Summe der Bücher.
+  - Kennzahlen je Buch, Block und Szenario: GuV erster bis letzter Tag (EUR, % des Buchwerts), maximaler Drawdown (EUR,
+    %, Tag des Tiefs), **schlechtester 10-Tages-Verlust im Fenster** (A3, Ergänzung zum Vergleich mit VaR/ES über 10
+    Tage), Ersatz- und Lückenanteil, Status, Sicht; Vergleich als Vielfaches von VaR und ES (10 Tage, 99 %).
+  - **Lücke (A1):** nie mit 0 % gerechnet; Prozentwerte immer auf den ganzen Buchwert, Lücke daneben in EUR und %.
+    Status: nicht berechenbar (Kurs fehlt) > nicht aussagekräftig (Lücke > 25 %, die Zusammenfassung zeigt dann keine
+    Prozentzahl) > unvollständig (Lücke > 0) > eingeschränkt (Ersatz > 25 %) > ok.
+  - **2008 (A2):** EUR-Betrag = heutiger Wert × USD-Rendite, immer mit dem Kennzeichen „USD-Sicht ohne Währungseffekt“;
+    Fremdwährungskasse 0 %. Feste Zeile in der Werkzeug-Zusammenfassung (Jakob 30.11.2026):
+    „2008: nur US-Index-Näherung (_SP500TR, USD-Sicht). Bücher ohne US-Bezug nicht abbildbar. Keine Aussage über das Gesamtportfolio.“
+  - Schwelle „Stressverlust > 20 %“ (Abschnitt 8) bezieht sich auf den maximalen Drawdown (A4); Anzeige erst in Schritt 5.
+  - Stichtag: letzter abgeschlossener Xetra-Tag, Kurse höchstens 7 Tage alt (A6). Tagesrenditen über ±25 % im Fenster
+    werden gemeldet, nichts korrigiert (A7). Gewinne werden nicht gekappt (A9).
+  - **EXE 2020 (A8):** Die Aktie vor 2021 (Chesapeake) wurde in der Insolvenz eingezogen, die heutige Reihe beginnt
+    deshalb zu Recht 2021. Ersatz IUSA.DE nach 6a; der Ersatz unterzeichnet den Energiesektor 2020 deutlich (fester
+    Hinweis in der Ausgabe, `stress.titel_hinweise`).
+  - Nicht abgebildet (steht so in der Ausgabe): statischer Bestand von heute; keine Stops, Zeit-Stops, Signale,
+    Umschichtungen oder Rebalancing; keine Käufe aus der Kasse; keine Steuern, Gebühren oder Spreads; keine Liquiditäts-
+    oder Ausführungsprobleme; Kasse 0 %; Kurse auf Xetra-Tage vorgetragen; Ersatzreihen ohne Beta.
+  - Ablage (A5): Format und Schreibfunktion für `daten/betrieb/risiko/stress.parquet` (eine Zeile je Stichtag × Buch/Block
+    × Szenario × Kennzahl) stehen; geschrieben wird erst ab Schritt 4 im Tageslauf. Das Werkzeug schreibt nur die
+    Handrechnungs-CSV, immer in die eigene Schicht `daten/betrieb/probe/risiko/` (jeder Lauf leert sie).
+
 ## 8. Schwellen und Meldungen
 
 Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, keine Sperre).
@@ -229,8 +256,8 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
 | 0 | dieses Dokument |
 | 1 | Zuordnung, Klumpen und Bewertungsbasis aus dem Journal, mit Tests |
 | 2 | VaR/ES mit Währung, Ersatzreihen und Beiträgen |
-| 3 | Stresstests 2020, 2022 und 2008 (Variante b) |
-| 4 | Einbindung in den Tageslauf, Ablage, Protokoll, Werkzeug mit CSV-Export |
+| 3 | Stresstests 2020, 2022 und 2008 (Variante b); Werkzeug `tools/risiko_uebersicht.py` mit Stress, VaR-Vergleich und Handrechnungs-CSV (vorgezogen, Jakob 30.11.2026) |
+| 4 | Einbindung in den Tageslauf, Ablage, Protokoll, Werkzeug um VaR- und Klumpen-Export ergänzen |
 | 5 | Oberfläche, Schwellen, Telegram |
 | 6 | Abnahme mit Handrechnung, Probelauf, Bericht in `docs/berichte/` |
 
@@ -239,3 +266,5 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
 - **2008 vollständig in Euro (Variante a):** einmaliger Download langer Reihen per eigenem Werkzeug außerhalb des
   Tageslaufs, als Entwicklungsdaten vor 2025 (z. B. FRED DEXUSEU, regionale Index- und Anleihereihen). Erst nach eigenem
   Plan und Zustimmung von Jakob.
+- **Sektor-Ersatz statt Indexregion für Stresstests** (Jakob 30.11.2026, Anlass EXE 2020): Einzelaktien ohne Reihe im
+  Stressfenster über einen Sektor-Ersatz statt IUSA.DE rechnen. Nicht umgesetzt; erst nach eigenem Plan.

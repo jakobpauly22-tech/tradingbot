@@ -1,6 +1,6 @@
 # Risiko-Übersicht über alle Bücher (Festlegungen Jakob 25.11.2026, docs/RISIKO_UEBERSICHT.md).
 # Reine Auswertung: keine Wirkung auf Vorschläge, Urteile, Freigaben, Orders oder Journal. Getrennt von config/risiko.yaml,
-# damit die Veto-Konfiguration unberührt bleibt. VaR- und Stress-Parameter folgen in Schritt 2 und 3.
+# damit die Veto-Konfiguration unberührt bleibt. VaR-Parameter stehen im Code (risiko/var.py), Stress-Fenster unten.
 
 # Abschnitt 4b: ETFs und ETCs nur nach Indexregion („Näherung: Indexregion“). Kein ETF wird anteilig auf Länder oder
 # Sektoren aufgeteilt. Schlüssel ist der Yahoo-Ticker; IBKR-Symbole (z. B. SEML = IUSP.DE) sind nur andere Namen.
@@ -27,3 +27,24 @@ drift:
 
 # Abgleich mit dem gespeicherten Buchwert (Abschnitt 3): Abweichung darüber wird gemeldet, nie still angeglichen.
 buchwert_toleranz_eur: 0.005
+
+# Abschnitt 7: Stresstests (Festlegungen Jakob 25.11.2026, Umsetzung Schritt 3 am 30.11.2026). Fenster fest nach Kalender,
+# unabhängig vom Bestand; nach dem ersten Lauf nicht ändern. Alle Fenster enden vor dem Tresor (01.01.2025), der Code
+# lehnt ein späteres Fenster ab. sicht EUR: eigene Reihen mit EURUSD, Ersatz nach Abschnitt 6a. sicht USD (2008,
+# Variante b): US-Einzelaktien und us_titel über us_index in USD ohne Währungseffekt, alles Übrige ist Lücke.
+# us_index ist der Cache-Schlüssel (^SP500TR, Datei _SP500TR.parquet).
+stress:
+  szenarien:
+    - {name: "2008", von: "2007-10-09", bis: "2009-03-09", sicht: USD, us_index: "^SP500TR", us_titel: [IUSA.DE, SPYI.DE],
+       begruendung: "Hoch bis Tief des S&P 500"}
+    - {name: "2020", von: "2020-02-19", bis: "2020-03-23", sicht: EUR, begruendung: "Hoch bis Tief des S&P 500"}
+    - {name: "2022", von: "2022-01-03", bis: "2022-12-30", sicht: EUR,
+       begruendung: "Kalenderjahr; der Zinsschock traf Anleihen das ganze Jahr; der maximale Drawdown deckt das Tief ab"}
+  # Annahme A1 (Jakob 30.11.2026): Eine Lücke wird nie mit 0 % gerechnet, sondern ausgewiesen; über diesem Anteil am
+  # Buchwert zeigt die Zusammenfassung „nicht aussagekräftig“ statt einer Prozentzahl.
+  luecke_schwelle: 0.25
+  # Annahme A7: Tagesrenditen einer genutzten Reihe über diesem Betrag im Fenster werden gemeldet, nichts korrigiert.
+  sprung_schwelle: 0.25
+  # Annahme A8 (Jakob 30.11.2026): fester Hinweis je Titel, wenn er im Szenario mit Ersatz gerechnet wird.
+  titel_hinweise:
+    EXE: "EXE: Die Aktie vor 2021 (Chesapeake) wurde in der Insolvenz eingezogen, die heutige Reihe beginnt deshalb zu Recht 2021. Der Ersatz IUSA.DE unterzeichnet den Energiesektor 2020 deutlich."
