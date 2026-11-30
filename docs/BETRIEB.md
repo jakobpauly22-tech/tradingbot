@@ -1109,3 +1109,34 @@ anzugleichen.
      hatten in beiden Büchern denselben Kurs. Wirkung an diesem Tag: keine.
    - Möglich bleibt eine Abweichung, wenn Yahoo einen Schluss zwischen dem Laden für die Bewertung und dem späteren
      `kurse_laden` korrigiert (Beispiel MDLZ, 18.11.2026). Die Risiko-Übersicht meldet dann die Abweichung zum Buchwert.
+
+## Briefing-Übernahme (Jakob 30.11.2026)
+
+`tools/briefing_uebernehmen.py` kopiert das Briefing-Archiv aus Google Drive nach `daten/briefings/`, prüft alle Dateien und
+meldet Lücken (Schema und Regeln: `docs/BOT_ANHANG.md`). Die Quelle wird nur gelesen, nie beschrieben.
+
+- **Doppelte item_keys** (gleicher Schlüssel im selben Block) werden nur in der Kopie eindeutig gemacht: Das erste
+  Vorkommen behält den Schlüssel, weitere heißen `-d1`, `-d2` … in Reihenfolge des Auftretens, der ursprüngliche Schlüssel
+  steht im Feld `item_key_original`. Dubletten in verschiedenen Blöcken bleiben. Dateien mit Fehlern (zum Beispiel
+  2026-11-19) und Dateien ohne Dubletten bleiben byteidentisch zu Drive; das Format (eingerückt oder kompakt) bleibt.
+  Der Vergleich Quelle gegen Ablage läuft über die umgewandelte Quelle, ein zweiter Lauf ändert deshalb nichts. Alte Kopien
+  werden beim nächsten Lauf einmal „nachgezogen“ (ohne Warnung „geändert“, `erstellt_um` bleibt gleich).
+- **Quittierte Dateien:** Bekannte ungültige Dateien stehen in `config/briefing.yaml` unter `quittiert` (Datei, Grund,
+  Datum). Sie bleiben ungültig, erscheinen als QUITTIERT und lösen weder Code 1 noch eine Tageslauf-Zeile aus. Code 1 gibt es
+  nur bei nicht quittierten ungültigen oder nicht lesbaren Dateien. Eintrag heute: `2026-11-19.json` (altes item_key-Format
+  vor der Prompt-Verschärfung, quittiert 30.11.2026, Jakob).
+- **Aufgabe:** Windows-Aufgabe „TradingBot Briefing-Übernahme“, täglich 22:00 (der Export landet gegen 21:41 in Drive), verpasster
+  Start wird nachgeholt (`StartWhenAvailable`), auch im Akkubetrieb, `pythonw`, Zeitlimit 30 Minuten.
+  - Einrichten (einmal, normaler Benutzer): `powershell -ExecutionPolicy Bypass -File toolsriefing_uebernahme_einrichten.ps1`.
+  - Entfernen: `Unregister-ScheduledTask -TaskName "TradingBot Briefing-Übernahme" -Confirm:$false`.
+  - Von Hand mit Ausgabe im Fenster: `.venv\Scripts\python toolsriefing_uebernehmen.py`; `--ohne-kopie` prüft nur die Ablage.
+- **Log:** `datenetriebriefing_uebernahme.log` (Option `--protokoll`, je Lauf Kopfzeile und „Ausgang n“). Ausgang: 0 in
+  Ordnung (Lücken allein ändern ihn nicht), 1 nicht quittierte ungültige oder nicht lesbare Datei, 2 Quelle nicht erreichbar
+  (ein erneuter Versuch nach 5 s), 3 unerwarteter Fehler (Traceback im Log). Kein Healthchecks-Ping.
+- **Keine Laufsperre:** Die Übernahme schreibt nur nach `daten/briefings` (atomar über `.tmp` und `os.replace`), nie ins
+  Journal oder in den Betriebs-Cache, und nichts im Tageslauf liest dort Inhalte außer der Meldezeile unten. Die
+  SEC-Aktualisierung braucht die Sperre wegen ihrer Schreibzugriffe auf den Cache, hier entfällt der Grund.
+- **Zeile im Tageslauf** (`betrieb/briefingstand.py`, Kurzfassung/Telegram, nur Meldung, nie Sofortmeldung oder Stopp, auch
+  im Protokoll): Das neueste Briefing in `daten/briefings` (Datum aus dem Dateinamen) ist mehr als 2 Kalendertage älter als der
+  Tag des Laufs (`meldung_max_alter_tage` in `config/briefing.yaml`), der Ordner fehlt oder ist leer, oder eine ungültige,
+  nicht quittierte Datei liegt dort („Briefing-Archiv: 2026-12-03.json ungültig“). Ist alles in Ordnung, entsteht keine Zeile.

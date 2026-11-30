@@ -649,6 +649,19 @@ def test_sec_stand_im_tageslauf_meldung_und_sofort(umgebung):
     assert not any(m.startswith("SEC") for m in e3.meldungen)
 
 
+def test_briefing_zeilen_im_tageslauf_nur_meldung_nie_sofort_oder_stopp(umgebung):
+    j, rm = umgebung
+    e = lauf(j, rm, briefing_stand=lambda: ["Briefing-Archiv: 2026-12-03.json ungültig"])
+    assert e.briefing == ["Briefing-Archiv: 2026-12-03.json ungültig"] and e.briefing[0] in e.meldungen
+    assert not any("Briefing" in x for x in e.sofort) and e.gestoppt is None   # (sofort enthält hier Regime-Testumgebung)
+
+    def kaputt():
+        raise OSError("Laufwerk weg")
+    e2 = lauf(j, rm, briefing_stand=kaputt)                                   # Fehler: Meldung, kein Abbruch
+    assert e2.briefing == ["Briefing-Archiv: nicht prüfbar (OSError)"] and e2.gestoppt is None
+    assert lauf(j, rm, briefing_stand=None).briefing == []
+
+
 def test_sec_firmen_aus_der_bewertung_nur_protokoll(umgebung):
     j, rm = umgebung
 

@@ -53,6 +53,7 @@ class Laufergebnis:
     sofort: list[str] = field(default_factory=list)                   # Sofortmeldungen (Buchstopp, Stop gerissen, Aufhebung)
     regime: dict = field(default_factory=dict)                        # Schattenbuch regime: Zustand, Signale, Bewertungen (Anzeige, Meldung)
     dauer: dict[str, float] = field(default_factory=dict)             # Sekunden je Abschnitt (Zeitmessung, nur Anzeige, 17.11.2026)
+    briefing: list[str] = field(default_factory=list)                 # Zeilen zum Briefing-Archiv (Kurzfassung, nie Sofortmeldung, 30.11.2026)
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -463,13 +464,16 @@ def kontext(journal, buch: str, tag, wert: float, *, offene=(), fundamental=None
 
 # --- Tageslauf --------------------------------------------------------------------------------------------------------
 def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundamental_bewertung=None, risk: RiskManager | None = None,
-              konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto") -> Laufergebnis:
+              konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto",
+              briefing_stand="auto") -> Laufergebnis:
     """Ein Tageslauf. `kurse_laden(ticker, bis, art) -> DataFrame` (EUR-Kurse) und `fundamental_bewertung(tag)` sind
     austauschbar (Tests); Standard sind Yahoo-Kurse und engines/fundamental/aktuell.py. `flex`: Beleg-Quelle für
     Ausführungen außerhalb des API-Zeitfensters („env“ = Flex-Abfrage aus .env, None = keine, sonst Funktion).
     `regime_daten(tag, ticker) -> (Schlusskurse ab 2012, makro_laden)` für das Schattenbuch regime (betrieb/regimebuch.py).
     `sec_stand() -> dict` liest `STAND.json` der SEC-Aktualisierung (betrieb/secmeldungen.py); „auto“ = im Betriebsmodus aus
-    dem SEC-Cache des Betriebs, sonst keine SEC-Zeile; None = keine SEC-Zeile."""
+    dem SEC-Cache des Betriebs, sonst keine SEC-Zeile; None = keine SEC-Zeile.
+    `briefing_stand() -> list[str]` liefert die Zeilen zum Briefing-Archiv (betrieb/briefingstand.py); „auto“ = im Betriebsmodus
+    aus daten/briefings, sonst keine Zeile; None = keine Zeile. Nur Meldung, nie Stopp."""
     from tradingbot.konfiguration import lade_konfiguration
 
     konfig = konfig or {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
@@ -504,6 +508,22 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             zeilen = sofort = [f"SEC-Stand nicht prüfbar ({type(f).__name__}: {f}) – Bewertung läuft mit dem vorhandenen Betriebs-Cache weiter"]
         erg.meldungen += zeilen
         erg.sofort += sofort
+    if briefing_stand == "auto":
+        from tradingbot.backtest.tresor import im_betriebsmodus
+        if im_betriebsmodus():
+            from tradingbot.betrieb.briefingstand import briefing_zeilen
+            from tradingbot.konfiguration import PROJEKT_WURZEL
+
+            briefing_konfig = lade_konfiguration("briefing")
+            briefing_stand = lambda: briefing_zeilen(jetzt.date(), briefing_konfig, PROJEKT_WURZEL / briefing_konfig["ablage"])  # noqa: E731
+        else:
+            briefing_stand = None
+    if briefing_stand is not None:
+        try:
+            erg.briefing = list(briefing_stand())
+        except Exception as f:  # noqa: BLE001 – Meldung, nie Stopp
+            erg.briefing = [f"Briefing-Archiv: nicht prüfbar ({type(f).__name__})"]
+        erg.meldungen += erg.briefing
     tag = pd.Timestamp(xetra)
     aufschlag = float(b["orders"]["kauf"]["aufschlag_vortagesschluss"])
     max_sprung = float(b["datenpruefung"]["max_tagessprung"])
