@@ -118,6 +118,15 @@ class Journal:
                                  (buch, buch))
         return {z["ticker"]: z["s"] for z in zeilen if abs(z["s"]) > 1e-9}
 
+    def hatte_bestand(self, buch: str) -> bool:
+        """Hatte das Buch je Bestand (mindestens eine Kauf-Ausführung oder ein gebuchter Zugang aus einer Kapitalmaßnahme)?
+        Einziger Beleg für „schon aufgebaut“: Ein leeres Buch, das früher Bestand hatte, ist leer durch Ausstiege und behält
+        seinen Strategiezustand; nur ein nie befülltes Buch baut wie beim ersten Lauf auf (Befund 26.11.2026, Behebung 30.11.)."""
+        if self.db.execute("SELECT 1 FROM ausfuehrungen WHERE buch=? AND richtung>0 LIMIT 1", (buch,)).fetchone():
+            return True
+        return self.db.execute(f"SELECT 1 {self._POSTEN_GEBUCHT} AND p.ticker IS NOT NULL AND p.stueck>0 LIMIT 1",
+                               (buch,)).fetchone() is not None
+
     def massnahmen_posten(self, buch: str, *, bis: str | None = None) -> list[sqlite3.Row]:
         """Gebuchte Posten von Kapitalmaßnahmen des Buchs (optional nur mit Stichtag vor `bis`)."""
         sql, par = f"SELECT p.*, k.tag, k.art {self._POSTEN_GEBUCHT}", [buch]

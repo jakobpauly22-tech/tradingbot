@@ -6,7 +6,9 @@
   allen aktiven Signalen nach Stärke, Momentum mit dem Ergebnis der letzten Monatsprüfung; danach Monatsrhythmus am ersten
   Xetra-Handelstag (Entscheidung Jakob 03.11.2026). Wiederholte Läufe am selben Signaltag starten vom Zustand vor dem Tag,
   solange keine Order des Tages gesendet ist; danach vom Stand nach dem Tag (Restkasse bleibt bis zur nächsten Monatsprüfung
-  Kasse, wie im Backtest; Korrektur 11.11.2026).
+  Kasse, wie im Backtest; Korrektur 11.11.2026). „Erster Lauf“ heißt: Das Buch hatte laut Journal noch nie Bestand; ein
+  durch Ausstiege leeres Buch behält seinen Zustand (Befund 26.11.2026, behoben 30.11.2026). Nachkauf nach Ablehnung oder
+  Verfall nur für Einstiege, die die Strategie selbst erzeugt hat (`einstiege_zulaessig`, höchstens 45 Tage).
 - Fundamental-Bücher (A: Originalscore, B: nur Qualitätshälfte): beim ersten Lauf sofort mit dem aktuellen Signal
   aufbauen, danach am ersten NYSE-Handelstag jedes Quartals mit der Auswahlregel des Backtests (20 Titel, Puffer 30,
   Drift-Band 2,5–7,5 %, höchstens 25 % je zweistelliger SIC).
@@ -25,6 +27,8 @@ from tradingbot.betrieb.kalender import ist_handelstag
 from tradingbot.engines.fundamental.schatten import auswahl
 from tradingbot.engines.technik.strategien import Position, SatelliteStrategie
 from tradingbot.risiko.manager import OrderVorschlag
+
+NACHKAUF_TAGE = 45                # Nachkauf-Fenster der Technikbücher ab dem ursprünglichen Signaltag (Tage)
 
 
 @dataclass
@@ -260,6 +264,11 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
     tag = pd.Timestamp(tag)
     s = SatelliteStrategie([regel], kurse_eur, konfig_technik)
     zustand_laden(s, zustand, tag, erster_handelstag_im_monat("xetra", tag))
+    # Nachkauf nur für Einstiege, die die Strategie selbst nach ihren Regeln erzeugt hat (Jakob 30.11.2026): Ticker → Signaltag
+    # des ursprünglichen Einstiegs. Ein Zustand ohne den Schlüssel (vor dem 30.11.2026) beginnt leer.
+    zulaessig = {t: d for t, d in (zustand.get("einstiege_zulaessig") or {}).items()
+                 if bestand.get(t, 0) <= 0 and tag - pd.Timestamp(d) <= pd.Timedelta(days=NACHKAUF_TAGE)}
+    nachkauf = {t for t in nachkauf if t in zulaessig}
     # abgelehnte/verfallene Käufe aus dem Zustand nach dem Tag (erneuter Lauf nach dem Senden, 11.11.2026) gehen über den
     # Nachkauf, solange das Signal gilt – nicht als „Kauf unterwegs“ liegen lassen
     for t in [t for t, p in s.pos.items() if p.kauf_tag is None and t in nachkauf and bestand.get(t, 0) <= 0]:
@@ -305,6 +314,9 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
     # Nachkauf (Jakob 04.11.2026): abgelehnte oder verfallene Käufe erneut, solange das Signal gilt (Crossover: SMA50 über
     # SMA200; Momentum: 12−1 > 0 aus der letzten Monatsprüfung). Gewicht wie bei der Strategie, begrenzt auf den freien Anteil.
     ziel = {} if ziel is None else dict(ziel.items())
+    for t, w in ziel.items():                          # Einstiege der Strategie am aktuellen Tag sind zulässig
+        if not math.isnan(w) and w > 0 and bestand.get(t, 0) <= 0:
+            zulaessig[t] = str(tag.date())
     regel_n = s.regeln.get(regel)
     belegt = sum(st * float(kurse_eur[t]["close"].loc[:tag].iloc[-1]) for t, st in bestand.items()) / wert if wert > 0 else 0.0
     belegt += reserviert / wert if wert > 0 else 0.0
@@ -387,7 +399,7 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
                                           + (" (SMA50 unter SMA200)." if regel == "crossover" else " (12−1 ≤ 0 bei der Monatsprüfung)."))
                 vorschlaege.append(bv)
                 frei -= n * limit_eur + gebuehr(n, n * limit_eur)
-    return vorschlaege, zustand_speichern(s)
+    return vorschlaege, {**zustand_speichern(s), "einstiege_zulaessig": dict(sorted(zulaessig.items()))}
 
 
 # --- Fundamental-Bücher ----------------------------------------------------------------------------------------
@@ -518,11 +530,14 @@ def quartalsstichtag(tag) -> bool:
 def fundamentalbuch(buch: str, variante: str, tag, rangliste: pd.DataFrame, kurse_usd: dict[str, float], eurusd: float,
                     kasse: float, bestand: dict[str, float], zustand: dict, konfig_fundamental: dict, aufschlag: float,
                     gebuehr, gesperrt_titel: set[str] = frozenset(), reserviert: float = 0.0,
-                    nachkauf: set[str] = frozenset()) -> tuple[list[BuchVorschlag], dict, str]:
-    """Erster Lauf: sofort aufbauen; danach nur am Quartalsstichtag. Gibt Vorschläge, neuen Zustand und Begründung zurück."""
+                    nachkauf: set[str] = frozenset(), hatte_bestand: bool = False) -> tuple[list[BuchVorschlag], dict, str]:
+    """Erster Lauf: sofort aufbauen; danach nur am Quartalsstichtag. Gibt Vorschläge, neuen Zustand und Begründung zurück.
+    `hatte_bestand` (Journal.hatte_bestand): Ein Buch, das je Bestand hatte, gilt auch leer als aufgebaut (Befund 26.11.2026,
+    behoben 30.11.2026); dann nur Stichtag oder Nachkauf, kein neuer Aufbau mitten im Quartal."""
     tag = pd.Timestamp(tag)
-    # aufgebaut mit Bestand oder mit gesendeten, noch nicht ausgeführten Orders („unterwegs“); verfallene Aufbauten wiederholen
-    aufgebaut = any(v > 0 for v in bestand.values()) or bool(gesperrt_titel)
+    # aufgebaut mit Bestand, mit gesendeten, noch nicht ausgeführten Orders („unterwegs“) oder früherem Bestand; nie
+    # ausgeführte (verfallene) Aufbauten wiederholen
+    aufgebaut = any(v > 0 for v in bestand.values()) or bool(gesperrt_titel) or hatte_bestand
     sp = konfig_fundamental["schattenportfolio"]
     nachkauf_ziel = {t: w for t, w in (zustand.get("ziel") or {}).items() if t in nachkauf}
     if aufgebaut and not quartalsstichtag(tag):

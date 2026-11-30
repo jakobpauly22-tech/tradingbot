@@ -21,7 +21,7 @@ from datetime import datetime, time, timedelta
 
 import pandas as pd
 
-from tradingbot.betrieb.buecher import BuchVorschlag, _verkauf, fundamentalbuch, quartalsstichtag, realbuch, tausch_vorschlag, technikbuch
+from tradingbot.betrieb.buecher import NACHKAUF_TAGE, BuchVorschlag, _verkauf, fundamentalbuch, quartalsstichtag, realbuch, tausch_vorschlag, technikbuch
 from tradingbot.betrieb.kalender import letzte_abgeschlossene_sitzung, pruefe_tageskurse
 from tradingbot.daten.sp500_nachbau import UniversumVerschoben
 from tradingbot.broker.basis import Auftrag, KontraktUnbekannt, SendeErgebnis, SendenGesperrt, verkaufslimit_abschlag
@@ -686,11 +686,17 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                             + sum(s * fremd_kurse[t] for t, s in fremd.items() if t in fremd_kurse))
         roh += fremd_v
         vor = journal.zustand_fuer_signaltag(buch, tag)
-        if vor and not any(x > 0 for x in bestand.values()) and not journal.unterwegs(buch):
-            # aufgebaut erst mit Bestand oder Orders unterwegs (wie Fundamental, Korrektur 04.11.2026): Zustände aus Läufen
-            # ohne Kauf (Buch gesperrt, nicht freigegeben, abgelehnt, verfallen) gelten nicht – Aufbau wie beim ersten Lauf
-            erg.meldungen.append(f"{buch}: noch kein Bestand und keine Order unterwegs – Aufbau wie beim ersten Lauf")
+        if vor and not any(x > 0 for x in bestand.values()) and not journal.unterwegs(buch) and not journal.hatte_bestand(buch):
+            # nie befüllt (Korrektur 04.11.2026): Zustände aus Läufen ohne Kauf (Buch gesperrt, nicht freigegeben, abgelehnt,
+            # verfallen) gelten nicht – Aufbau wie beim ersten Lauf. Ein Buch, das durch Ausstiege leer ist, behält seinen
+            # Zustand (Monatsprüfung, Sperren nach Stops) wie im Backtest (Befund 26.11.2026, behoben 30.11.2026).
+            erg.meldungen.append(f"{buch}: noch nie Bestand und keine Order unterwegs – Aufbau wie beim ersten Lauf")
             vor = {}
+        nachkauf_kand = journal.nachkauf_kandidaten(buch, tag - pd.Timedelta(days=NACHKAUF_TAGE))
+        ohne_ursprung = sorted(nachkauf_kand - set((vor or {}).get("einstiege_zulaessig") or {}))
+        if ohne_ursprung:
+            erg.meldungen.append(f"{buch}: kein Nachkauf für {', '.join(ohne_ursprung)} – ursprünglicher Einstieg nach den "
+                                 "Regeln nicht belegt (einstiege_zulaessig)")
         frei_buch, _ = kasse_frei(journal, buch, fx)
         # verpasste Tage (Jakob 09.11.2026): Schlusskurse seit dem letzten Lauf der Reihe nach; Ausstiege werden nachgeholt
         seit = journal.vorlauf_signaltag(buch, tag) if vor else None
@@ -703,7 +709,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         v, z = technikbuch(buch, buch, tag, k_tech, orderkurs, waehrung, fx, frei_buch, bestand, vor, kt,
                            aufschlag, gebuehr_fuer("EUR"), gesperrt_titel={u["ticker"] for u in journal.unterwegs(buch)},
                            reserviert=journal.kasse_bewertet(buch, fx) - frei_buch,
-                           nachkauf=journal.nachkauf_kandidaten(buch, tag - pd.Timedelta(days=45)), verpasste_tage=verpasst,
+                           nachkauf=nachkauf_kand, verpasste_tage=verpasst,
                            verworfen=verworfen)
         for f in verworfen:                          # Jakob 23.11.2026: verpasster Ausstieg, Bedingung nicht mehr erfüllt
             text = (f"{buch} {f['ticker']}: Ausstieg vom {pd.Timestamp(f['ausloese_tag']):%d.%m.%Y} verpasst, Bedingung am "
@@ -726,7 +732,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     nachkauf_fb = {n: _nachkauf(n) for n in fb}
     # Bücher mit Orders unterwegs gelten als aufgebaut (Jakob 10.11.2026): weder Aufbau noch Nachkauf, solange etwas
     # unterwegs ist; nur der Quartalsstichtag rechnet trotzdem (Titel unterwegs bleiben dabei gesperrt).
-    braucht = [n for n in fb if quartalsstichtag(nyse) or (not journal.unterwegs(n) and (not journal.bestand(n) or nachkauf_fb[n]))]
+    braucht = [n for n in fb if quartalsstichtag(nyse) or (not journal.unterwegs(n) and ((not journal.bestand(n) and not journal.hatte_bestand(n))
+                                                                       or nachkauf_fb[n]))]   # leer nach Ausstiegen: kein Neuaufbau (30.11.2026)
     for n in fb:
         if n not in braucht and journal.unterwegs(n):
             erg.meldungen.append(f"{n}: {len(journal.unterwegs(n))} Order(s) unterwegs – Buch gilt als aufgebaut, keine neuen Käufe")
@@ -795,7 +802,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             v, z, grund = fundamentalbuch(n, fb[n], pd.Timestamp(nyse), rl, preise, eurusd, frei_n, bestand,
                                           journal.zustand(n), kf, aufschlag, gebuehr_fuer("USD", eurusd),
                                           gesperrt_titel={u["ticker"] for u in journal.unterwegs(n)} | ohne_conid,
-                                          reserviert=journal.kasse_bewertet(n, fx) - frei_n, nachkauf=nachkauf_fb[n])
+                                          reserviert=journal.kasse_bewertet(n, fx) - frei_n, nachkauf=nachkauf_fb[n],
+                                          hatte_bestand=journal.hatte_bestand(n))
             z = verkauf_gesperrt_merken(z, ohne_conid, bestand, grund)
             tickers = sorted({x.vorschlag.ticker for x in v} | set(bestand))
             if not pruefen(n, {t: kurse_laden(t, nyse, "aktie_usd") for t in tickers}, nyse):

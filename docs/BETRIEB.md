@@ -8,23 +8,49 @@ Ablauf am Abend: `docs/BETRIEB_ABEND.md`.
 | --- | --- | --- | --- |
 | 03.11.2026 | **Routing über SMART** mit Xetra (IBIS2) als Primärbörse, Kontrakt per conId, statt Direktrouting an IBIS2 | Direktrouting blockieren die API-Vorsichtseinstellungen (Fehler 10311). Die Einstellungen im Gateway bleiben unverändert (Jakob). | Die Ausführung liegt nicht zwingend in der Xetra-Eröffnungsauktion, die der Backtest unterstellt (Eröffnungskurs). IBKR kann an einen anderen Platz routen, etwa gettex oder Tradegate. Der Ausführungsplatz steht je Ausführung im Journal (`ausfuehrungen.boerse`), damit sich die Abweichung messen lässt. |
 | 04.11.2026 | **US-Käufe als Limit-On-Open** (tif OPG) | Ausführung zur Eröffnung, unabhängig von der Freigabezeit | Nimmt IBKR OPG für ein Papier nicht an, wird die Order abgelehnt gemeldet. Ein Ersatz-Ordertyp kommt nur mit Jakobs Zustimmung. Je Ausführung stehen Zeit, Handelsplatz und Eröffnungskurs des Heimatplatzes im Journal, die Abweichung im Protokoll. |
-| 04.11.2026 | **Nachkauf abgelehnter oder verfallener Käufe** | Restfall eines Aufbaus (Jakob) | Fundamental: bis zum nächsten Quartalsstichtag, mit dem Gewicht vom letzten Stichtag. Technik: solange das Signal gilt (Crossover SMA50 > SMA200, Momentum 12−1 > 0). Der Backtest kennt keine Ablehnungen. |
+| 04.11.2026 | **Nachkauf abgelehnter oder verfallener Käufe** | Restfall eines Aufbaus (Jakob) | Fundamental: bis zum nächsten Quartalsstichtag, mit dem Gewicht vom letzten Stichtag. Technik: solange das Signal gilt (Crossover SMA50 > SMA200, Momentum 12−1 > 0). Der Backtest kennt keine Ablehnungen. **Seit 30.11.2026** nur für Einstiege, die die Strategie selbst nach ihren Regeln erzeugt hat (Technik: Zustand `einstiege_zulaessig`, Ticker → ursprünglicher Signaltag, höchstens 45 Tage; Fundamental: Ziel vom letzten Aufbau bzw. Stichtag). |
 | 03.11.2026 | **Stückzahl der Technik-Käufe zusätzlich durch die 1-%-Regel vom Limit begrenzt** | Risiko vom schlechtesten Einstieg (Jakob) | Der Backtest begrenzt über das Gewicht (Risiko vom Schluss, Ausführung zur Eröffnung); im Betrieb können es einzelne Stücke weniger sein. Zielgewichte, Reihenfolge nach Stärke und Restkasse kommen aus derselben Funktion `SatelliteStrategie.zielgewichte` wie im Backtest. |
 | 23.11.2026 | **Verpasste Ausstiege nur bei weiter erfüllter Bedingung nachgeholt** (Technikbücher) | Verpasster Lauf am 20.11.2026 (Tageslauf wegen nicht verbuchbarer Dividendenbelege gestoppt); am 23.11. wurden vier Stops vom 20.11. nachgeholt, obwohl die Kurse wieder über dem Stop lagen (Jakob) | Der Backtest verkauft zur nächsten Eröffnung nach dem Auslösetag. Im Betrieb entfällt ein verpasster Ausstieg, wenn seine Bedingung am aktuellen Signaltag nicht mehr gilt; die Position bleibt. Jeder Fall steht im Protokoll und im Journal (`ereignisse`, Art `ausstieg_verpasst`), damit sich die Abweichung zählen lässt. Abschnitt „Verpasste Ausstiege (Jakob 23.11.2026)“. |
-| 25.11.2026 | **Momentum: Wiedereinstieg am Tag nach einem Stop, wenn das Buch dadurch leer ist („Aufbau wie beim ersten Lauf“)** (Technikbuch momentum; gleicher Pfad gilt für crossover) | Am 25.11. früh liefen Stop-Verkäufe (IUSA, EUNN), das Buch war leer, der Tageslauf schlug 5 Käufe vor (EUNM, EUNN, IUSA, SXR1, EUNK), Jakob gab frei. Begründung Jakob: Einstieg nach starken Kursrückgängen, getrennt vom Signal. Gegenpunkt: Kurs unter SMA200, Momentum-Crash-Risiko (12−1 bleibt nach einem Kurssturz noch eine Weile positiv). | **Backtest:** `Momentum` (`engines/technik/strategien.py`) hat keine Sperre nach einem Stop (`nach_stop` ist leer), prüft Einstiege aber nur einmal je Monat: `tag_ende` setzt `pruefmonat[ticker]` an jedem Handelstag, `einstieg` gibt danach bis zum Monatswechsel `None` zurück. Ein gestoppter Titel kommt also frühestens am ersten Handelstag des Folgemonats zurück, und nur bei 12−1 > 0. **Betrieb:** `tageslauf.py` (ca. Zeile 689–693) setzt bei einem Buch ohne Bestand und ohne Order unterwegs den Zustand zurück (`vor = {}`); `buecher.zustand_laden` setzt dann `pruefmonat = {}` und `gesperrt = {}`. Damit gilt jeder Tag als Monatsprüfung, und alle Titel mit 12−1 > 0 sind sofort kaufbar, auch am Tag nach dem Stop und mitten im Monat. Betrifft jedes Buch, das durch Stops komplett leer wird, nicht nur den ersten Aufbau. Code nicht geändert. **Befund „Zustandsverlust bei leerem Buch“ (momentum und crossover, `tageslauf.py:689-693` / `buecher.zustand_laden`): als Fehler markiert, nicht als gewollte Regel. Behebung geplant in der Woche ab 30.11.2026.** Übergangsregel und Begrenzung der Abweichung: Abschnitt „Zustandsverlust bei leerem Buch (25.11.2026)“. |
+| 25.11.2026 | **Momentum: Wiedereinstieg am Tag nach einem Stop, wenn das Buch dadurch leer ist („Aufbau wie beim ersten Lauf“)** (Technikbuch momentum; gleicher Pfad gilt für crossover) | Am 25.11. früh liefen Stop-Verkäufe (IUSA, EUNN), das Buch war leer, der Tageslauf schlug 5 Käufe vor (EUNM, EUNN, IUSA, SXR1, EUNK), Jakob gab frei. Begründung Jakob: Einstieg nach starken Kursrückgängen, getrennt vom Signal. Gegenpunkt: Kurs unter SMA200, Momentum-Crash-Risiko (12−1 bleibt nach einem Kurssturz noch eine Weile positiv). | **Backtest:** `Momentum` (`engines/technik/strategien.py`) hat keine Sperre nach einem Stop (`nach_stop` ist leer), prüft Einstiege aber nur einmal je Monat: `tag_ende` setzt `pruefmonat[ticker]` an jedem Handelstag, `einstieg` gibt danach bis zum Monatswechsel `None` zurück. Ein gestoppter Titel kommt also frühestens am ersten Handelstag des Folgemonats zurück, und nur bei 12−1 > 0. **Betrieb:** `tageslauf.py` (ca. Zeile 689–693) setzt bei einem Buch ohne Bestand und ohne Order unterwegs den Zustand zurück (`vor = {}`); `buecher.zustand_laden` setzt dann `pruefmonat = {}` und `gesperrt = {}`. Damit gilt jeder Tag als Monatsprüfung, und alle Titel mit 12−1 > 0 sind sofort kaufbar, auch am Tag nach dem Stop und mitten im Monat. Betrifft jedes Buch, das durch Stops komplett leer wird, nicht nur den ersten Aufbau. Code nicht geändert. **Befund „Zustandsverlust bei leerem Buch“ (momentum und crossover, `tageslauf.py:689-693` / `buecher.zustand_laden`): als Fehler markiert, nicht als gewollte Regel. Behebung geplant in der Woche ab 30.11.2026.** **Behoben am 30.11.2026** (Abschnitt „Zustandsverlust bei leerem Buch“): Die Abweichung besteht seitdem nicht mehr; sie betraf die momentum-Käufe vom 25.11. (SXR1, EUNN, EUNK bis zur Monatsprüfung am 01.12.2026). |
 | 03.11.2026 | **Kauflimit auf die gültige Kursstufe abgerundet** (reqMarketRule, gemeinsame Stufe der Regeln von SMART und Xetra) | Fehler 110: SXR1 221,34 € verletzt die Stufe 0,05 € ab 200 € | Das Limit liegt höchstens eine Kursstufe unter Vortagesschluss + 2 %, die 2-%-Grenze bleibt eingehalten. Verkaufslimits (falls künftig) werden aufgerundet. |
 
-## Zustandsverlust bei leerem Buch (25.11.2026)
+## Zustandsverlust bei leerem Buch (25.11.2026, behoben 30.11.2026)
 
-- **Fehler:** Wird ein Technikbuch (momentum, crossover) durch Stops leer, setzt der Tageslauf den Zustand zurück
-  (`Monatsprüfung` und Sperren gehen verloren, Meldung „noch kein Bestand und keine Order unterwegs – Aufbau wie beim
-  ersten Lauf“). Folge: Einstiege mitten im Monat, anders als im Backtest. Behebung geplant in der Woche ab 30.11.2026
-  (kein Code vorher).
-- **Übergangsregel (Jakob 25.11.2026):** Erscheint „Aufbau wie beim ersten Lauf“ bei einem Buch, das zuvor Bestand hatte,
-  werden dessen Vorschläge nicht freigegeben.
-- **Begrenzung der bisherigen Abweichung (Jakob 26.11.2026):** Jakob storniert am 26.11. die offenen momentum-Orders IUSA (27)
-  und IEMA (26) im Client Portal. SXR1, EUNN und EUNK (ausgeführt 26.11.) bleiben im Buch. Die Abweichung vom Backtest
-  besteht für diese Titel bis zur Monatsprüfung am 01.12.2026.
+- **Fehler (25.11.2026):** Wurde ein Technikbuch (momentum, crossover) durch Stops leer, setzte der Tageslauf den Zustand
+  zurück (Monatsprüfung und Sperren gingen verloren, Meldung „noch kein Bestand und keine Order unterwegs – Aufbau wie
+  beim ersten Lauf“). Folge: Einstiege mitten im Monat, anders als im Backtest. Dieselbe Fehlerklasse galt für die
+  Fundamentalbücher (ein leer gewordenes Buch hätte mitten im Quartal neu aufgebaut).
+- **Behebung (Jakob 30.11.2026):**
+  - „Erster Aufbau“ nur, wenn das Buch laut Journal noch nie Bestand hatte (`Journal.hatte_bestand`: eine Kauf-Ausführung
+    oder ein gebuchter Zugang aus einer Kapitalmaßnahme). Ein durch Ausstiege leeres Buch behält seinen Zustand
+    (momentum: `pruefmonat`, Einstieg erst bei der Monatsprüfung; crossover: Sperre nach Stop bis Schluss über SMA50 nach
+    dem Stop-Tag; fundamental: Kauf nur am Quartalsstichtag oder über den Nachkauf). Meldung beim ersten Aufbau jetzt
+    „noch nie Bestand und keine Order unterwegs – Aufbau wie beim ersten Lauf“.
+  - Nachkauf nach Verfall oder Ablehnung (Technik) nur für Einstiege, die die Strategie selbst erzeugt hat
+    (`einstiege_zulaessig` im Zustand, Ticker → ursprünglicher Signaltag; ein Nachkauf verlängert die Frist nicht;
+    gelöscht bei Bestand oder nach 45 Tagen). Ein Zustand ohne diesen Schlüssel (alle Zustände vor dem 30.11.2026) beginnt
+    leer. Verworfene Kandidaten stehen im Protokoll („kein Nachkauf für … – ursprünglicher Einstieg nach den Regeln nicht
+    belegt“).
+  - Bestandsaufnahme vor der Behebung: real hat keinen Zustand; regime hängt am Monatsprotokoll mit Haltepflicht, nicht
+    am Bestand (kein Rücksetzpfad).
+- **Gespeicherter Zustand am 30.11.2026 (geprüft gegen das Journal, keine Korrektur nötig):**
+  - momentum: `pruefmonat` steht für alle 11 Titel auf 2026-11. Das ist auch der Soll-Stand, weil der Lauf am 25.11.
+    die Monatsprüfung für November nach dem Zurücksetzen sofort wieder gesetzt hat. Momentum hat keine Sperren.
+    Positionen SXR1, EUNN, EUNK entsprechen dem Bestand (Kauf 26.11.). Die offenen Einträge EUNM und IUSA stammen aus dem
+    Nachkauf der stornierten Käufe vom 25.11. und fallen im nächsten Lauf weg, weil der Nachkauf sie nicht mehr erzeugt.
+  - crossover: Das Buch war nie leer (IUSP durchgehend im Bestand), der Zustand wurde nie zurückgesetzt. Die Sperren
+    stimmen mit den Stops überein (EUNN 06.11., EUNM 17.11., SXR1 18.11.; EUNK 18.11. am 27.11. regulär aufgehoben,
+    Schluss 105,12 über SMA50 104,49). Eine Abweichung zum Backtest gibt es nur beim Datum der Sperre von IUSA:
+    24.11. statt 20.11., weil der Stop vom 20.11. erst am 24.11. ausgeführt wurde (Verkauf vom 23.11. nicht
+    freigegeben). Das ist strenger als der Backtest und eine Folge des verpassten Laufs, nicht des Zustandsverlusts.
+- **Probe-Vergleich (Kopie des echten Journals, 30.11.2026 vormittags, Signaltag 27.11.):** Der alte Code schlägt im
+  momentum-Buch EUNM (25) und IUSA (27) als Nachkauf vor, der neue Code keinen Kauf. Alle übrigen Vorschläge (keine) und die
+  Buchwerte aller sechs Bücher sind gleich. Die crossover-Sperren sind gleich, und es gibt keinen crossover-Vorschlag.
+- **Übergangsregel (Jakob 25.11.2026): aufgehoben am 30.11.2026.** Sie lautete: Erscheint „Aufbau wie beim ersten Lauf“
+  bei einem Buch, das zuvor Bestand hatte, werden dessen Vorschläge nicht freigegeben.
+- **Begrenzung der bisherigen Abweichung (Jakob 26.11.2026):** Jakob hat am 26.11. die offenen momentum-Orders IUSA (27)
+  und EUNM (26) im Client Portal storniert (im Journal `verfallen`). SXR1, EUNN und EUNK (ausgeführt 26.11.) bleiben im
+  Buch. Die Abweichung vom Backtest besteht für diese Titel bis zur Monatsprüfung am 01.12.2026.
 
 ## Gebühren (04.11.2026)
 

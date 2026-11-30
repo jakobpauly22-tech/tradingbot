@@ -244,7 +244,8 @@ EINHEITEN: dict[str, dict[str, str]] = {
                                        "gebuehr_ibkr", "gebuehr_ibkr_waehrung", "gebuehr_modell_eur", "quelle")},
     # Strategiezustand Technik (betrieb/buecher.zustand_speichern), je Lauf als „vor“ und „nach“ gespeichert
     "technik_lauf": {"signaltag": "neutral", "vor": "technik_zustand", "nach": "technik_zustand", "vor_signaltag": "neutral"},
-    "technik_zustand": {"positionen": "je_titel", "gesperrt": "je_titel", "pruefmonat": "je_titel"},
+    "technik_zustand": {"positionen": "je_titel", "gesperrt": "je_titel", "pruefmonat": "je_titel",
+                        "einstiege_zulaessig": "je_titel"},   # Signaltag des zulässigen Einstiegs (30.11.2026)
     "technik_position": {"stop": "kurs", "atr_signal": "kurs", "regel": "neutral", "signal_tag": "neutral", "kauf_tag": "neutral"},
     # Fundamental (betrieb/buecher.fundamentalbuch): Zielgewichte und Ränge je Titel, keine Kurse
     "fundamental_zustand": {"letzter_signaltag": "neutral", "ziel": "je_titel", "rang": "je_titel"},
@@ -293,7 +294,7 @@ def zustand_umrechnen(z: dict, alt: str, neu: str, r: float) -> tuple[dict, list
                                + (f", Schlüssel {alt} → {neu}" if neu != alt else ""))
         if "positionen" in d:
             d["positionen"] = pos
-        for schluessel in ("gesperrt", "pruefmonat", "ziel", "rang"):
+        for schluessel in ("gesperrt", "pruefmonat", "einstiege_zulaessig", "ziel", "rang"):
             if alt != neu and isinstance(d.get(schluessel), dict) and alt in d[schluessel]:
                 d[schluessel] = {(neu if k == alt else k): v for k, v in d[schluessel].items()}
                 aenderungen.append(f"{wo}{schluessel}: Schlüssel {alt} → {neu}")
