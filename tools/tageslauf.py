@@ -52,6 +52,8 @@ def broker_oder_none(meldungen: list[str], nur_lesen: bool = False):
 def bericht(erg, journal, betrieb: dict) -> str:
     zeilen = [f"Tageslauf {erg.jetzt:%d.%m.%Y %H:%M}", ""]
     zeilen += [f"- {m}" for m in erg.meldungen]
+    if getattr(erg, "risiko", None):                  # Risiko-Übersicht: nur im Bericht (Schritt 4, Jakob 30.11.2026)
+        zeilen += [""] + list(erg.risiko)
     if erg.gestoppt:
         zeilen += ["", f"GESTOPPT: {erg.gestoppt}"]
     konto = journal.zustand("_konto")

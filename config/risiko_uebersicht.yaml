@@ -25,8 +25,10 @@ drift:
   core_einzelaktie: 0.075
   satellite_einzelaktie: 0.125
 
-# Abgleich mit dem gespeicherten Buchwert (Abschnitt 3): Abweichung darüber wird gemeldet, nie still angeglichen.
-buchwert_toleranz_eur: 0.005
+# Abgleich mit dem gespeicherten Buchwert (Abschnitt 3): Abweichung über dieser Schwelle je Buch wird im Bericht gemeldet,
+# nie still angeglichen, kein Stopp (B5, Jakob 30.11.2026; ersetzt die Toleranz 0,005 € aus Schritt 1). Der Unterschied
+# selbst steht immer in der Ablage (buchwert_unterschied_eur).
+buchwert_meldung_ab_eur: 0.05
 
 # Abschnitt 7: Stresstests (Festlegungen Jakob 25.11.2026, Umsetzung Schritt 3 am 30.11.2026). Fenster fest nach Kalender,
 # unabhängig vom Bestand; nach dem ersten Lauf nicht ändern. Alle Fenster enden vor dem Tresor (01.01.2025), der Code

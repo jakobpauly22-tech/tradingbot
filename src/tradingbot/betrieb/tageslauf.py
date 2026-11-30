@@ -54,6 +54,7 @@ class Laufergebnis:
     regime: dict = field(default_factory=dict)                        # Schattenbuch regime: Zustand, Signale, Bewertungen (Anzeige, Meldung)
     dauer: dict[str, float] = field(default_factory=dict)             # Sekunden je Abschnitt (Zeitmessung, nur Anzeige, 17.11.2026)
     briefing: list[str] = field(default_factory=list)                 # Zeilen zum Briefing-Archiv (Kurzfassung, nie Sofortmeldung, 30.11.2026)
+    risiko: list[str] = field(default_factory=list)                   # Risiko-Übersicht: nur Bericht, nie Kurzfassung/Telegram (Schritt 4)
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -465,7 +466,7 @@ def kontext(journal, buch: str, tag, wert: float, *, offene=(), fundamental=None
 # --- Tageslauf --------------------------------------------------------------------------------------------------------
 def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundamental_bewertung=None, risk: RiskManager | None = None,
               konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto",
-              briefing_stand="auto") -> Laufergebnis:
+              briefing_stand="auto", risiko_uebersicht="auto") -> Laufergebnis:
     """Ein Tageslauf. `kurse_laden(ticker, bis, art) -> DataFrame` (EUR-Kurse) und `fundamental_bewertung(tag)` sind
     austauschbar (Tests); Standard sind Yahoo-Kurse und engines/fundamental/aktuell.py. `flex`: Beleg-Quelle für
     Ausführungen außerhalb des API-Zeitfensters („env“ = Flex-Abfrage aus .env, None = keine, sonst Funktion).
@@ -473,7 +474,10 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     `sec_stand() -> dict` liest `STAND.json` der SEC-Aktualisierung (betrieb/secmeldungen.py); „auto“ = im Betriebsmodus aus
     dem SEC-Cache des Betriebs, sonst keine SEC-Zeile; None = keine SEC-Zeile.
     `briefing_stand() -> list[str]` liefert die Zeilen zum Briefing-Archiv (betrieb/briefingstand.py); „auto“ = im Betriebsmodus
-    aus daten/briefings, sonst keine Zeile; None = keine Zeile. Nur Meldung, nie Stopp."""
+    aus daten/briefings, sonst keine Zeile; None = keine Zeile. Nur Meldung, nie Stopp.
+    `risiko_uebersicht(journal, erg, tag) -> list[str]` (Risiko-Übersicht, docs/RISIKO_UEBERSICHT.md, Schritt 4): letzter
+    Schritt nach Vorschlägen und Buchwerten, vor der Sicherung; „auto“ = im Betriebsmodus `risiko_uebersicht_betrieb`,
+    sonst keine; None = keine. Ein Fehler darin wird nur gemeldet (erg.risiko), Lauf und Sicherung gehen weiter."""
     from tradingbot.konfiguration import lade_konfiguration
 
     konfig = konfig or {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
@@ -878,11 +882,49 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                              "zwischen 22:55 und 23:15 Uhr (FX-Tagesschluss) freigeben; empfohlen 22:05–22:50 Uhr")
         erg.meldungen += zeitfenster_hinweis(jetzt, us_fx)
     journal.ereignis("tageslauf", f"{len(erg.vorschlaege)} Vorschläge, Befunde in {sorted(erg.befunde)}; Xetra {xetra:%d.%m.%Y}, NYSE {nyse:%d.%m.%Y}")
+    _risiko_uebersicht(risiko_uebersicht, journal, erg, tag, uhr)
     if sichern:
         uhr.abschnitt("Sicherung")
         ziel = journal.sichern(None, jetzt=jetzt)
         erg.meldungen.append(f"Journal gesichert: {ziel.name}" if ziel else "Journal NICHT gesichert: JOURNAL_BACKUP_DIR fehlt in .env")
     return mit_dauer(erg)
+
+
+def _risiko_uebersicht(risiko_uebersicht, journal, erg: Laufergebnis, tag, uhr) -> None:
+    """Risiko-Übersicht (Schritt 4, Jakob 30.11.2026): reine Auswertung ohne Wirkung; jede Ausnahme wird nur gemeldet."""
+    if risiko_uebersicht == "auto":
+        from tradingbot.backtest.tresor import im_betriebsmodus
+        risiko_uebersicht = risiko_uebersicht_betrieb if im_betriebsmodus() else None
+    if risiko_uebersicht is None:
+        return
+    uhr.abschnitt("Risiko-Übersicht")
+    try:
+        erg.risiko = list(risiko_uebersicht(journal, erg, tag))
+    except Exception as f:  # noqa: BLE001 – die Übersicht darf den Lauf nie abbrechen (Abschnitt 9)
+        erg.risiko = [f"Risiko-Übersicht nicht berechenbar ({type(f).__name__}: {f}) – Tageslauf läuft weiter"]
+
+
+def risiko_uebersicht_betrieb(journal, erg: Laufergebnis, tag) -> list[str]:
+    """Berechnung mit den Kursen und Devisenkursen des Laufs, Ablage in daten/betrieb/risiko (Probe: Schicht)."""
+    from tradingbot.betrieb.speicher import betriebspfad
+    from tradingbot.konfiguration import lade_konfiguration
+    from tradingbot.risiko import uebersicht, var as rv
+    from tradingbot.risiko.zuordnung import SecStammdaten, zuordnen
+
+    konfig = lade_konfiguration("risiko_uebersicht")
+    kontrakte = lade_konfiguration("kontrakte")["kontrakte"]
+    sec = SecStammdaten(betriebspfad("cache/sec"))
+    zuordnungen: dict = {}
+
+    def zuo(t):
+        if t not in zuordnungen:
+            zuordnungen[t] = zuordnen(t, etfs=konfig["etfs"], kontrakte=kontrakte, sec=sec)
+        return zuordnungen[t]
+    ordner = betriebspfad() / "risiko"                    # Ordner erst beim Schreiben (Probe: nur in der Schicht)
+    u = uebersicht.berechnen(journal, erg.kurse_eur, erg.fx, tag, betrieb=lade_konfiguration("betrieb"), konfig=konfig,
+                             zuordnen=zuo, kurse=rv.cache_kurse(), vorige=uebersicht.lesen(ordner / "uebersicht.parquet"))
+    uebersicht.ablegen(u, ordner)
+    return uebersicht.berichtszeilen(u)
 
 
 def _regimebuch(journal, b: dict, tag, xetra, kurse_laden, k_real: dict, regime_daten, gest: dict, pruefen, werte_buch: dict, fx, aufschlag: float,

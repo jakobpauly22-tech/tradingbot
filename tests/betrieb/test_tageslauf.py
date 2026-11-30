@@ -740,3 +740,54 @@ def test_fundamental_sizing_basis_gleich_buchwert_konvention(umgebung, monkeypat
     for _, eurusd, frei, reserviert in b:
         assert frei + reserviert == pytest.approx(j.kasse_bewertet("fundamental_b", {"USD": eurusd}), abs=1e-9)
         assert frei + reserviert != pytest.approx(j.kasse("fundamental_b"))
+
+
+# --- Risiko-Übersicht im Tageslauf (Schritt 4, Jakob 30.11.2026) ---------------------------------------------------------
+def _vorschlaege(e):
+    return [(bv.vorschlag.buch, bv.vorschlag.ticker, bv.vorschlag.art, bv.vorschlag.richtung, bv.vorschlag.stueck, u.frei, tuple(u.gruende))
+            for bv, u in e.vorschlaege]
+
+
+def test_risiko_uebersicht_ausnahme_laesst_lauf_und_sicherung_weiterlaufen(umgebung, tmp_path, monkeypatch):
+    """Abschnitt 9 und Prüfauftrag Jakob 30.11.2026: Ausnahme in der Übersicht → nur Meldung, Journal-Sicherung läuft."""
+    j, rm = umgebung
+    monkeypatch.setenv("JOURNAL_BACKUP_DIR", str(tmp_path / "sicherung"))
+
+    def kaputt(journal, erg, tag):
+        raise RuntimeError("absichtlich")
+    e = tageslauf(ABEND, j, kurse_laden=kurse_attrappe(), fundamental_bewertung=bewertung_attrappe, risk=rm, sichern=True,
+                  risiko_uebersicht=kaputt)
+    assert e.risiko == ["Risiko-Übersicht nicht berechenbar (RuntimeError: absichtlich) – Tageslauf läuft weiter"]
+    assert e.vorschlaege and not e.gestoppt
+    assert any(m.startswith("Journal gesichert") for m in e.meldungen)
+    assert len(list((tmp_path / "sicherung").glob("*.sqlite"))) == 1
+    assert not any("Risiko-Übersicht" in m and not m.startswith("Dauer je Abschnitt") for m in e.meldungen)   # nur im Bericht, nicht in Meldungen/Kurzfassung
+
+
+def test_risiko_uebersicht_ohne_wirkung_und_nach_den_buchwerten(tmp_path):
+    """Kriterium 6: mit und ohne Übersicht identische Vorschläge und Urteile; die Übersicht sieht Kurse, Devisenkurse und
+    die Buchwerte des Laufs."""
+    from tradingbot.konfiguration import lade_konfiguration as lk
+    from tradingbot.risiko.manager import RiskManager as RM
+
+    gesehen = {}
+
+    def beobachter(journal, erg, tag):
+        gesehen.update(tag=tag, kurse=dict(erg.kurse_eur), fx=dict(erg.fx),
+                       buchwerte={b: journal.buchwerte(b).get(tag) for b in ("real", "fundamental_a")})
+        return ["Risiko-Übersicht (Test)"]
+    ergebnisse = []
+    for i, ru in enumerate((None, beobachter)):
+        j = Journal(tmp_path / f"j{i}.sqlite")
+        rm = RM(lk("risiko"), lk("betrieb"), KOSTEN, tmp_path)
+        ergebnisse.append(lauf(j, rm, risiko_uebersicht=ru))
+        j.schliessen()
+    ohne, mit = ergebnisse
+    assert _vorschlaege(ohne) == _vorschlaege(mit) and ohne.risiko == [] and mit.risiko == ["Risiko-Übersicht (Test)"]
+    assert gesehen["kurse"] and gesehen["fx"].get("USD") == pytest.approx(1.10)
+    assert all(v is not None for v in gesehen["buchwerte"].values())
+
+
+def test_risiko_uebersicht_auto_ausserhalb_des_betriebs_aus(umgebung):
+    j, rm = umgebung
+    assert lauf(j, rm).risiko == []

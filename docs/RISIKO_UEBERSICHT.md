@@ -238,6 +238,26 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
   Betriebsbereich und ist für Backtest- und Auswertungswerkzeuge nicht lesbar. Eintrag der Kategorie in
   `docs/TRESOR_BEKANNT.md` mit dem ersten echten Lauf.
 
+- **Umsetzung (Schritt 4, 30.11.2026, Plan mit B1–B5 freigegeben von Jakob; Branch `risiko-schritt4`, Merge erst nach
+  Freigabe):** gemeinsamer Kern `risiko/uebersicht.py` für Tageslauf und Werkzeug.
+  - **Tageslauf** (`betrieb/tageslauf.py`, Parameter `risiko_uebersicht`, „auto“ = nur im Betriebsmodus): letzter Schritt
+    nach Vorschlägen und Buchwerten, vor der Journal-Sicherung; Bewertung mit `erg.kurse_eur` und `erg.fx` des Laufs. Jede
+    Ausnahme wird nur gemeldet („Risiko-Übersicht nicht berechenbar …“), Lauf und Sicherung gehen weiter (Test). Gestoppte
+    Läufe rechnen keine Übersicht. Ausgabe nur im Bericht (`erg.risiko`, eigener Abschnitt), nicht in den Meldungen der
+    Oberfläche, nicht in Kurzfassung oder Telegram (Schritt 5). Läuft auch in der Probe (B4), dort nur in die Schicht.
+  - **Ablage:** `daten/betrieb/risiko/uebersicht.parquet` (Spalten tag, buch, art = buch|block, kennzahl, wert, text), eine
+    Zeile je Tag × Buch/Block × Kennzahl; Anteile je Dimension als `anteil:<dimension>:<ausprägung>` (B1);
+    `stress.parquet` wie in Schritt 3, täglich gerechnet (B3). Ein zweiter Lauf am selben Tag ersetzt die Zeilen.
+  - **Buchwert-Abgleich (B5):** Unterschied je Buch immer in der Ablage; Meldung im Bericht erst über
+    `buchwert_meldung_ab_eur` (0,05 €, `config/risiko_uebersicht.yaml`), kein Angleichen, kein Stopp.
+  - **VaR-Kontrolle (B2):** Wertänderung vom Vortag (vorheriger Xetra-Handelstag) zum Tag gegen den abgelegten
+    VaR(1 Tag, 99 %) des Vortags; nur Ablage (`kontrolle_*`), Anzeige in Schritt 5. Ausgeschlossen, Grund je Tag in der
+    Spalte `text`: kein Tageslauf (Buchwert) am Vortag, kein VaR vom Vortag, Ausführung oder Devisentausch am Vortag oder
+    Tag (konservativ, weil Orders vom Abend des Vortags erst am Tag ausgeführt werden), Kassenbuchung (Dividende,
+    Ersatzzahlung, Ein- oder Auszahlung; Zahl- oder Buchungstag), Dividende (Ex-Tag), gebuchte Kapitalmaßnahme.
+  - **Werkzeug:** zusätzlich Klumpen, VaR/ES, VaR-Kontrolle und mit `--csv` die VaR-Szenarien je Posten (1 und 10 Tage,
+    für die Abnahmekriterien 1 und 2).
+
 ## 10. Abnahmekriterien
 
 1. **Handrechnung VaR, Buch momentum:** Szenarien-CSV aus dem Werkzeug, Nachrechnung in Excel (Σ Stück × Kurs × r,
@@ -262,7 +282,7 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
 | 1 | Zuordnung, Klumpen und Bewertungsbasis aus dem Journal, mit Tests |
 | 2 | VaR/ES mit Währung, Ersatzreihen und Beiträgen |
 | 3 | Stresstests 2020, 2022 und 2008 (Variante b); Werkzeug `tools/risiko_uebersicht.py` mit Stress, VaR-Vergleich und Handrechnungs-CSV (vorgezogen, Jakob 30.11.2026) |
-| 4 | Einbindung in den Tageslauf, Ablage, Protokoll, Werkzeug um VaR- und Klumpen-Export ergänzen |
+| 4 | Einbindung in den Tageslauf, Ablage, Protokoll, Werkzeug um VaR- und Klumpen-Export ergänzen (Branch `risiko-schritt4`, 30.11.2026) |
 | 5 | Oberfläche, Schwellen, Telegram |
 | 6 | Abnahme mit Handrechnung, Probelauf, Bericht in `docs/berichte/` |
 
