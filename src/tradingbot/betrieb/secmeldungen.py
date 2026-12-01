@@ -5,7 +5,8 @@ Abschnitt „SEC-Aktualisierung im Betrieb“, Regel „Meldungen im Tageslauf�
   erfolgreichen letzten Lauf auch diesen Lauf mit der Zahl der Fehler.
 - **Sofortmeldung** (Telegram), wenn `letzter_erfolg` mehr als `stand_max_tage` (9) Tage zurückliegt oder `STAND.json`
   fehlt bzw. unlesbar ist. Die Bewertung läuft mit dem vorhandenen Betriebs-Cache weiter.
-- **Je Firma** (am Bewertungstag der Fundamental-Bewertung): neueste Erstmeldung (`filed`) mehr als
+- **Je Firma** (am Bewertungstag der Fundamental-Bewertung): neueste Erstmeldung (`filed`) aus 10-K, 10-Q, 10-KT oder
+  deren Berichtigungen (Jakob 01.12.2026, `MELDUNG_FORMULARE`) mehr als
   `meldung_max_alter_tage` (120) Tage alt → Symbol und Alter in Tagen. Die 19 Firmen mit bekannt unvollständigen
   SEC-Daten (Befund A2 vom 23.11.2026, `config/betrieb.yaml` `sec_meldungen.bekannt`) stehen als eigene Gruppe
   „bekannt“ (Jakob 24.11.2026).
@@ -74,9 +75,19 @@ def stand_meldungen(lesen, jetzt: datetime, konfig: dict) -> tuple[list[str], li
     return zeilen, sofort
 
 
+# Formulare, die als Meldung zählen (Jakob 01.12.2026, Diagnose docs/berichte/2026-12-01_sec_luecke_kandidaten_diagnose.md):
+# nur Abschlüsse und ihre Berichtigungen. Prospekte und Registrierungen (424B2, S-3, S-8 …) tragen in den companyfacts nur
+# Gebührenangaben (Taxonomie ffd) und haben fehlende 10-Qs verdeckt (Duke: 424B2 vom 18.11.2026, letztes 10-Q 05.05.2026).
+MELDUNG_FORMULARE = frozenset({"10-K", "10-Q", "10-KT", "10-K/A", "10-Q/A", "10-KT/A"})
+
+
 def neueste_meldung(erst: pd.DataFrame | None) -> pd.Timestamp | None:
-    """Neueste `filed` der Erstmeldungen einer Firma (alle CIKs zusammengelegt) oder None."""
-    if erst is None or len(erst) == 0 or "filed" not in erst:
+    """Neueste `filed` der Erstmeldungen einer Firma (alle CIKs zusammengelegt) aus den Formularen `MELDUNG_FORMULARE`
+    oder None (auch, wenn es nur Zeilen anderer Formulare gibt)."""
+    if erst is None or len(erst) == 0 or "filed" not in erst or "form" not in erst:
+        return None
+    erst = erst[erst["form"].isin(MELDUNG_FORMULARE)]
+    if len(erst) == 0:
         return None
     m = pd.to_datetime(erst["filed"]).max()
     return None if pd.isna(m) else pd.Timestamp(m)

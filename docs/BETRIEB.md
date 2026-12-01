@@ -812,7 +812,9 @@ im Bericht stehen, die Ursache wird gesucht und mit Jakob besprochen.
   - Liegt `letzter_erfolg` mehr als **9 Tage** zurück, gibt es eine Sofortmeldung. Dasselbe gilt, wenn
     `STAND.json` fehlt oder unlesbar ist; die Bewertung läuft dann mit dem vorhandenen Betriebs-Cache weiter.
   - **Liste je Firma**, wenn die neueste Erstmeldung (`filed`) mehr als **120 Tage** vor dem Bewertungstag liegt:
-    Symbol und Alter in Tagen.
+    Symbol und Alter in Tagen. Als Meldung zählen nur 10-K, 10-Q, 10-KT und deren Berichtigungen (Korrektur Jakob
+    01.12.2026): Prospekte und Registrierungen (424B2, S-3, S-8 …) tragen in den companyfacts nur Gebührenangaben und
+    hatten fehlende 10-Qs verdeckt (Diagnose `docs/berichte/2026-12-01_sec_luecke_kandidaten_diagnose.md`).
   - **Immer:** die Zahl der Firmen, die wegen `veraltet` aus der Bewertung fallen (bisher still).
 
 ### Entwicklungs-Cache: Aktualisierung nur ausdrücklich (Zusage, Jakob 23.11.2026)
