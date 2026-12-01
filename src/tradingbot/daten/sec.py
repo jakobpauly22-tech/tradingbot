@@ -143,9 +143,8 @@ class SecClient:
     def _wiederholt(self, funktion, beschreibung: str):
         return mit_wiederholung(funktion, beschreibung=beschreibung, pausen=self.pausen, schlafen=self._schlafen)
 
-    def text_holen(self, url: str, *, timeout: float = 120) -> str:
-        """Text eines Dokuments (z. B. vollständige Einreichung <accn>.txt) mit Drossel und Wiederholung.
-        404 → DatenFehler (nicht gefunden); nach allen Versuchen ohne Netz → VoruebergehenderFehler."""
+    def _dokument(self, url: str, timeout: float):
+        """Antwort (HTTP 200) eines Dokuments mit Drossel und Wiederholung; siehe `text_holen`."""
         def einmal():
             self.drossel.warten()
             try:
@@ -153,7 +152,7 @@ class SecClient:
             except requests.RequestException as fehler:
                 raise VoruebergehenderFehler(f"SEC nicht erreichbar ({type(fehler).__name__})") from None
             if antwort.status_code == 200:
-                return antwort.text
+                return antwort
             if antwort.status_code in (429, 500, 502, 503, 504):
                 raise VoruebergehenderFehler(f"SEC HTTP {antwort.status_code} für {url}")
             if antwort.status_code == 403:
@@ -161,6 +160,19 @@ class SecClient:
             raise DatenFehler(f"SEC HTTP {antwort.status_code} für {url}")
 
         return self._wiederholt(einmal, f"SEC {url}")
+
+    def text_holen(self, url: str, *, timeout: float = 120) -> str:
+        """Text eines Dokuments (z. B. vollständige Einreichung <accn>.txt) mit Drossel und Wiederholung.
+        404 → DatenFehler (nicht gefunden); nach allen Versuchen ohne Netz → VoruebergehenderFehler."""
+        return self._dokument(url, timeout).text
+
+    def bytes_holen(self, url: str, *, timeout: float = 120) -> bytes:
+        """Wie `text_holen`, aber die Bytes unverändert (SHA-256 über die Datei, wie die SEC sie ausliefert)."""
+        return self._dokument(url, timeout).content
+
+    def archiv_index(self, cik, accn: str) -> dict:
+        """`index.json` des Archivordners einer Einreichung (Dateiliste), ohne Cache."""
+        return self._holen(f"{SEC_WWW}/Archives/edgar/data/{int(cik)}/{accn.replace('-', '')}/index.json")
 
     def json_mit_cache(self, url: str, datei: Path) -> tuple[dict, datetime]:
         """JSON aus dem Cache; neu geladen wird nur, was fehlt, oder bei ausdrücklichem `max_alter`, was älter ist.

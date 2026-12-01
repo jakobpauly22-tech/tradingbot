@@ -1270,6 +1270,34 @@ echtes Geld.
   genutzten Begriffe mit den companyfacts des Betriebs-Caches überein (DTE 64 von 64, Southern 56 von 56), nachdem die
   Duplikat-Regel präzisiert war. Die drei A2-10-Qs fehlen in den companyfacts weiterhin (Stand 30.11.2026).
 
+**Stand Schritt 2 (01.12.2026)**
+
+- **Baustein** `betrieb/secergaenzung.py`, noch nicht im Samstagslauf: Kandidatenregel (`erkenne_kandidaten`), Abruf
+  und Ablage (`instanz_holen`, `instanz_lesen`). `SecClient` hat dafür `archiv_index` und `bytes_holen` bekommen
+  (Bytes unverändert, die SHA-256 läuft über die Datei, wie die SEC sie ausliefert); `text_holen` ist unverändert.
+- **Kandidatenregel** wie im Plan: Formular 10-K, 10-Q, 10-K/A, 10-Q/A, 10-KT; `isXBRL = 1`; accn in keinem Fakt der
+  eigenen companyfacts (alle Taxonomien, also auch eine accn mit nur dei-Fakten, A10); `filed` ab 01.01.2025 (A1, ältere
+  nur gezählt); `filed` höchstens Lauftag − 3 Kalendertage (A2, jüngere warten). Zusatzseiten der submissions werden nur
+  geladen, wenn sie bis 01.01.2025 oder später reichen (`filingTo`); eine nicht ladbare Seite wird gemeldet. Ältere
+  Kandidaten werden deshalb nur aus den geladenen Listen gezählt.
+- **Abruf:** `index.json`, dann die Instanz, beide über Drossel und Wiederholung des `SecClient`. Keine Ergänzung
+  (`ErgaenzungAbgelehnt`, Meldung), wenn nicht genau eine Datei `*_htm.xml` im Ordner liegt, ihr Name ungültig ist oder
+  nicht zu `primaryDocument` passt (`dte-20260630.htm` → `dte-20260630_htm.xml`), oder wenn die Datei keine XBRL-Instanz
+  ist (sicher geparst, Wurzel `xbrl`). Abgelehnte Dateien werden nicht abgelegt.
+- **Ablage** `sec/instanzen/<accn>.xml.gz` (gzip ohne Zeitstempel) und daneben `<accn>.json` mit CIK, Formular,
+  `filed`, Name, URL, Größe, SHA-256 und Abrufzeit; die JSON-Datei entsteht zuletzt und macht die Ablage vollständig.
+  Vorhandene Instanzen werden nie neu geladen; beim Lesen wird die SHA geprüft, eine Abweichung ist ein Fehler, kein
+  Anlass zum Nachladen. Nur im Betriebsmodus, in der Probe nur in der Schicht (Tests).
+- **Tests** `tests/betrieb/test_secergaenzung.py` mit gefälschter Sitzung, darunter die Drossel: sechs Anfragen für drei
+  Kandidaten mit dem Abstand aus der Konfiguration (8/s) und nachgestellter Uhr, jede mindestens 1/8 s nach der vorigen,
+  höchstens 8 je Sekunde; 429/503 mit Pause wiederholt, 403 bricht ohne Ablage ab.
+- **Kandidatenregel auf die Betriebsdaten** (01.12.2026, nur lesend aus `daten/betrieb/cache/sec`, ohne Netz, CIK-Liste
+  des Samstagslaufs vom 30.11.2026, Lauftag 01.12.2026): 515 CIKs, 64 Kandidaten. 33 davon bei allen 19 Firmen der
+  Gruppe „bekannt“, 31 bei 23 sonstigen Firmen (A8, Erklärung je Fund in der Abnahme C5). 3 Einreichungen vor der
+  Untergrenze nur gezählt, keine in der Wartefrist, keine fehlende Zusatzseite. 4 der 64 accn stehen in den
+  companyfacts einer anderen CIK des Caches (Mitanmelder), die übrigen in keiner. Der Cache war vorher und nachher
+  gleich (Größe und Änderungszeit aller 4.776 Dateien).
+
 **Entscheidungen zu den offenen Annahmen (Jakob 01.12.2026)**
 
 - **A1 Untergrenze:** ergänzt wird nur bei `filed` ab 01.01.2025; ältere Kandidaten werden nur gezählt (Gruppe B
