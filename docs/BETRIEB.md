@@ -1153,8 +1153,10 @@ Ergänzt die Regeln oben, ändert keine. Die Entscheidungen zu den offenen Annah
   - Taxonomie über den Namensraum (`fasb.org/us-gaap/*` → `us-gaap`, `xbrl.sec.gov/dei/*` → `dei`), nicht über das
     Präfix im Dokument. Einheiten wie in den companyfacts (`USD`, `shares`, `USD/shares` aus `divide`, `pure`).
     Perioden: `instant` → nur Ende; `startDate`/`endDate` → Start und Ende.
-  - Nur genutzte Begriffe; `xsi:nil` übersprungen; doppelte Fakten mit gleichem Wert einmal, mit verschiedenen Werten
-    verworfen und gemeldet.
+  - Nur genutzte Begriffe; `xsi:nil` übersprungen. Doppelte Fakten (Präzisierung Jakob 01.12.2026, XBRL-Regel für
+    doppelte Fakten): verträglich, wenn alle Werte auf die kleinste Genauigkeit (`decimals`) gerundet gleich sind; dann
+    gilt der genaueste Wert, wie in den companyfacts. Sonst verworfen und gemeldet. Anlass: DTE 10-K Februar 2026,
+    Gewinnrücklage einmal genau (`decimals=-6`) und einmal gerundet aus dem Text (`decimals=-8`).
   - `form` und `filed` aus den submissions; `fy`/`fp` aus den dei-Angaben (vom Code nicht gelesen); `frame` leer.
 - **Sicherheit des Parsers** (Jakob 01.12.2026): Die Instanzen sind Daten von außen. Schritt 1 prüft, ob der Parser der
   Standardbibliothek (Python- und expat-Version) gegen Entity-Expansion und externe Entitäten geschützt ist, mit einem
@@ -1248,6 +1250,25 @@ echtes Geld.
 - **Stufe 3 (Abnahme nicht bestanden):** Option (c) für dieses eine Rebalancing. Die Firmen fallen nach der bestehenden
   Regel als `veraltet` heraus; der Bericht der Schattenbücher weist Zahl und Indexgewicht der fehlenden Versorger aus.
   Keine Schätzung, keine companyfacts der Mitanmelder.
+
+**Stand Schritt 1 (01.12.2026)**
+
+- **Vorprüfung bestanden:** In allen fünf neu abgerufenen Probe-Instanzen (DTE 10-Q Juli und 10-K Februar 2026;
+  Southern 10-Q Juli, 10-Q Oktober und 10-K Februar 2026) ist der Identifier jedes Kontexts die Mutter-CIK, und genau
+  ein `dei:EntityCentralIndexKey` ohne Dimension nennt die Mutter-CIK. Die Mitanmelder (DTE Electric 28385; Alabama
+  Power, Georgia Power, Mississippi Power 66904, Southern Power, Southern Company Gas 1004155) stehen nur mit
+  `dei:LegalEntityAxis`. Die Zuordnung zur Tochter ist also ein Fehler der companyfacts, nicht der Einreichung.
+- **Parser:** Python 3.15.1 mit expat 2.9.0. expat bricht Billion Laughs und quadratische Aufblähung selbst ab,
+  ElementTree lädt keine externen Entitäten oder DTDs. Zusätzlich weist der Leser jede Instanz mit `<!DOCTYPE>` oder
+  Entity-Deklaration ab, bevor er sie parst (XBRL-Instanzen haben keine DTD). Tests mit präparierten Dateien; kein
+  `defusedxml`.
+- **Leser** `daten/xbrl_instanz.py` mit Tests (`tests/daten/test_xbrl_instanz.py`); verkleinerte Testdateien in
+  `tests/daten/xbrl/` (gzip, nur dei-Fakten und genutzte Begriffe samt ihren Kontexten), erzeugt mit
+  `tools/sec_instanz_probe.py` (Abruf in eigene Ablage `daten/sec_ergaenzung_probe/`, nie in die Caches).
+- **Fixpunkt:** DTE, Jahresüberschuss 1. Halbjahr 2026 reproduziert.
+- **Gegencheck vor C1** (nicht Teil der Abnahme): Die beiden 10-Ks vom Februar 2026 stimmen in allen Zeilen der
+  genutzten Begriffe mit den companyfacts des Betriebs-Caches überein (DTE 64 von 64, Southern 56 von 56), nachdem die
+  Duplikat-Regel präzisiert war. Die drei A2-10-Qs fehlen in den companyfacts weiterhin (Stand 30.11.2026).
 
 **Entscheidungen zu den offenen Annahmen (Jakob 01.12.2026)**
 
