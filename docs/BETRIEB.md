@@ -1141,6 +1141,11 @@ Ergänzt die Regeln oben, ändert keine. Die Entscheidungen zu den offenen Annah
 - **Erkennung** ohne zusätzliche Abrufe: Die submissions je CIK lädt der Samstagslauf ohnehin frisch. Kandidat ist eine
   Einreichung mit Formular nach den Regeln, `isXBRL = 1`, accn in keinem Fakt der companyfacts (nach deren
   Aktualisierung im selben Lauf), `filed` ab 01.01.2025 (A1) und mindestens 3 Kalendertage vor dem Lauf (A2).
+  **Präzisierung (Jakob 01.12.2026):** „eigene companyfacts“ sind die companyfacts aller CIKs der Firma, also Firma und
+  Vorgänger wie in `ciks_betrieb`. Anlass: Exxon (Holding-Umstrukturierung 01.07.2026, 8-K12B); das 10-Q Q2 2026 steht
+  unter der neuen CIK 2115436, die Prüfung je CIK hätte es unter 34088 als Kandidat geführt (Diagnose
+  `docs/berichte/2026-12-01_sec_luecke_kandidaten_diagnose.md`). Gilt ab Schritt 3; `erkenne_kandidaten` bekommt dann
+  die accn aller CIKs der Firma.
 - **Abruf** je Kandidat zwei Anfragen über den bestehenden `SecClient` (gemeinsame Drossel ≤ 8/s, 429/5xx mit Pause
   wiederholt, 403 bricht den Lauf ab):
   - `https://www.sec.gov/Archives/edgar/data/<Mutter-CIK>/<accn ohne Striche>/index.json`; erwartet genau eine Datei
@@ -1299,6 +1304,15 @@ echtes Geld.
   Untergrenze nur gezählt, keine in der Wartefrist, keine fehlende Zusatzseite. 4 der 64 accn stehen in den
   companyfacts einer anderen CIK des Caches (Mitanmelder), die übrigen in keiner. Der Cache war vorher und nachher
   gleich (Größe und Änderungszeit aller 4.776 Dateien).
+
+**Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
+
+- V2: „eigene companyfacts“ = alle CIKs der Firma (Präzisierung oben, ab Schritt 3).
+- V4: Altersprüfung sofort repariert (Commit bcdc4f9): als Meldung zählen nur 10-K, 10-Q, 10-KT und Berichtigungen.
+  Die Meldung „Einreichung bei der SEC, fehlt in den companyfacts“ aus der Kandidatenliste folgt mit Schritt 8.
+- V5: `sec_meldungen.bekannt` wird nicht von Hand erweitert; die Gruppe wird mit Schritt 8 aus der Kandidatenliste
+  abgeleitet.
+- Nebenbefund DEF 14A: eigener Befund (`docs/berichte/2026-12-01_def14a_befund.md`), kein Fix ohne Jakobs Okay.
 
 **Entscheidungen zu den offenen Annahmen (Jakob 01.12.2026)**
 
