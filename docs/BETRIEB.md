@@ -1044,8 +1044,9 @@ gerechnet wurden. Sie werden hier nur festgehalten; nichts wird nachgeladen oder
 
 ## SEC-Lücke bei gemeinsamen Einreichungen (Befund A2; Festlegung Jakob 25.11.2026)
 
-**Status: festgelegt, Umsetzung ab Anfang Dezember 2026, noch kein Code.** Ziel: scharf vor den ersten 10-Ks der
-Versorger (ab etwa 10.02.2027). Festgelegt vor dem Code; Regeln und Abnahmekriterien werden nach einem Lauf nicht
+**Status: festgelegt, Umsetzungsplan freigegeben (Jakob 01.12.2026, Abschnitt „Umsetzungsplan“ unten), noch kein
+Code.** Ziel: scharf vor den ersten 10-Ks der Versorger (ab etwa 10.02.2027); die Frist ist faktisch das
+April-Rebalancing 2027 (siehe „Rückfall“). Festgelegt vor dem Code; Regeln und Abnahmekriterien werden nach einem Lauf nicht
 geändert. Eine Verfehlung bleibt im Bericht stehen, die Ursache wird gesucht und mit Jakob besprochen.
 
 ### Befund (Probe 25.11.2026, nur gelesen, Abrufe in eigener Ablage außerhalb der Caches)
@@ -1128,6 +1129,145 @@ geändert. Eine Verfehlung bleibt im Bericht stehen, die Ursache wird gesucht un
 1. Leser und Tests; Testdaten aus den Einreichungen der Probe, neu abgerufen.
 2. Abnahme C1–C5 mit Bericht in `docs/berichte/`.
 3. Einbau in den Samstagslauf und in die Meldungen, nach Jakobs Okay.
+
+### Umsetzungsplan (Freigabe Jakob 01.12.2026)
+
+Ergänzt die Regeln oben, ändert keine. Die Entscheidungen zu den offenen Annahmen A1–A10 stehen am Ende des Abschnitts.
+
+**Datenweg**
+
+- **Erkennung** ohne zusätzliche Abrufe: Die submissions je CIK lädt der Samstagslauf ohnehin frisch. Kandidat ist eine
+  Einreichung mit Formular nach den Regeln, `isXBRL = 1`, accn in keinem Fakt der companyfacts (nach deren
+  Aktualisierung im selben Lauf), `filed` ab 01.01.2025 (A1) und mindestens 3 Kalendertage vor dem Lauf (A2).
+- **Abruf** je Kandidat zwei Anfragen über den bestehenden `SecClient` (gemeinsame Drossel ≤ 8/s, 429/5xx mit Pause
+  wiederholt, 403 bricht den Lauf ab):
+  - `https://www.sec.gov/Archives/edgar/data/<Mutter-CIK>/<accn ohne Striche>/index.json`; erwartet genau eine Datei
+    `*_htm.xml`, sonst keine Ergänzung und Meldung. Plausibilität: Name passt zu `primaryDocument` der submissions.
+  - Die Instanz selbst; Ablage `daten/betrieb/cache/sec/instanzen/<accn>.xml.gz` mit SHA-256. Sie ändert sich nie und
+    wird nie neu geladen.
+- **Zuordnung zur Mutter-CIK** (Leser `daten/xbrl_instanz.py`):
+  - Einreichung als Ganzes: genau ein `dei:EntityCentralIndexKey` in einem Kontext ohne `segment` und `scenario`,
+    gleich der Mutter-CIK; sonst keine Ergänzung der Einreichung, Meldung.
+  - Je Fakt: Kontext ohne `segment` und `scenario` (damit ohne `LegalEntityAxis` der Mitanmelder und ohne
+    Klassen-Achsen), Identifier mit Schema `http://www.sec.gov/CIK` gleich der Mutter-CIK.
+  - Taxonomie über den Namensraum (`fasb.org/us-gaap/*` → `us-gaap`, `xbrl.sec.gov/dei/*` → `dei`), nicht über das
+    Präfix im Dokument. Einheiten wie in den companyfacts (`USD`, `shares`, `USD/shares` aus `divide`, `pure`).
+    Perioden: `instant` → nur Ende; `startDate`/`endDate` → Start und Ende.
+  - Nur genutzte Begriffe; `xsi:nil` übersprungen; doppelte Fakten mit gleichem Wert einmal, mit verschiedenen Werten
+    verworfen und gemeldet.
+  - `form` und `filed` aus den submissions; `fy`/`fp` aus den dei-Angaben (vom Code nicht gelesen); `frame` leer.
+- **Sicherheit des Parsers** (Jakob 01.12.2026): Die Instanzen sind Daten von außen. Schritt 1 prüft, ob der Parser der
+  Standardbibliothek (Python- und expat-Version) gegen Entity-Expansion und externe Entitäten geschützt ist, mit einem
+  Test mit präparierter Datei. Ist er es nicht, wird `defusedxml` genutzt; sonst keine neue Abhängigkeit.
+
+**Einbau**
+
+- Teil von `tools/sec_aktualisieren.py`, kein eigener Lauf. Je CIK nach den companyfacts (deren Prüfregel bleibt
+  unverändert) und vor der SIC-Historie; Baustein `betrieb/secergaenzung.py`.
+- Ein Fehler der Ergänzung kostet nicht das companyfacts-Update dieser CIK: eigener Eintrag in `STAND.json`
+  (`ergaenzung`: übernommen, alter Stand oder Fehler) und Meldung. 403 bricht wie bisher alles ab.
+- **Ablage:** `daten/betrieb/cache/sec/ergaenzung/CIK##########.json.gz` im Aufbau der companyfacts (A3), je accn mit
+  Quelle „XBRL-Instanz“, SHA der Instanz, Abrufzeit und Stand der Bestätigungen (SEC-Nachlieferung, FSDS).
+  `fakten_tabelle` macht daraus genau das festgelegte Zeilenformat.
+- **Lesen:** `lade_erstmeldungen` und `lade_aktienfakten` legen im Betriebsmodus die Ergänzung über die companyfacts;
+  die Engines bleiben unverändert. Für eine accn der Ergänzung gelten deren Zeilen; liefert die SEC dieselbe accn
+  später in den companyfacts nach, werden deren Zeilen nur verglichen. Die Meta-Daten der Parquet-Caches bekommen im
+  Betrieb zusätzlich `ergaenzung_sha`.
+- **Prüfregel analog:**
+  - P1: Die Ergänzungsdatei wird nur fortgeschrieben; eine ergänzte accn wird nie neu gelesen oder geändert.
+  - P2: `pruefe_erstmeldungen` auf der gemischten Sicht (companyfacts plus Ergänzung) vorher gegen nachher: bisherige
+    Erstmeldungen unverändert, neue Zeilen vor der Grenze nur mit Beleg (accn neu, `filed` = `filingDate`).
+    Verletzt → Ergänzung dieser CIK nicht übernommen, Meldung.
+  - Alle fehlenden Einreichungen einer CIK werden in einem Zug ergänzt.
+
+**FSDS-Gegenprobe**
+
+- Datei `https://www.sec.gov/files/dera/data/financial-statement-data-sets/<JJJJqN>.zip`, Quartal des `filed` (Juli
+  2026 → 2026q3, Oktober 2026 → 2026q4, erwartet etwa 08.01.2027). Abruf im Samstagslauf, solange ungeprüfte
+  Einreichungen offen sind; 404 → nächste Woche erneut; 45 Tage nach Quartalsende noch nicht erschienen → Meldung.
+- Abgelegt werden nur der Auszug der betroffenen Zeilen aus `sub.txt` und `num.txt` sowie SHA-256 und Größe des Zips;
+  das Zip selbst nicht (A6).
+- Abgleich: `sub.txt` accn (`adsh`) unter der Mutter-CIK, Mitanmelder in `aciks`. `num.txt`: gleiche accn, `segments`
+  und `coreg` leer, `tag` = Konzept, `version` mit passender Taxonomie, `uom` über eine Zuordnungstabelle (in Schritt 5
+  an den Daten festgelegt und getestet), `ddate` = Periodenende der Instanz nach Monatsende-Rundung, `qtrs` = 0 bei
+  Stichtagswerten, sonst gerundete Dauer in Quartalen.
+- Toleranz: gleich nach Rundung des Instanzwerts auf 4 Nachkommastellen (Genauigkeit der FSDS, am Readme geprüft),
+  sonst keine; beide Werte stammen aus derselben Instanz.
+- Ergebnis je Fakt: gleich, abweichend, fehlt in FSDS, nicht eindeutig (mehrere Zeilen auf einen Schlüssel, etwa bei
+  52/53-Wochen-Jahren). **Abweichend → Telegram, Entscheidung durch Jakob** (A5); der Wert bleibt bis dahin in der
+  Ergänzung. „Fehlt“ und „nicht eindeutig“ nur im Protokoll, im Bericht gezählt.
+
+**Backtest bleibt unberührt**
+
+- Ablage nur unter `daten/betrieb/cache/` (`betriebspfad` wirft außerhalb des Betriebsmodus); der neue Bereich kommt
+  nicht in `seccache.BEREICHE`.
+- Gemischte Sicht nur mit `im_betriebsmodus()`. Test: präparierte Ergänzungsdatei, im Entwicklungsmodus liefern
+  `lade_erstmeldungen` und `lade_aktienfakten` dasselbe und schreiben keine Meta-Daten.
+- Zweite Sicherung: `fakten_tabelle` begrenzt außerhalb des Betriebs auf `filed ≤ 31.12.2024`; Ergänzungen gibt es
+  erst ab 2025 (A1).
+- Referenz: `tools/bewertung_vergleich.py` ohne `--sec-betrieb` versiegelt „identisch“ gegen die Referenz vom
+  18.11.2026; SHA-Liste aus C4. Der Tresor wird nicht geöffnet. Neues Wissen ab 2025 in `docs/TRESOR_BEKANNT.md`.
+
+**Abnahme konkret**
+
+| | Umfang | Kennzahlen | Handrechnung |
+| --- | --- | --- | --- |
+| C1 | 13 Versorger der Gruppe „bekannt“ mit 10-K Februar 2026 und 10-Q 1. Quartal 2026 = 26 Einreichungen (Mitgliedschaft prüft Schritt 4); Kontrolle ohne gemeinsame Einreichung: Abbott und Apple (52/53-Wochen-Jahr), getrennt ausgewiesen | alle Begriffe aus `config/fundamental.yaml`, in beide Richtungen (jede companyfacts-Zeile der accn gefunden und umgekehrt), Wert, Einheit, Start, Ende | Jakob am HTML-Dokument: DTE 10-Q Q1 2026 und Southern 10-K 2026, je `NetIncomeLoss`, `Assets`, Deckblatt-Aktienzahl |
+| C2 | Teil 1: ergänzte 10-Qs Juli 2026 gegen 2026q3; Teil 2: Oktober gegen 2026q4 | dieselben Begriffe, soweit in FSDS (A7) | Fixpunkt DTE, Jahresüberschuss 1. Halbjahr 2026 (Befund oben) |
+| C3 | `bewertung_vergleich.py --sec-betrieb` am selben Stichtag ohne und mit Ergänzung (neuer Schalter mit Test, Referenz unverändert) | Firmen ohne Ergänzung identisch; Firmen mit Ergänzung einzeln mit accn und geänderten Kennzahlen | DTE: neue Aktienzahl × Kurs → Marktwert → ein Multiple |
+| C4 | SHA-Liste von `daten/cache/sec`, `sec_erstmeldungen`, `sec_aktienfakten*`, `universum/sic_historie` vor und nach dem Probelauf | 0 Dateien außerhalb der Schicht geändert | – |
+| C5 | Erkennung über das ganze Betriebsuniversum in der Probe | enthält die 26 A2-Fälle (13 Versorger × Juli/Oktober), keine accn aus den eigenen companyfacts (automatisch geprüft); weitere Funde getrennt und einzeln erklärt (A8) | – |
+
+**Schritte** (je eine Sitzung und ein Commit, einzeln abnehmbar; Stand 01.12.2026)
+
+| Nr. | Woche | Inhalt | Abnahme des Schritts |
+| --- | --- | --- | --- |
+| 1 | KW 49 | Vorprüfung an neu abgerufenen Probe-Instanzen (DTE Juli, Southern Juli/Oktober, je ein 10-K Februar): Identifier und `EntityCentralIndexKey`; steht dort die Tochter-CIK, Halt und Besprechung mit Jakob, keine stille Anpassung. Sicherheit des Parsers (Test mit präparierter Datei). Leser `daten/xbrl_instanz.py` mit Tests (verkleinerte Testdateien per Werkzeug erzeugt, volle Instanzen nur unter `daten/`). | Tests grün; DTE-Fixpunkt reproduziert |
+| 2 | KW 50 | Abruf (`index.json` → Instanz), Ablage mit SHA, Kandidatenregel (A1, A2); Tests mit gefälschter Sitzung | Tests; Drossel im Test belegt |
+| 3 | KW 50/51 | Ergänzungsdatei, gemischte Sicht, Prüfregel P1/P2, Schutz des Backtests | versiegelt „identisch“ gegen 18.11.2026 |
+| 4 | KW 51 | Werkzeug C1 (nur lesend, eigene Schicht) und Lauf; Bericht Teil C1 | Handrechnung durch Jakob |
+| 5 | KW 52 | FSDS-Gegenprobe (Modul, Zuordnungstabelle, Tests); C2 Teil 1 mit 2026q3 | C2 Teil 1 = 100 % |
+| 6 | KW 53 | Probelauf der Abnahme C3–C5, Bericht in `docs/berichte/` | Okay von Jakob zum Einbau |
+| – | 04.01.2027 | Quartalswechsel ohne Änderung am SEC-Weg (A4) | – |
+| 7 | KW 1 | Einbau in den Samstagslauf (STAND.json, Protokoll, Fehlerzählung, Bestätigung bei Nachlieferung); Probelauf | C4 erneut |
+| 8 | KW 2 | Meldungen im Tageslauf (Gruppe „bekannt“ zeigt ergänzte Firmen und offene FSDS-Prüfungen), Doku; erster echter Lauf Samstag 16.01.2027 | Protokoll des Laufs |
+| 9 | KW 2/3 | C2 Teil 2 mit 2026q4, Schlussbericht | C2 Teil 2 = 100 % |
+
+Puffer: KW 3 bis KW 5 (bis 06.02.2027) für Abweichungen aus C1–C5.
+
+**Rückfall, wenn bis 10.02.2027 nicht fertig**
+
+Die Frist ist faktisch das **April-Rebalancing 2027**, nicht der 10.02.: Die Werte für das Geschäftsjahr 2025 bleiben bis
+31.03.2027 gültig (15 Monate nach Geschäftsjahresende). Betroffen sind nur die Schattenbücher Fundamental A und B, kein
+echtes Geld.
+
+- **Stufe 1 (10.02. bis etwa 20.03.2027):** nichts tun. Die Bewertung rechnet mit dem Geschäftsjahr 2025, der Tageslauf
+  meldet die Gruppe „bekannt“ wie heute.
+- **Stufe 2 (Abnahme bestanden, Einbau unfertig):** einmaliger Ergänzungslauf mit dem Abnahmewerkzeug (gleicher Code,
+  gleiche Prüfregel) vor dem April-Rebalancing, nur mit Jakobs Okay.
+- **Stufe 3 (Abnahme nicht bestanden):** Option (c) für dieses eine Rebalancing. Die Firmen fallen nach der bestehenden
+  Regel als `veraltet` heraus; der Bericht der Schattenbücher weist Zahl und Indexgewicht der fehlenden Versorger aus.
+  Keine Schätzung, keine companyfacts der Mitanmelder.
+
+**Entscheidungen zu den offenen Annahmen (Jakob 01.12.2026)**
+
+- **A1 Untergrenze:** ergänzt wird nur bei `filed` ab 01.01.2025; ältere Kandidaten werden nur gezählt (Gruppe B
+  bleibt Teil der Datenbasis).
+- **A2 Wartefrist:** `filed` mindestens 3 Kalendertage vor dem Lauf (wie `PUFFER_TAGE`), damit normale Verzögerungen
+  der SEC-API nicht über den eigenen Leser laufen.
+- **A3 Format:** Ablage im Aufbau der companyfacts; die Quelle steht in der Datei, nicht als neue Tabellenspalte, das
+  Tabellenschema bleibt in Betrieb und Entwicklung gleich.
+- **A4 Scharfschalten:** nach dem Quartalswechsel vom 04.01.2027, erster echter Lauf 16.01.2027.
+- **A5 FSDS-Abweichung:** keine Sperrliste; Telegram, Entscheidung durch Jakob.
+- **A6 FSDS-Zip:** nur Auszug und SHA-256 behalten.
+- **A7 dei-Begriffe in FSDS:** in Schritt 5 geprüft; fehlen sie, tritt für die Deckblatt-Aktienzahl die Handrechnung
+  aus C1/C3 an die Stelle von C2, im Bericht ausgewiesen.
+- **A8 Firmen außerhalb des Universums** (REITs, Mitanmelder in `ciks_betrieb`): werden nach der Regel ergänzt, im
+  Bericht getrennt gezählt.
+- **A9 C2 Teil 2:** Bedingung für das Scharfschalten ist nur Teil 1 (2026q3); Teil 2 läuft danach im Samstagslauf und
+  schließt die Abnahme ab.
+- **A10 teilweise vorhandene Einreichungen** (accn in einzelnen Fakten der companyfacts): nach der Regel keine
+  Ergänzung; in der Diagnose von Schritt 4 gezählt.
 
 ## Punkte zum Buchwert (aufgenommen 25.11.2026)
 
