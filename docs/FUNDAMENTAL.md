@@ -962,6 +962,9 @@ zu. Ergebnisse werden dokumentiert, **nichts nachjustiert**; alle Datenkorrektur
 3. **Unabhängige Stichprobe:** `.venv\Scripts\python tools\stichprobe_marktwert_roh.py` (eingefrorene 20 Einheiten,
    Kriterium 0,70 ≤ q ≤ 1,05) → `docs/berichte/<Datum>_stichprobe_marktwert_roh.md`, Titel muss „gewertet“ lauten.
    **Ergebnis an Jakob, bevor es weitergeht;** Abweichungen nicht anpassen.
+   *Abweichung 02.12.2026 (Entscheidung Jakob):* Titel „UNVOLLSTÄNDIG“, weil GOOGL ohne Wert ist (GOOG/GOOGL scheitern seit
+   Befund 10 an der Splitspalte, Auswahl vom 15.11. davor eingefroren). 19/19 innerhalb, GOOGL als dokumentierter Rückfall
+   auf Teil b (q bisher 0,877); gilt als bestanden. Siehe Abschnitt „c3-Neulauf“ unten.
 4. **Scores:** `.venv\Scripts\python tools\auswertung_scores.py --eq-offer-splitbereinigt --marktwert-rohkurse`
    (ohne `--probe`; bricht ab, solange Rohreihen ohne Abnahme sind) → Cache `fundamental/scores_eq_offer_marktwert_roh`,
    Bericht `daten/fundamental/auswertung_scores_eq_offer_marktwert_roh.md`. Vergleichsspalten zu Teil b prüfen
@@ -1014,3 +1017,9 @@ Ablauf nach der Checkliste oben. Stand je Schritt; Ergebnisse werden nicht nachj
   `roh_bis_tresor/para.verworfen_parabolic.json.gz` (nie gelesen). Keine weiteren Ticker versucht.
 - **Schritt 2, zweiter Lauf (10:31, `docs/berichte/2026-12-02_1031_rohkurse_abnahme.md`):** Zahlen der Abnahme
   unverändert (690/24); 6 Ausnahmen nach der Tresorgrenze, 1 Rückfall auf Teil b, **für c3 noch offen: 0**. Sperre c3 frei.
+- **Schritt 3 (10:38, `docs/berichte/2026-12-02_stichprobe_marktwert_roh.md`):** 19 von 19 Einheiten mit Wert innerhalb
+  0,70 ≤ q ≤ 1,05 (0,834 bis 1,013; alle vier mit H ≠ 1 – J, LEN, AMCR, KLAC – passen), keine außerhalb. GOOGL 29.06.2018
+  ohne Wert: GOOG und GOOGL bestehen seit Befund 10 (Splitspalte, Class-C-Ausgabe 2014 fehlt bei Tiingo) die Abnahme
+  nicht, die Firma rechnet mit Teil b (q bisher 0,877). Das Werkzeug titelt deshalb „UNVOLLSTÄNDIG“. **Entscheidung
+  Jakob 02.12.2026: bestanden**, GOOGL als dokumentierter Rückfall auf Teil b (gleiche Logik wie SKYD); Titel im Bericht
+  von Hand mit Vermerk gesetzt, Werkzeug, Auswahl und Kriterium unverändert.
