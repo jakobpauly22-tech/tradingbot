@@ -94,6 +94,27 @@ def test_technikbuch_risiko_vom_schluss_begrenzt_stueck():
         assert v.stueck * (b.limit_order - v.stop) > 0.01 * 10_000.0                # vom Limit gemessen mehr als 1 %
 
 
+def test_technikbuch_eunm_fall_01_12_vom_schluss_35_statt_25_stueck():
+    """Fall EUNM vom 01.12.2026 (Jakob 02.12.2026): Schluss 53,63 €, Stop ≈ 50,91 €, Buchwert ≈ 9.825 €, Kasse reicht.
+    Vom Limit (54,70 €) gemessen waren es 25 Stück (13,9 % statt Ziel 19,7 %), vom Schluss wie im Backtest 35 Stück
+    (Ziel 19,7 % → 1.935 € / 54,70 € = 35); das Risiko vom Schluss bleibt ≤ 1 %, vom Limit etwa 1,4 %."""
+    k = lade_konfiguration("technik")
+    schluss = np.linspace(30, 53.63, 300) + np.tile([0.0, 0.875], 150)
+    schluss[-1] = 53.63
+    kurse = {"EUNM.DE": _kerzen(schluss)}
+    tag = kurse["EUNM.DE"].index[-1]
+    wert = 9_825.0
+    tv, _ = technikbuch("momentum", "crossover", tag, kurse, {"EUNM.DE": 53.63}, {}, {}, wert, {}, {}, k, 0.02, GEB)
+    (b,) = [x for x in tv if x.vorschlag.richtung > 0]
+    v = b.vorschlag
+    assert v.stop == pytest.approx(50.91, abs=0.1) and b.limit_order == pytest.approx(54.70, abs=0.01)
+    assert v.stueck == 35
+    assert v.stueck * (53.63 - v.stop) <= 0.01 * wert                                  # 1 % vom Schluss
+    assert v.stueck * (b.limit_order - v.stop) > 0.012 * wert                          # Worst Case am Limit ≈ 1,4 %
+    alt = int(0.01 * wert / (b.limit_order - v.stop))                                   # Sicherung vom 03.11.2026
+    assert alt == 25 and v.stueck > alt
+
+
 def test_technikbuch_titel_unterwegs_gesperrt():
     k = lade_konfiguration("technik")
     kurse = {"A.DE": _kerzen(np.linspace(100, 160, 300))}
