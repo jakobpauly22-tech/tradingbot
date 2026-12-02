@@ -263,3 +263,12 @@ def test_aktienkorrektur_echter_split_und_gleicher_tag():
     k = aktienkorrektur(roh["split"], liste)
     assert k(pd.Timestamp("2020-04-30"), pd.Timestamp("2020-12-31")) == pytest.approx(1.0)     # echter Split: K = 1
     assert k(pd.Timestamp("2020-12-31"), pd.Timestamp("2020-12-31")) == 1.0
+
+
+def test_gezielte_pruefung_c3_nur_neue_faelle():
+    """c3 Schritt 8 b) (02.12.2026): nur Kandidatentage von Backtest A, die in der Obergrenze vom 15.11.2026 fehlen."""
+    w = _werkzeug("pruefe_abspaltungen_gezielt_c3")
+    kopf = "## Backtest A: Kandidatentage mit Bestand (2)\n\n| Ticker | Tag | x |\n| --- | --- | --- |\n"
+    alt = kopf + "| MRO | 2020-03-09 | -46.85% |\n\n## Index-Nachbau: Ereignisse\n| RTN (1) | a | b |\n"
+    neu = kopf + "| MRO | 2020-03-09 | -46.85% |\n| CTXS | 2018-02-05 | -3.38% |\n| MRO | 2020-03-10 | -1% |\n\n## Index-Nachbau: x\n"
+    assert w.neue_zeilen(neu, alt) == ["| CTXS | 2018-02-05 | -3.38% |", "| MRO | 2020-03-10 | -1% |"]

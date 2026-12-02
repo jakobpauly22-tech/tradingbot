@@ -1023,3 +1023,18 @@ Ablauf nach der Checkliste oben. Stand je Schritt; Ergebnisse werden nicht nachj
   nicht, die Firma rechnet mit Teil b (q bisher 0,877). Das Werkzeug titelt deshalb „UNVOLLSTÄNDIG“. **Entscheidung
   Jakob 02.12.2026: bestanden**, GOOGL als dokumentierter Rückfall auf Teil b (gleiche Logik wie SKYD); Titel im Bericht
   von Hand mit Vermerk gesetzt, Werkzeug, Auswahl und Kriterium unverändert.
+- **Schritt 4 (10:52):** Scores `scores_eq_offer_marktwert_roh`, 13.085 Firma-Stichtage, keine ungeklärten Tiingo-Faktoren;
+  Marktwert an 12.772 statt 12.364 Firma-Stichtagen (+477 / −69). Rückfall ohne Rohkurs: 13 Firmen, 330 Firma-Stichtage.
+- **Schritt 5 (10:54): Gegenprobe Lauf 5 bestanden** (Korrelation 0,9997; größte Jahresabweichung 0,41 Pp.; annualisiert
+  +0,14 Pp.; Lauf 4: 0,9997 / 0,39 / +0,08). Lauf 4 gesichert als `gegenprobe_index_lauf4.md`.
+- **Schritt 6:** S&P 500 ohne Finanzwerte 15,34 % p. a. (USD) / 16,39 % (EUR), vorher 15,26 % / 16,32 %.
+- **Schritt 7 (10:58):** Backtest A `20261202T105807_fundamental_schatten_c3`: 12,29 % p. a. nach Kosten vor Steuern
+  (13.11.: 11,36 %), Sharpe 0,53, Drawdown −42,93 %; (a) und (b) **verfehlt** wie am 13.11.2026. Nach laufenden Steuern
+  (Steuer aus der Kasse) 9,10 %, alter Steuerweg 10,35 %.
+- **Schritt 8 (11:02):** Obergrenze am Bestand des Neulaufs: Backtest A +1,83 Pp., Index-Nachbau +0,32 Pp., Schwelle
+  < 0,05 Pp. **verfehlt**. Gezielte Prüfung der neuen Fälle wie c1 b) (`tools/pruefe_abspaltungen_gezielt_c3.py`): CTXS
+  02.–08.02.2018 und RTN 30.07.–23.08.2019 (Backtest A), im Index-Nachbau keine neuen; keine Abspaltung belegt
+  (`docs/berichte/2026-12-02_abspaltungen_gezielt_c3.md`). Liste an Jakob, nichts korrigiert.
+- **Schritt 9: Bericht** `docs/berichte/2026-12-02_neulauf_c3.md` mit Vergleich zum Lauf vom 13.11.2026, Wirkung je
+  Datenkorrektur (Scores getrennt nach Teil b und Rohkurs; Gegenprobe, Benchmark und Backtest A nur gesamt) und Erklärung
+  jeder Abweichung. Verfehlungen (Backtest A a/b, Obergrenze c1, Titel der Stichprobe) bleiben stehen.
