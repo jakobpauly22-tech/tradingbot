@@ -223,7 +223,7 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
   die Schwelle gefallen ist. Probe und Kopie senden nie. Eurobeträge nur bei `benachrichtigung.eurobetraege: true`.
 - **Risikoschwellen (VaR, Drift, Stress):** in den ersten 4 Wochen ab dem ersten echten Tageslauf mit Übersicht nur
   Anzeige. Danach entscheidet Jakob anhand der Werte, ob und welche davon melden. Das Datum des ersten Laufs wird hier
-  eingetragen.
+  eingetragen. **Erster echter Lauf: 01.12.2026** (Anzeigephase bis 29.12.2026, danach Entscheidung Jakob).
 
 ## 9. Einbindung, Ablage und Daten
 
