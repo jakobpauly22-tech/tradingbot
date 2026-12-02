@@ -77,8 +77,9 @@ def test_thesen_kern_und_details():
     assert "SMA50" in d and "Stop" in d and "Maximaler Verlust bis Stop" in d and "des Buchs" in d
 
 
-def test_technikbuch_risiko_vom_limit_begrenzt_stueck():
-    """Stückzahl so, dass Stück · (Limit − Stop) ≤ 1 % des Buchwerts (Jakob 03.11.2026)."""
+def test_technikbuch_risiko_vom_schluss_begrenzt_stueck():
+    """Stückzahl so, dass Stück · (Schluss − Stop) ≤ 1 % des Buchwerts wie im Backtest (Jakob 02.12.2026, ersetzt die
+    Messung vom Limit vom 03.11.2026). Das Risiko vom Limit liegt darüber (Worst Case bei Ausführung am Limit)."""
     k = lade_konfiguration("technik")
     kurse = {"A.DE": _kerzen(np.linspace(100, 160, 300) + np.tile([0.0, 6.0], 150))}      # hohe ATR → Risiko bindet
     tag = kurse["A.DE"].index[-1]
@@ -88,8 +89,9 @@ def test_technikbuch_risiko_vom_limit_begrenzt_stueck():
     assert kaeufe
     for b in kaeufe:
         v = b.vorschlag
-        assert v.stueck * (b.limit_order - v.stop) <= 0.01 * 10_000.0 + 1e-6
-        assert (v.stueck + 1) * (b.limit_order - v.stop) > 0.01 * 10_000.0          # das Risiko bindet hier
+        assert v.stueck * (schluss - v.stop) <= 0.01 * 10_000.0 + 1e-6
+        assert (v.stueck + 1) * (schluss - v.stop) > 0.01 * 10_000.0                # das Risiko bindet hier
+        assert v.stueck * (b.limit_order - v.stop) > 0.01 * 10_000.0                # vom Limit gemessen mehr als 1 %
 
 
 def test_technikbuch_titel_unterwegs_gesperrt():

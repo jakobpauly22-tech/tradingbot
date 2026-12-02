@@ -91,6 +91,15 @@ marktwert_korrektur:
   ab: 2027-01-04                       # Betrieb: erster Rebalancing-Stichtag Januar 2027 (bis dahin nur mitgerechnet und angezeigt)
   aktien_max_alter_monate: 15
 
+# Rohkurse für c3 (Jakob 02.12.2026): Reihen ohne saubere Rohreihe bis zur Tresorgrenze, die im Neulauf mit Rückfall auf
+# Teil b gerechnet werden (gemeldet in den Rückfall-Listen); sie sperren c3 nicht. Nur auf Entscheidung von Jakob ergänzen.
+rohkurse_rueckfall_teil_b:
+  - quelle: yfinance
+    symbol: SKYD
+    grund: >-
+      CIK 813828 (CBS, ViacomCBS, Paramount Global): Tiingo führt unter skyd erst ab 2025; der alte Ticker para liefert bei
+      Tiingo am 02.12.2026 eine andere Firma (Parabolic Technologies, Kurse ab 12.02.2021), Rohreihe daher nicht sauber
+
 multiples:
   # Entscheidung 02.11.2026: Vergleichsgruppe zweistellige SIC (Major Group) mit mindestens 5 Firmen, sonst SIC-Division.
   # Multiples als Perzentil-Rang innerhalb der Gruppe; Ausreißer vorher auf 1./99. Perzentil gekappt; negativer EV markiert.

@@ -622,7 +622,7 @@ def test_wiederholter_signaltag_nach_ausfuehrung_keine_restkasse_momentum(umgebu
     vormittag = datetime(2026, 11, 18, 11, 6, tzinfo=ZoneInfo("Europe/Berlin"))   # Xetra noch offen: Signaltag 17.11.
     e = lauf(j, rm, jetzt=vormittag, broker=BrokerAttrappe(fills=fills, positionen=positionen))
     assert e.gestoppt is None, e.gestoppt
-    assert j.bestand("momentum") and j.kasse("momentum") > 0.2 * 10_000          # Restkasse vorhanden (1-%-Regel, ganze Stücke)
+    assert j.bestand("momentum") and j.kasse("momentum") > 0                      # Restkasse bleibt Kasse (seit 02.12.2026 1-%-Regel vom Schluss: Rest ≈ 4 %, vorher > 20 %)
     assert not [bv for bv, _ in e.vorschlaege if bv.vorschlag.buch == "momentum" and bv.vorschlag.richtung > 0]
     # vor dem Senden bleibt der erneute Lauf am selben Signaltag wiederholbar (Stand vor dem Tag)
     j2 = Journal(j.datei.parent / "zwei.sqlite")

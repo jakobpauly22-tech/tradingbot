@@ -22,12 +22,14 @@ from tradingbot.backtest.tresor import begrenze
 from tradingbot.daten.cache import standard_cache
 from tradingbot.daten.fehlerschwelle import Fehlerschwelle, FehlerschwelleUeberschritten, laut_melden
 from tradingbot.daten.kapitalmassnahmen_historie import lade_ereignisse
-from tradingbot.daten.rohkurse_marktwert import (SPALTEN_ABNAHME, abnahme, abnahme_datei, dauerhaft_nicht_verfuegbar,
-                                                 fehlende_fuer_c3, rohreihe, schwelle_der_abnahme, splitabgleich)
+from tradingbot.daten.rohkurse_marktwert import (SPALTEN_ABNAHME, abnahme, abnahme_datei, ausnahmen_nach_tresorgrenze,
+                                                 rueckfall_teil_b, dauerhaft_nicht_verfuegbar, fehlende_fuer_c3, rohreihe,
+                                                 schwelle_der_abnahme, splitabgleich)
 from tradingbot.daten.sp500_nachbau import ciks_der_zeile
 from tradingbot.daten.universum import lade_universum
 from tradingbot.daten.kursstatus import lade_kursstatus
 from tradingbot.daten.tiingo import TiingoClient
+from tradingbot.daten.tiingo_rohkurse import ende_datum
 from tradingbot.konfiguration import PROJEKT_WURZEL
 
 warnings.simplefilter("ignore")
@@ -127,7 +129,9 @@ def main() -> int:
     t = pd.DataFrame(zeilen)
     datei = abnahme_datei()
     t[SPALTEN_ABNAHME + ["split_abgleich", "name_universum", "name_passt"]].to_csv(datei, index=False)
-    fehlend = fehlende_fuer_c3(status, t, dauerhaft_nicht_verfuegbar())
+    ausnahmen = ausnahmen_nach_tresorgrenze(universum, status, ende_datum(), lambda q, s: rohreihe(q, s) is not None)
+    rueckfall = rueckfall_teil_b()
+    fehlend = fehlende_fuer_c3(status, t, dauerhaft_nicht_verfuegbar(), {**ausnahmen, **rueckfall})
 
     nicht = t[~t["bestanden"]]
     nur_split = t[~t["bestanden"] & t["grund"].fillna("").str.startswith("Splitspalte:")]   # erstes Kriterium bestanden
@@ -140,7 +144,8 @@ def main() -> int:
             "geändert nach dem ersten Lauf, festgehalten 12:45: Tiingo-Faktor genau am Datum einer Abspaltung der Liste gilt "
             "als bestanden). Nichts wurde angepasst.", "",
             f"Gültige Reihen: {len(gueltig)}. Mit Rohreihe: {len(t)}, davon bestanden {int(t['bestanden'].sum())}, nicht bestanden {len(nicht)}. "
-            f"Ohne Rohreihe: {len(ohne_roh)}. Für c3 noch offen (ohne Abnahme, nicht dauerhaft unverfügbar): {len(fehlend)}.", "",
+            f"Ohne Rohreihe: {len(ohne_roh)}. Ausnahmen nach der Tresorgrenze (Jakob 02.12.2026): {len(ausnahmen)}, Rückfall auf Teil b entschieden: {len(rueckfall)}. "
+            f"Für c3 noch offen (ohne Abnahme, nicht dauerhaft unverfügbar, keine Ausnahme): {len(fehlend)}.", "",
             f"Davon nur am Kriterium „Splitspalte“ gescheitert: {len(nur_split)}. "
             f"Fehlerschwelle (Befund 14, sperrt c3): {schwelle_der_abnahme(t) or 'nicht überschritten'}.", "",
             ] + abschnitt_nicht_bestanden(nicht)
@@ -152,6 +157,15 @@ def main() -> int:
     text += ["", f"## Name bei Tiingo passt nicht zum Universum ({len(namen)}, nur Meldung)", "",
              "| Symbol | Tiingo | Universum | Abnahme |", "| --- | --- | --- | --- |"]
     text += [f"| {r.symbol} | {r.name_tiingo} | {r.name_universum} | {'bestanden' if r.bestanden else 'nicht bestanden'} |" for r in namen.itertuples()]
+    text += ["", f"## Ausnahmen: erster Yahoo-Kurs nach der Tresorgrenze, ohne Vorgänger ({len(ausnahmen)})", "",
+             "Regel Jakob 02.12.2026: keine Abnahme nötig, weil die Reihe im Backtest bis zur Grenze keinen Kurs hat; nur ohne "
+             "Rohreihe bis zur Grenze und wenn keine andere Zeile des Universums eine CIK der Firma führt.", "",
+             "| Reihe | Grund |", "| --- | --- |"]
+    text += [f"| {k} | {v} |" for k, v in sorted(ausnahmen.items())]
+    text += ["", f"## Ausnahmen: Rückfall auf Teil b, entschieden von Jakob ({len(rueckfall)})", "",
+             "Ohne saubere Rohreihe; im Neulauf mit Teil b gerechnet und in den Rückfall-Listen gemeldet "
+             "(config/fundamental.yaml, `rohkurse_rueckfall_teil_b`).", "", "| Reihe | Grund |", "| --- | --- |"]
+    text += [f"| {k} | {v} |" for k, v in sorted(rueckfall.items())]
     text += ["", f"## Für c3 noch offen ({len(fehlend)})", "", ", ".join(fehlend) or "keine"]
     bericht = PROJEKT_WURZEL / "docs" / "berichte" / f"{datetime.now():%Y-%m-%d}_rohkurse_abnahme.md"
     if bericht.exists():                              # früheren Lauf desselben Tages nie überschreiben

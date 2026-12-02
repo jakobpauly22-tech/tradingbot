@@ -986,3 +986,31 @@ zu. Ergebnisse werden dokumentiert, **nichts nachjustiert**; alle Datenkorrektur
    bereits umgesetzt) und A5 (Pflicht vor Echtgeld). Im Betrieb gelten EQ_OFFER und Marktwert-Korrektur ab 04.01.2027
    (`config/fundamental.yaml`); der Betrieb braucht keine Rohkurse.
 10. Volle Testsuite, committen, mit Jakob abstimmen, pushen.
+
+## c3-Neulauf (ab 02.12.2026)
+
+Ablauf nach der Checkliste oben. Stand je Schritt; Ergebnisse werden nicht nachjustiert.
+
+- **Schritt 0 (02.12.2026, 10:17):** Git sauber und gleich mit origin (fc43206), volle Suite grün (1750), sechste
+  Datenkorrektur im Code (36fb8b1), Tresor nie geöffnet (`docs/TRESOR_PROTOKOLL.md` leer), kein Tageslauf aktiv.
+- **Schritt 1:** Nachlader meldet 605 Symbole, 0 offen, 0 Fehler; META geladen.
+- **Schritt 2, erster Lauf (10:24, `docs/berichte/2026-12-02_rohkurse_abnahme.md`):** 714 Reihen mit Rohreihe, 690
+  bestanden, 24 nicht bestanden (davon 14 nur an „Splitspalte“), Fehlerschwelle nicht überschritten. **Für c3 noch offen:
+  7** (FDXF, HONA, Q, SKYD, SNDK, SOLS, VYLR); Tiingo lieferte bis zur Tresorgrenze keine Kurse. c3 gesperrt, an Jakob.
+- **Entscheidung Jakob 02.12.2026:**
+  1. Keine Abnahme nötig für Yahoo-Reihen, deren erster Kurs nach der Tresorgrenze liegt, wenn keine andere Zeile des
+     Universums eine CIK der Firma führt (kein Vorgänger) und es keine Rohreihe bis zur Grenze gibt
+     (`rohkurse_marktwert.ausnahmen_nach_tresorgrenze`, im Abnahmebericht aufgelistet, Test). Geprüft für alle sechs:
+     FDXF (CIK 2082247), HONA (2089271), Q (2058873), SNDK (2023554), SOLS (2064953), VYLR (2128626) ohne gemeinsame
+     CIK mit einer anderen Zeile. Die alte SanDisk (bis 13.05.2016, CIK 1000180) ist eine eigene Zeile mit Tiingo-Quelle
+     und nicht betroffen (dort unverändert „Kurse erst ab 2025-02-24“, ungültig). Ebenso Q: Qwest (CIK 1037949) und
+     QuintilesIMS (1478242, Symbol IQV) sind eigene Zeilen.
+  2. SKYD (CIK 813828, CBS → ViacomCBS → Paramount Global, Yahoo-Reihe ab 2011): einmal `para` bei Tiingo bis
+     31.12.2024 laden und prüfen; wenn nicht sauber, Rückfall auf Teil b als gemeldete Ausnahme, nicht basteln.
+- **Ergebnis SKYD:** Tiingo ordnet `para` am 02.12.2026 einer anderen Firma zu („Parabolic Technologies Inc – Class A“,
+  977 Kurse ab 12.02.2021, Split 0,02 im September 2024). Nicht sauber, also Rückfall: SKYD steht in
+  `config/fundamental.yaml`, `rohkurse_rueckfall_teil_b`, und rechnet im Neulauf mit Teil b (gemeldet in den
+  Rückfall-Listen wie jede Reihe ohne Abnahme). Die geladene Datei liegt umbenannt als
+  `roh_bis_tresor/para.verworfen_parabolic.json.gz` (nie gelesen). Keine weiteren Ticker versucht.
+- **Schritt 2, zweiter Lauf (10:31, `docs/berichte/2026-12-02_1031_rohkurse_abnahme.md`):** Zahlen der Abnahme
+  unverändert (690/24); 6 Ausnahmen nach der Tresorgrenze, 1 Rückfall auf Teil b, **für c3 noch offen: 0**. Sperre c3 frei.

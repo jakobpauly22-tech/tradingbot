@@ -230,3 +230,43 @@ def test_c3_werkzeuge_brechen_ohne_abnahme_ab(monkeypatch, capsys):
         spec.loader.exec_module(modul)
         assert modul.main(["--c3"] + (["--backtest", "x"] if name.startswith("obergrenze") else [])) == 1, name
     assert "Sperre c3" in capsys.readouterr().err
+
+
+def test_ausnahme_nach_tresorgrenze_nur_ohne_vorgaenger():
+    """Jakob 02.12.2026: Reihen mit erstem Yahoo-Kurs nach der Tresorgrenze brauchen keine Abnahme, aber nur ohne Vorgänger
+    (gemeinsame CIK) im Universum und ohne Rohreihe bis zur Grenze. Die alte SanDisk bleibt eine eigene Zeile."""
+    from tradingbot.daten.rohkurse_marktwert import ausnahmen_nach_tresorgrenze
+
+    universum = pd.DataFrame({
+        "ticker": ["SNDK", "SNDK", "NEU", "ALT", "SPIN", "OHNE", "ROH", "XOM"],
+        "cik": [1000180, 2023554, 5000, 5000, 6000, None, 7000, 2115436],
+        "vorgaenger_ciks": [[], [], [], [], [], [], [], [34088]]})
+    universum.loc[len(universum)] = {"ticker": "XOMALT", "cik": 34088, "vorgaenger_ciks": []}
+    status = pd.DataFrame({
+        "quelle": ["tiingo", "yfinance", "yfinance", "yfinance", "yfinance", "yfinance", "yfinance", "yfinance", "yfinance"],
+        "symbol": ["SNDK", "SNDK", "NEU", "ALT", "SPIN", "OHNE", "ROH", "XOM", "XOMALT"],
+        "gueltig": [False, True, True, True, True, True, True, True, True],
+        "erster_kurs": ["2025-02-24", "2025-02-13", "2025-06-01", "2011-01-03", "2026-06-15", "2025-03-01", "2025-03-01",
+                        "2026-07-01", "2011-01-03"]}, index=universum.index)
+    ausnahmen = ausnahmen_nach_tresorgrenze(universum, status, "2024-12-31", lambda q, s: s == "ROH")
+    assert set(ausnahmen) == {"SNDK (yfinance)", "SPIN (yfinance)"}
+    assert "CIK 2023554" in ausnahmen["SNDK (yfinance)"] and "13.02.2025" in ausnahmen["SNDK (yfinance)"]
+    # NEU teilt die CIK mit ALT (Vorgänger), XOM führt die CIK von XOMALT als Vorgänger, OHNE hat keine CIK, ROH hat eine
+    # Rohreihe; die alte SanDisk (tiingo, ungültig) wird nie zur Ausnahme
+    abn = pd.DataFrame({"quelle": ["yfinance"], "symbol": ["ALT"], "bestanden": [True]})
+    assert fehlende_fuer_c3(status, abn, set(), ausnahmen) == [
+        "NEU (yfinance)", "OHNE (yfinance)", "ROH (yfinance)", "XOM (yfinance)", "XOMALT (yfinance)"]
+    assert "SNDK (yfinance)" in fehlende_fuer_c3(status, abn, set())          # ohne Ausnahmen wie bisher
+
+
+def test_rueckfall_teil_b_aus_konfiguration():
+    """Jakob 02.12.2026: SKYD ohne saubere Rohreihe (Tiingo para = andere Firma) rechnet mit Teil b und sperrt c3 nicht."""
+    from tradingbot.daten.rohkurse_marktwert import rueckfall_teil_b
+
+    echt = rueckfall_teil_b()
+    assert set(echt) == {"SKYD (yfinance)"} and "813828" in echt["SKYD (yfinance)"]
+    assert rueckfall_teil_b({}) == {}
+    status = pd.DataFrame({"quelle": ["yfinance"], "symbol": ["SKYD"], "gueltig": [True]})
+    leer = pd.DataFrame(columns=["quelle", "symbol", "bestanden"])
+    assert fehlende_fuer_c3(status, leer, set(), echt) == []
+    assert fehlende_fuer_c3(status, leer, set()) == ["SKYD (yfinance)"]

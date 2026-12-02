@@ -175,9 +175,11 @@ def abgenommen(abn: pd.DataFrame) -> set[tuple[str, str]]:
     return set(zip(ok["quelle"], ok["symbol"]))
 
 
-def fehlende_fuer_c3(status: pd.DataFrame, abn: pd.DataFrame, dauerhaft_nicht_verfuegbar: set[str]) -> list[str]:
+def fehlende_fuer_c3(status: pd.DataFrame, abn: pd.DataFrame, dauerhaft_nicht_verfuegbar: set[str],
+                     ausnahmen: dict[str, str] | None = None) -> list[str]:
     """Sperre c3: gültige Reihen des Universums ohne Abnahme-Eintrag (bestanden oder nicht), außer Yahoo-Symbole, die der
-    Nachlader als dauerhaft nicht verfügbar führt (Tiingo-Ticker klein geschrieben)."""
+    Nachlader als dauerhaft nicht verfügbar führt (Tiingo-Ticker klein geschrieben), und außer den `ausnahmen`
+    („SYMBOL (quelle)“ → Grund, siehe ausnahmen_nach_tresorgrenze)."""
     from tradingbot.daten.tiingo_rohkurse import tiingo_ticker
 
     erfasst = set(zip(abn["quelle"], abn["symbol"])) if not abn.empty else set()
@@ -188,8 +190,71 @@ def fehlende_fuer_c3(status: pd.DataFrame, abn: pd.DataFrame, dauerhaft_nicht_ve
             continue
         if quelle == "yfinance" and tiingo_ticker(symbol) in dauerhaft_nicht_verfuegbar:
             continue
+        if f"{symbol} ({quelle})" in (ausnahmen or {}):
+            continue
         fehlend.append(f"{symbol} ({quelle})")
     return fehlend
+
+
+def ausnahmen_nach_tresorgrenze(universum: pd.DataFrame, status: pd.DataFrame, grenze,
+                                hat_rohreihe=None) -> dict[str, str]:
+    """Ausnahme von der Sperre c3 (Jakob 02.12.2026): Yahoo-Reihen, deren erster Kurs nach der Tresorgrenze liegt, brauchen
+    keine Abnahme der Rohkurse, weil sie im Backtest (bis zur Grenze) keinen Kurs haben. Nur, wenn
+
+    - alle Zeilen der Reihe (quelle, symbol) gültig sind und ihr `erster_kurs` nach `grenze` liegt,
+    - die Firma CIKs hat und keine andere Zeile des Universums eine dieser CIKs führt (kein Vorgänger, kein Nachfolger
+      im Backtest-Universum; Beispiel SNDK: die alte SanDisk, CIK 1000180, ist eine eigene Zeile und nicht betroffen),
+    - es keine Rohreihe bis zur Grenze gibt (`hat_rohreihe(quelle, symbol)` falsch; ohne Angabe ungeprüft).
+
+    `status` ist dem Universum zugeordnet (lade_kursstatus, Index = Zeile im Universum). Rückgabe „SYMBOL (quelle)“ → Grund.
+    """
+    from tradingbot.daten.sp500_nachbau import ciks_der_zeile
+
+    grenze = pd.Timestamp(grenze)
+    cik_zeilen: dict[int, set] = {}
+    for nr, zeile in universum.iterrows():
+        for cik in ciks_der_zeile(zeile):
+            cik_zeilen.setdefault(cik, set()).add(nr)
+    ausnahmen = {}
+    yahoo = status[status["quelle"] == "yfinance"]
+    for (quelle, symbol), teil in yahoo.groupby(["quelle", "symbol"]):
+        if not teil["gueltig"].astype(bool).all():
+            continue
+        erster = pd.to_datetime(teil["erster_kurs"], errors="coerce")
+        if erster.isna().any() or not (erster > grenze).all():
+            continue
+        zeilen = set(teil.index)
+        ciks = sorted({c for nr in zeilen for c in ciks_der_zeile(universum.loc[nr])})
+        if not ciks or any(cik_zeilen.get(c, set()) - zeilen for c in ciks):
+            continue
+        if hat_rohreihe is not None and hat_rohreihe(quelle, symbol):
+            continue
+        ausnahmen[f"{symbol} ({quelle})"] = (f"erster Yahoo-Kurs {erster.min():%d.%m.%Y} nach der Tresorgrenze "
+                                             f"{grenze:%d.%m.%Y}; CIK {', '.join(map(str, ciks))} ohne Vorgänger im Universum")
+    return ausnahmen
+
+
+def rueckfall_teil_b(konfig: dict | None = None) -> dict[str, str]:
+    """Von Jakob entschiedene Reihen ohne saubere Rohreihe, gerechnet mit Rückfall auf Teil b (config/fundamental.yaml,
+    `rohkurse_rueckfall_teil_b`, erster Fall SKYD am 02.12.2026). Rückgabe „SYMBOL (quelle)“ → Grund."""
+    if konfig is None:
+        from tradingbot.konfiguration import lade_konfiguration
+
+        konfig = lade_konfiguration("fundamental")
+    return {f"{e['symbol']} ({e['quelle']})": " ".join(str(e["grund"]).split())
+            for e in konfig.get("rohkurse_rueckfall_teil_b", []) or []}
+
+
+def ausnahmen_c3() -> dict[str, str]:
+    """Ausnahmen von der Sperre c3: ausnahmen_nach_tresorgrenze auf dem eingefrorenen Universum (nur lokale Dateien) und
+    die entschiedenen Rückfälle auf Teil b (rueckfall_teil_b)."""
+    from tradingbot.daten.kursstatus import lade_kursstatus
+    from tradingbot.daten.tiingo_rohkurse import ende_datum
+    from tradingbot.daten.universum import lade_universum
+
+    universum, _ = lade_universum()
+    return {**ausnahmen_nach_tresorgrenze(universum, lade_kursstatus(universum), ende_datum(),
+                                          lambda q, s: rohreihe(q, s) is not None), **rueckfall_teil_b()}
 
 
 def dauerhaft_nicht_verfuegbar(ablage: Path | None = None) -> set[str]:
@@ -225,7 +290,11 @@ def sperre_c3() -> list[str]:
     status = lies_kursstatus()                      # nur Quelle und Symbol, keine Zuordnung zur Mitgliedschaft nötig
     abn = lade_abnahme()
     schwelle = schwelle_der_abnahme(abn)
-    return ([schwelle] if schwelle else []) + fehlende_fuer_c3(status, abn, dauerhaft_nicht_verfuegbar())
+    dauerhaft = dauerhaft_nicht_verfuegbar()
+    fehlend = fehlende_fuer_c3(status, abn, dauerhaft)
+    if fehlend:                                     # Ausnahme nach der Tresorgrenze (Jakob 02.12.2026)
+        fehlend = fehlende_fuer_c3(status, abn, dauerhaft, ausnahmen_c3())
+    return ([schwelle] if schwelle else []) + fehlend
 
 
 def unsichere_reihen(abn: pd.DataFrame, grenze: float = 0.005) -> dict[tuple[str, str], dict]:

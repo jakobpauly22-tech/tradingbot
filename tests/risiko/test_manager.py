@@ -169,9 +169,9 @@ def test_kasse_je_waehrung_keine_darf_negativ_werden(rm):
     assert any("Hebel: EUR-Kasse" in g for g in rm.pruefe(zu_gross, k).gruende)
 
 
-def test_risiko_vom_limit_gemessen(rm):
-    """1-%-Regel vom Limit als schlechtestem Einstieg (Jakob 03.11.2026): vom Schluss 30 · (80 − 77) = 90 € wäre erlaubt,
-    vom Limit 30 · (81 − 77) = 120 € liegt über 1 % von 10.000 €."""
-    u = rm.pruefe(sat_kauf(stop=77.0), sat())
-    assert not u.frei and any("vom Limit 81.00" in g for g in u.gruende)
-    assert rm.pruefe(sat_kauf(stop=77.0, stueck=24), sat()).frei                                     # 24 · 4 = 96 €
+def test_risiko_vom_schluss_gemessen(rm):
+    """1-%-Regel wie im Backtest vom Schluss (Jakob 02.12.2026, ersetzt die Messung vom Limit): 30 · (80 − 77) = 90 € ist
+    erlaubt (vom Limit wären es 120 €), 34 · 3 = 102 € liegt über 1 % von 10.000 €."""
+    assert rm.pruefe(sat_kauf(stop=77.0), sat()).frei
+    u = rm.pruefe(sat_kauf(stop=77.0, stueck=34), sat())
+    assert not u.frei and any("vom Schluss 80.00" in g for g in u.gruende)

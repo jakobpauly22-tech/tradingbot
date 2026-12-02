@@ -367,9 +367,10 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
                 limit_eur = limit_preis(orderkurs[t], aufschlag) / (f if w_ccy != "EUR" else 1.0)
                 stop = kurs_eur - float(konfig_technik["satellite"]["stop_atr_faktor"]) * float(z["atr"])
                 n = stueck_fuer(w * wert, frei, limit_eur, gebuehr)
-                # 1-%-Regel vom Limit aus (schlechtester Einstieg bis Stop, Jakob 03.11.2026)
-                if limit_eur > stop:
-                    n = min(n, int(math.floor(float(konfig_technik["satellite"]["risiko_je_trade"]) * wert / (limit_eur - stop) + 1e-9)))
+                # 1-%-Regel wie im Backtest vom Schluss aus (Jakob 02.12.2026, ersetzt die Sicherung vom Limit vom 03.11.2026);
+                # Worst Case bei Ausführung am Limit (+ Aufschlag) liegt entsprechend darüber (etwa 1,4 %)
+                if kurs_eur > stop:
+                    n = min(n, int(math.floor(float(konfig_technik["satellite"]["risiko_je_trade"]) * wert / (kurs_eur - stop) + 1e-9)))
                 if n <= 0 or t in gesperrt_titel:
                     continue
                 these = (f"{regel}: Einstieg {t} ({grund}); Ziel {w:.1%} des Buchs, Stop etwa {stop:.2f} € (2 × ATR). "
@@ -383,7 +384,8 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
                           f"SMA50 {_z(z['sma_schnell'])} €, SMA200 {_z(z['sma_langsam'])} € (Abstand {_pz(abstand)})",
                           f"Momentum 12−1: {_pz(z['mom'])}",
                           f"ATR(20) {_z(z['atr'])} €, Stop ≈ {_z(stop)} € (Abstand {_pz(stop / kurs_eur - 1)})",
-                          f"Maximaler Verlust bis Stop ≈ {_z(n * (limit_eur - stop))} € ({_pz(n * (limit_eur - stop) / wert)} des Buchs)",
+                          f"Maximaler Verlust bis Stop ≈ {_z(n * (kurs_eur - stop))} € ({_pz(n * (kurs_eur - stop) / wert)} des Buchs), "
+                          f"bei Ausführung am Limit ≈ {_z(n * (limit_eur - stop))} € ({_pz(n * (limit_eur - stop) / wert)})",
                           f"{n} Stück ≈ {_z(n * limit_eur)} € = {_pz(n * limit_eur / wert)} des Buchs (Ziel {_pz(w)})"]
                 dagegen = []
                 if n * limit_eur < 0.9 * w * wert:
@@ -394,7 +396,8 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
                     dagegen.append(f"Momentum 12−1 negativ ({_pz(z['mom'])})")
                 bv.daten = {"typ": "technik", "kurs": kurs_eur, "sma50": float(z["sma_schnell"]), "sma200": float(z["sma_langsam"]),
                             "abstand": None if math.isnan(abstand) else abstand, "mom": None if math.isnan(z["mom"]) else float(z["mom"]),
-                            "atr": float(z["atr"]), "stop": stop, "max_verlust": n * (limit_eur - stop), "max_verlust_anteil": n * (limit_eur - stop) / wert}
+                            "atr": float(z["atr"]), "stop": stop, "max_verlust": n * (kurs_eur - stop), "max_verlust_anteil": n * (kurs_eur - stop) / wert,
+                            "max_verlust_limit": n * (limit_eur - stop), "max_verlust_limit_anteil": n * (limit_eur - stop) / wert}
                 bv.details = details_text(zahlen, dagegen, "der Schluss unter dem Stop liegt oder das Signal erlischt"
                                           + (" (SMA50 unter SMA200)." if regel == "crossover" else " (12−1 ≤ 0 bei der Monatsprüfung)."))
                 vorschlaege.append(bv)
