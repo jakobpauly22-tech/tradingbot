@@ -126,7 +126,58 @@ def einlesen(journal, broker, fx: dict[str, float], *, kosten=None, protokoll: l
                         if eroeffnung_kurs else "; Eröffnungskurs nicht verfügbar")
                 protokoll.append(f"Ausführung {a['order_ref'].split(':')[0]} {'KAUF' if a['richtung'] > 0 else 'VERKAUF'} {a['stueck']:g} × "
                                  f"{a['ticker']} @ {a['preis']:.4f} {a['waehrung']} am {a.get('boerse') or '–'} um {a['zeit']}: {geb}{eroe}")
+            tagesorder_markieren(journal, a["exec_id"], a["order_ref"], a["preis"], eroeffnung_kurs, protokoll)
+    tagesorder_nachholen(journal, eroeffnung, protokoll)
     return sorted(set(neu))
+
+
+TAGESORDER_UEBER_LIMIT = "KAUF OHNE BACKTEST-ENTSPRECHUNG"
+
+
+def tagesorder_markieren(journal, exec_id: str, order_ref: str, preis: float, eroeffnung_kurs: float | None,
+                         protokoll: list[str] | None) -> None:
+    """Ausführung eines US-Kaufs als Tagesorder statt OPG (Jakob 03.12.2026) im Journal markieren, mit Abweichung zur
+    Eröffnung. Lag die Eröffnung über dem Limit, hätte der Backtest die Order verfallen lassen: gesondert gekennzeichnet
+    (Ereignis `tagesorder_ueber_limit`). Ohne Eröffnungskurs bleibt die Kennzeichnung offen und wird nachgeholt."""
+    t = journal.tagesorder_kauf(order_ref) if hasattr(journal, "tagesorder_kauf") else None
+    if t is None:
+        return
+    journal.tagesorder_markieren(exec_id, eroeffnung=eroeffnung_kurs, preis=preis, limit=t["limit"])
+    _tagesorder_melden(journal, order_ref, t, preis, eroeffnung_kurs, protokoll)
+
+
+def _tagesorder_melden(journal, order_ref, t, preis, eroeffnung_kurs, protokoll) -> None:
+    buch, _, vid = order_ref.partition(":")
+    if not eroeffnung_kurs:
+        text = f"Tagesorder statt OPG {vid}: Eröffnungskurs fehlt – Abweichung und Kennzeichnung werden im nächsten Lauf nachgeholt"
+    elif t["limit"] is not None and eroeffnung_kurs > t["limit"] + 1e-12:
+        text = (f"Tagesorder statt OPG {vid}: {TAGESORDER_UEBER_LIMIT} – Eröffnung {eroeffnung_kurs:.4f} über dem Limit "
+                f"{t['limit']:.4f}, der Backtest hätte die Order verfallen lassen; Ausführung {preis:.4f} "
+                f"({preis / eroeffnung_kurs - 1:+.2%} zur Eröffnung)")
+        journal.ereignis("tagesorder_ueber_limit", text, buch)
+    else:
+        text = (f"Tagesorder statt OPG {vid}: Ausführung {preis:.4f}, Eröffnung {eroeffnung_kurs:.4f} (nicht über dem Limit "
+                f"{t['limit']:.4f}), Abweichung {preis / eroeffnung_kurs - 1:+.2%} {PAPER_SIMULATION}")
+    if protokoll is not None:
+        protokoll.append(text)
+
+
+def tagesorder_nachholen(journal, eroeffnung, protokoll: list[str] | None) -> None:
+    """Tagesorder-Ausführungen ohne Eröffnungskurs: Kurs nachladen, Abweichung und Kennzeichnung setzen."""
+    if eroeffnung is None or not hasattr(journal, "tagesorder_offen"):
+        return
+    for z in journal.tagesorder_offen():
+        try:
+            kurs = eroeffnung(z["ticker"], _ausfuehrungstag(z["zeit"], z["ticker"]))
+        except Exception:  # noqa: BLE001 – bleibt offen, nächster Lauf
+            kurs = None
+        if not kurs:
+            continue
+        t = journal.tagesorder_kauf(z["order_ref"])
+        journal.eroeffnung_setzen(z["exec_id"], kurs)
+        journal.tagesorder_markieren(z["exec_id"], eroeffnung=kurs, preis=z["preis"], limit=t["limit"] if t else None)
+        if t is not None:
+            _tagesorder_melden(journal, z["order_ref"], t, z["preis"], kurs, protokoll)
 
 
 # Kennzeichnung der Abweichung zum Eröffnungskurs (Jakob 11.11.2026): IBKR simuliert Ausführungen im Paper-Konto, der Preis
@@ -1252,19 +1303,20 @@ def _senden(journal, b, broker, jetzt, risk, kurse_laden, meldungen, fortschritt
             journal.ereignis("abgelehnt", f"{z['id']} (Order {antwort.order_id}): {antwort.text}", z["buch"])
             return meldungen + [f"{z['id']}: von IBKR ABGELEHNT – {antwort.text}", f"{READ_ONLY_MELDUNG}. Senden abgebrochen, "
                                 "die übrigen Freigaben wurden nicht übergeben."]
+        tif = getattr(antwort, "tif", "") or None                    # Gültigkeit der Order (DAY/OPG, 03.12.2026)
         if antwort.status == "abgelehnt":
-            journal.status_setzen(z["id"], "abgelehnt", order_id=antwort.order_id, meldung=antwort.text)
+            journal.status_setzen(z["id"], "abgelehnt", order_id=antwort.order_id, meldung=antwort.text, tif=tif)
             journal.ereignis("abgelehnt", f"{z['id']} (Order {antwort.order_id}): {antwort.text}", z["buch"])
             opg = " – Limit-On-Open (OPG) nicht angenommen; kein Ersatz-Ordertyp ohne Jakobs Zustimmung" if (
-                z["art"] == "aktie" and not z["ticker"].endswith(".DE") and z["richtung"] > 0) else ""
+                z["art"] == "aktie" and not z["ticker"].endswith(".DE") and z["richtung"] > 0 and tif != "DAY") else ""
             meldungen.append(f"{z['id']}: von IBKR ABGELEHNT (Order {antwort.order_id}) – {antwort.text}{opg}")
             continue
         if antwort.status == "unbestaetigt":
-            journal.status_setzen(z["id"], "unbestaetigt", order_id=antwort.order_id, meldung=antwort.text, jetzt=jetzt)
+            journal.status_setzen(z["id"], "unbestaetigt", order_id=antwort.order_id, meldung=antwort.text, jetzt=jetzt, tif=tif)
             journal.ereignis("unbestaetigt", f"{z['id']} (Order {antwort.order_id}): {antwort.text}", z["buch"])
             meldungen.append(f"{z['id']}: UNBESTÄTIGT (Order {antwort.order_id}) – {antwort.text}; bitte im Gateway/Client Portal prüfen")
         else:
-            journal.status_setzen(z["id"], "gesendet", order_id=antwort.order_id, meldung=antwort.text or None, jetzt=jetzt)
+            journal.status_setzen(z["id"], "gesendet", order_id=antwort.order_id, meldung=antwort.text or None, jetzt=jetzt, tif=tif)
             if buch_freigeschaltet(b, z["buch"]):
                 journal.messbeginn_setzen(z["buch"], jetzt, "erste von IBKR angenommene Order")
         risk.verbuchen(v, k)

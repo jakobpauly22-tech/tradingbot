@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import os
 import time
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -114,6 +115,29 @@ def kontrakt(ticker: str, art: str = "etf", waehrung: str | None = None):
 
 def us_aktie(auftrag) -> bool:
     return auftrag.art == "aktie" and not auftrag.ticker.endswith(".DE")
+
+
+def tagesorder_titel(betrieb: dict) -> set[str]:
+    """US-Titel, deren Käufe als Tagesorder mit Limit (tif DAY) statt Limit-On-Open gehen (Jakob 03.12.2026; Diagnose
+    03.12.2026 in docs/BETRIEB.md: OPG-Käufe von P verfielen im Paper-Konto trotz Eröffnung unter dem Limit).
+    Liste `orders.kauf_tagesorder_statt_opg` in config/betrieb.yaml."""
+    return {str(t) for t in ((betrieb.get("orders") or {}).get("kauf_tagesorder_statt_opg") or [])}
+
+
+def tif_us_kauf(auftrag, betrieb: dict) -> str:
+    """Gültigkeit eines US-Kaufs: DAY für Titel der Ausnahmeliste, sonst OPG (Limit-On-Open, 04.11.2026)."""
+    return "DAY" if auftrag.ticker in tagesorder_titel(betrieb) else "OPG"
+
+
+def us_handel_offen(jetzt: datetime | None = None) -> bool:
+    """Läuft die heutige NYSE-Sitzung noch (Handelstag, New-York-Zeit vor dem regulären Schluss 16:00)? Halbe Handelstage
+    kennt der Kalender nicht; dann gilt vorsichtig 16:00. Vor der Eröffnung zählt als offen, weil eine Tagesorder dann am
+    selben Tag ausgeführt würde."""
+    from tradingbot.betrieb.kalender import BOERSEN, ist_handelstag
+
+    b = BOERSEN["nyse"]
+    lokal = (jetzt or datetime.now(timezone.utc)).astimezone(b["zone"])
+    return ist_handelstag("nyse", lokal.date()) and lokal.time() < b["schluss"]
 
 
 def ibkr_gebuehr(fill) -> float | None:
@@ -371,9 +395,12 @@ class IbkrBroker:
             return SendeErgebnis(oid, "abgelehnt", "; ".join(texte) or status, cid)
         return SendeErgebnis(oid, "unbestaetigt", f"Status {status} nach {sekunden:.0f} s" + (": " + "; ".join(texte) if texte else ""), cid)
 
-    def sende(self, auftrag: Auftrag, gesendete_refs: set[str], *, wartezeit: float = 8.0) -> SendeErgebnis:
+    def sende(self, auftrag: Auftrag, gesendete_refs: set[str], *, wartezeit: float = 8.0, jetzt: datetime | None = None) -> SendeErgebnis:
         """Sendet einen freigegebenen Auftrag; vorher alle Riegel (inkl. offener Orders beim Broker) prüfen und den
-        Kontrakt qualifizieren. Ergebnis erst nach der Antwort von IBKR (angenommen/abgelehnt/unbestätigt)."""
+        Kontrakt qualifizieren. Ergebnis erst nach der Antwort von IBKR (angenommen/abgelehnt/unbestätigt); `tif` im
+        Ergebnis ist die Gültigkeit der gesendeten Order."""
+        from dataclasses import replace
+
         from ib_async import LimitOrder, MarketOrder
 
         if self.nur_lesen:
@@ -388,7 +415,12 @@ class IbkrBroker:
             limit, _ = self.limit_runden(auftrag.ticker, auftrag.limit, auftrag.richtung)     # Kursstufe (Fehler 110 am 03.11.2026)
             # US-Käufe als Limit-On-Open (Jakob 04.11.2026): Ausführung zur Eröffnung, unabhängig von der Freigabezeit.
             # Nimmt IBKR OPG nicht an, wird die Order abgelehnt gemeldet – kein Ersatz-Ordertyp ohne Jakobs Zustimmung.
-            tif = "OPG" if us_aktie(auftrag) else "DAY"
+            # Ausnahme (Jakob 03.12.2026): Titel aus `orders.kauf_tagesorder_statt_opg` als Tagesorder mit gleichem Limit;
+            # gesendet nur nach dem US-Schluss, sonst würde die Order noch in der laufenden Sitzung ausgeführt.
+            tif = tif_us_kauf(auftrag, self.betrieb) if us_aktie(auftrag) else "DAY"
+            if us_aktie(auftrag) and tif == "DAY" and us_handel_offen(jetzt):
+                raise SendenGesperrt(f"{auftrag.ticker}: Tagesorder statt OPG erst nach dem US-Schluss (22:00 Uhr) senden – "
+                                     "jetzt würde sie noch in der laufenden Sitzung ausgeführt")
             order = LimitOrder(aktion, auftrag.stueck, limit, tif=tif, orderRef=auftrag.order_ref)
         elif auftrag.limit is not None:
             # Verkauf mit Limit (nur Bücher mit Verkaufslimit, von `pruefe_senden` geprüft; Jakob 15.11.2026): aufrunden
@@ -398,4 +430,4 @@ class IbkrBroker:
             order = MarketOrder(aktion, auftrag.stueck, tif="DAY", orderRef=auftrag.order_ref)
         trade = self.ib.placeOrder(k, order)
         gesendete_refs.add(auftrag.order_ref)
-        return self._warte_auf_antwort(trade, wartezeit)
+        return replace(self._warte_auf_antwort(trade, wartezeit), tif=str(getattr(order, "tif", "") or ""))

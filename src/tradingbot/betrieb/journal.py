@@ -62,13 +62,15 @@ class Journal:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         v_spalten = {z["name"] for z in self.db.execute("PRAGMA table_info(vorschlaege)")}
-        for name in ("kern", "details", "meldung"):
+        for name in ("kern", "details", "meldung", "tif"):         # tif: Gültigkeit der gesendeten Order (03.12.2026)
             if name not in v_spalten:
                 self.db.execute(f"ALTER TABLE vorschlaege ADD COLUMN {name} TEXT")
         spalten = {z["name"] for z in self.db.execute("PRAGMA table_info(ausfuehrungen)")}
         for name, typ in (("waehrung", "TEXT DEFAULT 'EUR'"), ("preis", "REAL"), ("gebuehr", "REAL"), ("gebuehr_waehrung", "TEXT"), ("boerse", "TEXT"),
                           ("gebuehr_ibkr", "REAL"), ("gebuehr_ibkr_waehrung", "TEXT"), ("gebuehr_modell_eur", "REAL"),
-                          ("eroeffnung", "REAL"), ("quelle", "TEXT"), ("gebuehr_angenommen", "INTEGER DEFAULT 0")):
+                          ("eroeffnung", "REAL"), ("quelle", "TEXT"), ("gebuehr_angenommen", "INTEGER DEFAULT 0"),
+                          # Tagesorder statt OPG (Jakob 03.12.2026): Markierung, Abweichung zur Eröffnung, Eröffnung über Limit
+                          ("tagesorder", "INTEGER DEFAULT 0"), ("abweichung_eroeffnung", "REAL"), ("eroeffnung_ueber_limit", "INTEGER")):
             if name not in spalten:                                   # ältere Journale ergänzen
                 self.db.execute(f"ALTER TABLE ausfuehrungen ADD COLUMN {name} {typ}")
         t_spalten = {z["name"] for z in self.db.execute("PRAGMA table_info(tausche)")}
@@ -249,9 +251,39 @@ class Journal:
         return self.db.execute(sql + " ORDER BY buch, richtung, ticker", par).fetchall()
 
     def status_setzen(self, vorschlag_id: str, status: str, *, order_id: str | None = None, jetzt: datetime | None = None,
-                      meldung: str | None = None):
-        self.db.execute("UPDATE vorschlaege SET status=?, order_id=COALESCE(?, order_id), meldung=COALESCE(?, meldung), aktualisiert=? WHERE id=?",
-                        (status, order_id, meldung, (jetzt or datetime.now()).isoformat(timespec="seconds"), vorschlag_id))
+                      meldung: str | None = None, tif: str | None = None):
+        """`tif` = Gültigkeit der gesendeten Order laut Adapter (DAY, OPG; 03.12.2026), nur beim Senden gesetzt."""
+        self.db.execute("UPDATE vorschlaege SET status=?, order_id=COALESCE(?, order_id), meldung=COALESCE(?, meldung), "
+                        "tif=COALESCE(?, tif), aktualisiert=? WHERE id=?",
+                        (status, order_id, meldung, tif or None, (jetzt or datetime.now()).isoformat(timespec="seconds"), vorschlag_id))
+        self.db.commit()
+
+    def tagesorder_kauf(self, order_ref: str) -> dict | None:
+        """Vorschlag zu einer Order, wenn sie ein US-Kauf als Tagesorder statt OPG war (Jakob 03.12.2026), sonst None.
+        Gibt Ticker und Kauflimit (Schluss + 2 %, Regel des Backtests) zurück."""
+        _, _, vid = order_ref.partition(":")
+        z = self.db.execute("SELECT ticker, limit_preis, art, richtung, tif FROM vorschlaege WHERE id=?", (vid,)).fetchone()
+        if z is None or z["tif"] != "DAY" or z["richtung"] <= 0 or z["art"] != "aktie" or str(z["ticker"]).endswith(".DE"):
+            return None
+        return {"ticker": z["ticker"], "limit": z["limit_preis"]}
+
+    def tagesorder_markieren(self, exec_id: str, *, eroeffnung: float | None, preis: float, limit: float | None):
+        """Ausführung einer Tagesorder statt OPG markieren (Jakob 03.12.2026): `abweichung_eroeffnung` = Preis ÷ Eröffnung − 1;
+        `eroeffnung_ueber_limit` = 1, wenn die Eröffnung über dem Limit lag (Kauf, den der Backtest nicht kennt, er hätte
+        die Order verfallen lassen), 0 sonst; beide leer, solange die Eröffnung unbekannt ist."""
+        abw = preis / eroeffnung - 1 if eroeffnung else None
+        ueber = None if not eroeffnung or limit is None else int(eroeffnung > limit + 1e-12)
+        self.db.execute("UPDATE ausfuehrungen SET tagesorder=1, abweichung_eroeffnung=?, eroeffnung_ueber_limit=? WHERE exec_id=?",
+                        (abw, ueber, exec_id))
+        self.db.commit()
+
+    def tagesorder_offen(self) -> list[dict]:
+        """Markierte Tagesorder-Ausführungen, deren Eröffnung noch fehlt (Nachholen im nächsten Lauf)."""
+        return [dict(z) for z in self.db.execute("SELECT exec_id, order_ref, ticker, preis, zeit FROM ausfuehrungen "
+                                                 "WHERE tagesorder=1 AND eroeffnung IS NULL")]
+
+    def eroeffnung_setzen(self, exec_id: str, eroeffnung: float):
+        self.db.execute("UPDATE ausfuehrungen SET eroeffnung=? WHERE exec_id=? AND eroeffnung IS NULL", (eroeffnung, exec_id))
         self.db.commit()
 
     def messbeginn_setzen(self, buch: str, tag, grund: str = "erste angenommene Order"):

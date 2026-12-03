@@ -34,6 +34,7 @@ class SendeErgebnis:
     status: str
     text: str = ""
     con_id: int = 0
+    tif: str = ""                 # Gültigkeit der gesendeten Order (DAY, OPG); leer bei Attrappen und Tausch-Altfällen
 
 
 class VerbindungGesperrt(RuntimeError):

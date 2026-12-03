@@ -8,6 +8,7 @@ Ablauf am Abend: Abschnitt „Ablauf am Abend“ unten.
 | --- | --- | --- | --- |
 | 03.11.2026 | **Routing über SMART** mit Xetra (IBIS2) als Primärbörse, Kontrakt per conId, statt Direktrouting an IBIS2 | Direktrouting blockieren die API-Vorsichtseinstellungen (Fehler 10311). Die Einstellungen im Gateway bleiben unverändert (Jakob). | Die Ausführung liegt nicht zwingend in der Xetra-Eröffnungsauktion, die der Backtest unterstellt (Eröffnungskurs). IBKR kann an einen anderen Platz routen, etwa gettex oder Tradegate. Der Ausführungsplatz steht je Ausführung im Journal (`ausfuehrungen.boerse`), damit sich die Abweichung messen lässt. |
 | 04.11.2026 | **US-Käufe als Limit-On-Open** (tif OPG) | Ausführung zur Eröffnung, unabhängig von der Freigabezeit | Nimmt IBKR OPG für ein Papier nicht an, wird die Order abgelehnt gemeldet. Ein Ersatz-Ordertyp kommt nur mit Jakobs Zustimmung. Je Ausführung stehen Zeit, Handelsplatz und Eröffnungskurs des Heimatplatzes im Journal, die Abweichung im Protokoll. |
+| 03.12.2026 | **US-Käufe einzelner Titel als Tagesorder mit Limit statt Limit-On-Open** (Liste `orders.kauf_tagesorder_statt_opg` in `config/betrieb.yaml`, zunächst nur P) | OPG-Käufe von P verfielen im Paper-Konto an 8 von 13 Tagen, obwohl die Eröffnung unter dem Limit lag (Abschnitt „Diagnose 03.12.2026: OPG-Käufe von P verfallen“). Freigabe Jakob 03.12.2026. | Gleiches Limit (Schluss + 2 %), Gültigkeit DAY statt OPG. Liegt die Eröffnung unter dem Limit, wird kurz nach der Eröffnung im fortlaufenden Handel ausgeführt statt in der Eröffnungsauktion; liegt sie darüber, kann die Order später am Tag noch zum Limit ausgeführt werden, ein Kauf, den der Backtest nicht kennt (er lässt die Order verfallen). Jede Ausführung einer solchen Order ist im Journal markiert (`ausfuehrungen.tagesorder`, `abweichung_eroeffnung`, `eroeffnung_ueber_limit`); bei Eröffnung über dem Limit zusätzlich Ereignis `tagesorder_ueber_limit` und „KAUF OHNE BACKTEST-ENTSPRECHUNG“ im Protokoll. |
 | 04.11.2026 | **Nachkauf abgelehnter oder verfallener Käufe** | Restfall eines Aufbaus (Jakob) | Fundamental: bis zum nächsten Quartalsstichtag, mit dem Gewicht vom letzten Stichtag. Technik: solange das Signal gilt (Crossover SMA50 > SMA200, Momentum 12−1 > 0). Der Backtest kennt keine Ablehnungen. **Seit 30.11.2026** nur für Einstiege, die die Strategie selbst nach ihren Regeln erzeugt hat (Technik: Zustand `einstiege_zulaessig`, Ticker → ursprünglicher Signaltag, höchstens 45 Tage; Fundamental: Ziel vom letzten Aufbau bzw. Stichtag). |
 | 02.12.2026 | **1-%-Sicherung der Technik-Käufe wieder vom Schluss gemessen (Option 1)** | Entscheidung Jakob 02.12.2026, ersetzt die Sicherung vom 03.11.2026 | Anlass: Am 01.12.2026 bekamen EUNM nur 25 statt 35 Stück (13,9 % statt Ziel 19,7 %), IUSA 27 statt 35 (19,0 % statt 25 %), weil die Sicherung vom Limit (Schluss + 2 %) den Stop-Abstand um etwa 40 % vergrößerte. Jetzt: `n ≤ 1 % × Buchwert / (Schluss − Stop)` in `technikbuch` (momentum und crossover) und im Risk-Manager (Satellite-Käufe), wie im Backtest. **Worst Case bei Ausführung am Limit etwa 1,4 % statt 1,0 % des Buchwerts** (Abstand bis Stop wächst um den Aufschlag von 2 %); der Vorschlag zeigt beide Werte. Wirkt ab dem Lauf vom 02.12.2026. Der Kern der Umstellung (`technikbuch`, Risk-Manager, Tests, diese Zeile) steckt versehentlich im Commit 61ecf11 (c3 Schritt 2); der EUNM-Test vom 01.12.2026 kam danach dazu. |
 | 03.11.2026 | **Stückzahl der Technik-Käufe zusätzlich durch die 1-%-Regel vom Limit begrenzt** | Risiko vom schlechtesten Einstieg (Jakob) | Der Backtest begrenzt über das Gewicht (Risiko vom Schluss, Ausführung zur Eröffnung); im Betrieb können es einzelne Stücke weniger sein. Zielgewichte, Reihenfolge nach Stärke und Restkasse kommen aus derselben Funktion `SatelliteStrategie.zielgewichte` wie im Backtest. |
@@ -97,6 +98,34 @@ Ausschüttungen fließen wie bei IUSA in die Kasse; es gibt keine neue Variante.
 Kontrakt trägt `tools/kontrakte_pruefen.py` nach dem Gateway-Start ein, nur wenn IBKR IUSM an Xetra in EUR führt. Bis
 dahin bekommt IUSM wie zuvor SXRM ein Veto „Kontrakt unbekannt“.
 
+## Diagnose 03.12.2026: OPG-Käufe von P verfallen (Abhilfe freigegeben von Jakob 03.12.2026)
+
+- **Befund:** P ist Pure Storage, seit 17.04.2026 als Everpure unter dem Ticker P an der NYSE (conId 208813725 unverändert).
+  Die Käufe von fundamental_b (Nachkauf) gingen vom 09.11. bis 02.12.2026 dreizehnmal als Limit-On-Open hinaus und
+  verfielen jedes Mal. IBKR meldete beim Senden nur `PreSubmitted`, teils mit Warnung 399 („nicht vor 09:30 US/Eastern
+  platziert“), wie bei allen ausgeführten US-Käufen. Einen Grund für den Verfall liefert die API ohne laufendes Gateway
+  nicht; der Flex-Bericht enthält nur Ausführungen, die Gateway-Logs sind verschlüsselt. „Verfallen“ setzt der Tageslauf,
+  wenn die Order nicht mehr offen und die Position unverändert ist.
+- **Limit gegen Eröffnung (Yahoo, Ausführungstag):** An 8 von 13 Tagen lag die Eröffnung unter dem Limit, teils deutlich
+  (25.11.: Limit 94,04, Eröffnung 86,17; 02.12.: Limit 113,71, Eröffnung 109,85). Nach der Backtest-Regel (Kauf, wenn
+  Eröffnung ≤ Limit) hätte P an diesen Tagen gekauft. Am 12.11. wurden alle anderen US-Käufe desselben Abends um 14:30
+  UTC ausgeführt (BBY, J, JBHT, WMB, WST), nur P nicht.
+- **Unterschied zu den ausgeführten US-Käufen:** im Code keiner (LimitOrder BUY, tif OPG, conId mit Routing SMART,
+  Heimatbörse NYSE, USD, Kursstufe 0,01, gleiche Sendezeit). Auffällig ist nur der Titel: Ein-Buchstaben-Ticker nach
+  Umbenennung. BF-B verfiel am 10. und 12.11. ebenso trotz Eröffnung unter dem Limit und wurde am 16.11. ohne Änderung
+  ausgeführt. Vermutung, nicht belegt: Eigenheit des Paper-Simulators bei Eröffnungsorders dieser Titel.
+- **Abhilfe (Jakob 03.12.2026):** Käufe der Titel in `orders.kauf_tagesorder_statt_opg` (zunächst nur P; BF-B nicht,
+  solange OPG geht) als Tagesorder mit gleichem Limit. Gesendet wird eine solche Order nur nach dem US-Schluss
+  (New-York-Zeit 16:00, halbe Handelstage vorsichtig wie volle); vorher sperrt der Adapter („Tagesorder statt OPG erst
+  nach dem US-Schluss“), weil die Order sonst noch in der laufenden Sitzung ausgeführt würde. Der Vorschlag speichert die
+  gesendete Gültigkeit (`vorschlaege.tif`).
+- **Messung:** Jede Ausführung einer solchen Order trägt `tagesorder = 1`, den Eröffnungskurs, `abweichung_eroeffnung`
+  (Preis ÷ Eröffnung − 1) und `eroeffnung_ueber_limit` (1 = Eröffnung über dem Limit, der Backtest hätte nicht gekauft).
+  Fehlt der Eröffnungskurs beim Einlesen, holt der nächste Lauf Abweichung und Kennzeichnung nach. Grundlage ist das
+  Limit des Vorschlags (Schluss + 2 %) wie im Backtest; gesendet wird es auf die Kursstufe abgerundet.
+- **Offen:** Bei laufendem Gateway `reqCompletedOrders` für eine verfallene OPG-Order von P lesen (Status, Grund,
+  Zeitstempel). Nach einigen Wochen prüfen, ob P wieder zurück auf OPG kann.
+
 ## Kassenbasis und Zeitfenster (04.11.2026)
 
 - Buchungen ohne Buchbezug (Zinsen, Kontogebühren) gehen in die Kassenbasis und werden protokolliert (Ereignis
@@ -106,6 +135,8 @@ dahin bekommt IUSM wie zuvor SXRM ein Veto „Kontrakt unbekannt“.
 - **Zeitpunkt der Freigabe:** Für US-Käufe (Limit-On-Open) und den EUR→USD-Tausch zeigt der Tageslauf einen Hinweis, und
   bei der Freigabe erscheint eine Warnung in der Bestätigung: nicht vor 22:00 Uhr (US-Handel offen) und nicht zwischen
   22:55 und 23:15 Uhr (FX-Tagesschluss). Empfohlen sind 22:05–22:50 Uhr. Das ist ein Hinweis, keine Sperre.
+  Ausnahme seit 03.12.2026: US-Käufe als Tagesorder (Liste `orders.kauf_tagesorder_statt_opg`) sendet der Adapter vor dem
+  US-Schluss nicht (Sperre; Abschnitt „Diagnose 03.12.2026“).
 - **S&P-500-Liste:** Sie wird wöchentlich erneuert (Wikipedia-Cache höchstens 7 Tage alt) und an jedem Quartalsstichtag
   zwingend neu abgerufen. Den Stand zeigt das Protokoll: Abruf der Liste und letzte erfasste Änderung.
 

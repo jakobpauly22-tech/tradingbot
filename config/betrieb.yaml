@@ -80,6 +80,10 @@ ibkr:
 orders:
   kauf: {typ: limit, aufschlag_vortagesschluss: 0.02}   # gesendet sofort nach der Abendfreigabe, geht in die Xetra-Eröffnungsauktion
   verkauf: {typ: market}               # ohne Limit; Ausnahme je Buch: buecher.<buch>.verkauf (regime: Limit −2 %)
+  # US-Käufe gehen als Limit-On-Open (tif OPG, 04.11.2026). Ausnahme (Jakob 03.12.2026): Titel dieser Liste als Tagesorder
+  # (tif DAY) mit gleichem Limit, gesendet nur nach dem US-Schluss. Anlass: OPG-Käufe von P verfielen im Paper-Konto an
+  # 8 von 13 Tagen trotz Eröffnung unter dem Limit (docs/BETRIEB.md, Diagnose 03.12.2026). BF-B nicht, solange OPG geht.
+  kauf_tagesorder_statt_opg: [P]
   gueltigkeit: naechster_handelstag    # gültig für den nächsten Handelstag; nicht ausgeführte verfallen und stehen im Journal
 
 waehrung:
