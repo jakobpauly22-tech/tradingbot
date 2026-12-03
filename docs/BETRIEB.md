@@ -1339,6 +1339,54 @@ echtes Geld.
   companyfacts einer anderen CIK des Caches (Mitanmelder), die übrigen in keiner. Der Cache war vorher und nachher
   gleich (Größe und Änderungszeit aller 4.776 Dateien).
 
+**Stand Schritt 3 (03.12.2026)**
+
+- **Ergänzungsdatei** `sec/ergaenzung/CIK##########.json.gz` im Betriebs-Cache, im Aufbau der companyfacts (A3):
+  - `facts` enthält nur die genutzten Begriffe, wie `daten/xbrl_instanz.py` sie liest.
+  - `einreichungen` hält je accn:
+    - Quelle „XBRL-Instanz“, Formular, `filed`;
+    - Name, SHA-256 und Abrufzeit der Instanz;
+    - Zeilenzahl, Zeitpunkt der Ergänzung;
+    - Stand der Bestätigungen (`sec_nachlieferung`, `fsds`, beide noch leer).
+- **Index** `sec/ergaenzung/INDEX.json` (Entscheidung Jakob 03.12.2026):
+  - Inhalt: je CIK die SHA-256 der ungepackten Datei, die accn und die Änderungszeit.
+  - Der Index wird nach der Datei geschrieben und macht sie sichtbar. Gelesen werden nur CIKs, die im Index stehen.
+  - Weicht die SHA der Datei vom Index ab, ist das ein Fehler, kein Anlass zum Neuschreiben.
+- **Gemischte Sicht nur im Betrieb** (`gemischt`, eingebaut in `lade_erstmeldungen` und `lade_aktienfakten`):
+  - Für eine accn der Ergänzung gelten deren Zeilen. Liefert die SEC dieselbe accn nach, fallen deren Zeilen der
+    genutzten Begriffe aus der Sicht; sie werden nur verglichen (Schritt 7). Alle übrigen Begriffe bleiben unberührt.
+  - Die Meta-Daten der Tabellen tragen dann `ergaenzung_sha`; der Cache gilt nur für genau diesen Stand. Ein fehlender
+    Schlüssel gilt als „ohne Ergänzung“, bestehende Tabellen bleiben also gültig.
+  - Außerhalb des Betriebsmodus wird weder der Index noch eine Ergänzung gelesen, und es entsteht kein neuer
+    Meta-Schlüssel (Schutz des Backtests, Test).
+- **Ergänzung einer CIK in einem Zug** (`ergaenze_cik`):
+  - Alle offenen Kandidaten einer CIK werden zusammen bearbeitet. Eine schon ergänzte accn wird nie neu gelesen.
+  - Keine Ergänzung dieser Einreichung, mit Meldung, wenn: die Instanz abgelehnt wird, die Vorprüfung scheitert oder
+    keine Fakten der genutzten Begriffe darin stehen.
+  - Prüfregel:
+    - **P1:** Die Datei wird nur fortgeschrieben; jede bisherige accn und jede bisherige Zeile bleibt genau gleich.
+    - **P2:** `pruefe_erstmeldungen` auf der gemischten Sicht, vorher gegen nachher. Grenze ist der Abruf der
+      companyfacts minus 3 Tage; die Belege kommen aus den submissions (Nachtrag 23.11.2026).
+  - Bei Verletzung bleibt der alte Stand, und es wird nichts geschrieben.
+  - Nach „übernommen“ baut `tabellen_neu_bauen` die Erstmeldungen und Aktienfakten der CIK offline neu. Die Bewertung
+    liest die Tabelle `sec_erstmeldungen` direkt, deshalb ist dieser Schritt nötig.
+- **„Eigene companyfacts“ = alle CIKs der Firma** (V2):
+  - `ciks_der_firmen` ordnet jeder CIK des Samstagslaufs alle CIKs ihrer Firma zu (Firma und Vorgänger).
+  - `accn_der_firma` liefert die accn aus den companyfacts all dieser CIKs, als Eingang der Kandidatenregel.
+- **Noch nicht eingebaut:** Aufruf im Samstagslauf (Schritt 7), Meldungen im Tageslauf (Schritt 8). Die echte Ablage
+  ist leer, im Betrieb ändert sich also noch nichts.
+- **Vergleichswerkzeug:**
+  - `tools/bewertung_vergleich.py` führt in der Laufkopie genau den Pfad `betrieb/cache/sec/ergaenzung/INDEX.json` als
+    „fehlte bei der Referenz“. Referenz und Vergleichsregeln sind unverändert.
+  - Mit `--sec-betrieb` und einer schon vorhandenen echten Ergänzung bricht der versiegelte Lauf laut ab, statt sie still
+    wegzulassen; der Vergleich mit und ohne Ergänzung kommt mit Abnahme C3.
+- **Abnahme (03.12.2026):** `bewertung_vergleich.py` ohne `--sec-betrieb`, versiegelt: „identisch (398 Firmen,
+  Bewertung und Ranglisten A und B)“.
+- **Tests:** `tests/betrieb/test_secergaenzung_schritt3.py` mit 15 Tests, darunter:
+  - DTE-10-Q Juli mit dem Fixpunkt 529 Mio. USD in der Ergänzung, zweiter Lauf ohne Abruf;
+  - P2 verletzt (andere Werte derselben accn, fehlender Beleg);
+  - Rundreise zwischen Tabelle und Aufbau der companyfacts.
+
 **Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
 
 - V2: „eigene companyfacts“ = alle CIKs der Firma (Präzisierung oben, ab Schritt 3).

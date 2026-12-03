@@ -21,6 +21,9 @@ Schicht las darauf durch und die Referenz war nicht mehr erreichbar):
   SEC-Daten unter `betrieb/cache/` statt `cache/`. Die Laufkopie bildet deshalb jede eingefrorene Datei der SEC-Bereiche
   (`betrieb/seccache.BEREICHE`) zusätzlich auf den Pfad des Betriebs ab (byteweise Kopie, SHA geprüft) und legt die Marke
   der Übernahme an; als fehlend erfasste Pfade gelten auch am neuen Ort als fehlend. Die Referenz bleibt unverändert.
+- **Ergänzung gemeinsamer Einreichungen (SEC-Lücke A2, Schritt 3, Jakob 03.12.2026):** Die gemischte Sicht liest im
+  Betrieb `betrieb/cache/sec/ergaenzung/INDEX.json`. In der Laufkopie gilt dieser eine Pfad als „fehlte bei der Referenz“
+  (Stand vor der Ergänzung), Referenz und Vergleichsregeln bleiben unverändert (`ergaenzung_fehlend`).
 - **`--sec-betrieb` (Abnahme B, Jakob 24.11.2026):** Wie oben, aber die SEC-Dateien kommen aus dem echten SEC-Cache des
   Betriebs (`daten/betrieb/cache/<Bereich>`, Stand nach der SEC-Aktualisierung) statt aus den eingefrorenen Eingaben; alle
   übrigen Eingaben (Kurse, Universum, Kursstatus) bleiben eingefroren. Jede eingefrorene SEC-Datei muss dort vorhanden
@@ -58,6 +61,10 @@ REFERENZ = ORDNER / "referenz.pkl"
 EINGEFROREN = ORDNER / "eingefroren"
 VERZEICHNIS = ORDNER / "eingefroren.json"
 LAUF = ORDNER / "lauf"
+# SEC-Lücke A2, Schritt 3 (Jakob 03.12.2026): Index der Ergänzung gemeinsamer Einreichungen (betrieb/secergaenzung.py),
+# einziger fester Lesepfad der gemischten Sicht. Die Referenz vom 18.11.2026 stammt aus der Zeit vor der Ergänzung; in der
+# Laufkopie gilt der Index deshalb als „fehlte bei der Referenz“ (eingefrorener Stand ohne Ergänzung).
+ERGAENZUNG_INDEX = "betrieb/cache/sec/ergaenzung/INDEX.json"
 UNIVERSUM = Path("betrieb") / "cache" / "universum" / "sp500.parquet"
 
 
@@ -299,6 +306,15 @@ def firmen_abweichend(alt: pd.DataFrame, neu: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(zeilen, columns=["firma", "symbol", "art", "spalten"])
 
 
+def ergaenzung_fehlend(sec_betrieb: bool, daten: Path = DATEN) -> list[str]:
+    """Pfade, die in der Laufkopie zusätzlich als fehlend gelten: der Index der Ergänzung, außer mit `--sec-betrieb`, wenn
+    der echte SEC-Cache des Betriebs schon eine Ergänzung hat (dann bricht der versiegelte Lauf laut ab, statt sie still
+    wegzulassen; der Vergleich mit und ohne Ergänzung kommt mit Abnahme C3, Schritt 6)."""
+    if sec_betrieb and (daten / ERGAENZUNG_INDEX).exists():
+        return []
+    return [ERGAENZUNG_INDEX]
+
+
 def vergleichen(stichtag: str, sec_betrieb: bool = False) -> int:
     from tradingbot.daten.schicht import SchichtLuecke
 
@@ -321,7 +337,7 @@ def vergleichen(stichtag: str, sec_betrieb: bool = False) -> int:
     except Abbruch as f:
         print(f"ABBRUCH – {f}")
         return 2
-    verzeichnis = {**verzeichnis, "fehlend": list(verzeichnis["fehlend"]) + fehlend_neu}
+    verzeichnis = {**verzeichnis, "fehlend": list(verzeichnis["fehlend"]) + fehlend_neu + ergaenzung_fehlend(sec_betrieb)}
     print(f"SEC-Dateien auf den Betriebs-Cache abgebildet: {abgebildet} (byteweise, SHA gleich"
           + (", Quelle: echter SEC-Cache des Betriebs)" if sec_betrieb else ")"))
     print(f"Eingaben: {len(verzeichnis['dateien'])} eingefrorene Dateien, {len(verzeichnis['direkt'])} direkt gelesen (Prüfsumme gleich)"

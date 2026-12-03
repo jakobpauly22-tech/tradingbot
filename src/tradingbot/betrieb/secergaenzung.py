@@ -1,10 +1,12 @@
 """Ergänzung gemeinsamer Einreichungen aus der XBRL-Instanz (SEC-Lücke A2), Schritt 2 des Umsetzungsplans
 (Freigabe Jakob 01.12.2026, docs/BETRIEB.md, Abschnitt „SEC-Lücke bei gemeinsamen Einreichungen“, Unterabschnitt
-„Umsetzungsplan“): Kandidatenregel, Abruf über `index.json` und Ablage der Instanzen mit SHA-256.
+„Umsetzungsplan“): Kandidatenregel, Abruf über `index.json` und Ablage der Instanzen mit SHA-256; Schritt 3
+(03.12.2026): Ergänzungsdatei mit Index, gemischte Sicht, Prüfregel P1/P2, Ergänzung einer CIK in einem Zug.
 
-Noch nicht eingebaut: Ergänzungsdatei, gemischte Sicht, Prüfregel P1/P2 (Schritt 3) und Samstagslauf (Schritt 7).
+Noch nicht eingebaut: Samstagslauf (Schritt 7) und Meldungen im Tageslauf (Schritt 8).
 
-**Kandidatenregel** (ohne zusätzliche Abrufe; Eingang sind die submissions und die companyfacts derselben CIK):
+**Kandidatenregel** (ohne zusätzliche Abrufe; Eingang sind die submissions und die companyfacts aller CIKs der Firma,
+`accn_der_firma`; Präzisierung Jakob 01.12.2026):
 eine Einreichung der submissions ist Kandidat, wenn
 - ihr Formular 10-K, 10-Q, 10-K/A, 10-Q/A oder 10-KT ist und `isXBRL = 1`,
 - ihre accn in keinem Fakt der eigenen companyfacts vorkommt (auch nicht teilweise, A10),
@@ -105,8 +107,8 @@ def _einreichungen(subs: dict, seite_laden, ab: pd.Timestamp, fehlend: list) -> 
 
 
 def erkenne_kandidaten(cik: int, subs: dict, companyfacts_accn, lauf_tag, *, seite_laden=None) -> Erkennung:
-    """Kandidatenregel (Moduldoku) für eine CIK. `companyfacts_accn`: `accn_der_companyfacts` der companyfacts derselben
-    CIK (im Samstagslauf nach deren Aktualisierung). `seite_laden(name)` → Zusatzseite der submissions."""
+    """Kandidatenregel (Moduldoku) für eine CIK. `companyfacts_accn`: accn der companyfacts aller CIKs der Firma
+    (`accn_der_firma`, im Samstagslauf nach deren Aktualisierung). `seite_laden(name)` → Zusatzseite der submissions."""
     erg = Erkennung(cik=int(cik))
     spaetestens = pd.Timestamp(lauf_tag).normalize() - pd.Timedelta(days=WARTEFRIST_TAGE)
     for e in _einreichungen(subs, seite_laden, UNTERGRENZE, erg.seiten_fehlen):
@@ -231,3 +233,250 @@ def instanz_holen(client, kandidat: Kandidat, *, wurzel: Path | None = None, jet
     _atomar(schreibpfad(meta), json.dumps(angaben, ensure_ascii=False, indent=1).encode("utf-8"))   # dann die Angaben
     return Instanz(cik=kandidat.cik, accn=kandidat.accn, name=name, url=url, groesse=len(daten), sha256=angaben["sha256"],
                    abgerufen_um=zeit, datei=xml, neu=True)
+
+
+# --- Ergänzungsdatei, gemischte Sicht, Prüfregel P1/P2 (Schritt 3, Jakob 03.12.2026) -------------------------------
+# Ablage `<SEC-Rohdaten des Betriebs>/ergaenzung/`: je CIK `CIK##########.json.gz` im Aufbau der companyfacts (A3) mit
+# `facts` (nur die genutzten Begriffe, wie `daten/xbrl_instanz.py` sie liest) und `einreichungen` (je accn Quelle
+# „XBRL-Instanz“, SHA der Instanz, Abrufzeit, Formular, filed, Stand der Bestätigungen). Dazu `INDEX.json` (CIK → SHA-256
+# der ungepackten Datei, accn, Änderungszeit). Gelesen werden nur CIKs aus dem Index; der Index wird zuletzt geschrieben
+# und macht eine Ergänzung sichtbar. Der Index ist der einzige feste Lesepfad: im versiegelten Vergleich
+# (tools/bewertung_vergleich.py) gilt er als „fehlte bei der Referenz“ (Jakob 03.12.2026).
+QUELLE = "XBRL-Instanz"
+INDEX_DATEI = "INDEX.json"
+UEBERNOMMEN, ALTER_STAND, UNVERAENDERT = "übernommen", "alter Stand", "unverändert"
+
+
+def ergaenzung_wurzel() -> Path:
+    """Ablage der Ergänzung im SEC-Cache des Betriebs; außerhalb des Betriebsmodus gesperrt (betriebspfad)."""
+    from tradingbot.betrieb.seccache import betriebs_secwurzel
+
+    return betriebs_secwurzel() / "ergaenzung"
+
+
+def _cik_datei(wurzel: Path, cik) -> Path:
+    from tradingbot.daten.sec import cik10
+
+    return wurzel / f"CIK{cik10(cik)}.json.gz"
+
+
+def index_lesen(wurzel: Path | None = None) -> dict:
+    """Index der Ergänzung: {CIK10: {sha, accn, geaendert}}; leer, wenn es (noch) keinen gibt."""
+    from tradingbot.daten.schicht import lesepfad
+
+    pfad = lesepfad(Path(wurzel or ergaenzung_wurzel()) / INDEX_DATEI)
+    if not pfad.exists():
+        return {}
+    return dict(json.loads(pfad.read_text(encoding="utf-8")).get("ciks") or {})
+
+
+def ergaenzung_sha(cik, wurzel: Path | None = None) -> str | None:
+    """SHA-256 der Ergänzung einer CIK laut Index, oder None (keine Ergänzung)."""
+    from tradingbot.daten.sec import cik10
+
+    return (index_lesen(wurzel).get(cik10(cik)) or {}).get("sha")
+
+
+def ergaenzung_lesen(cik, wurzel: Path | None = None) -> dict | None:
+    """Ergänzung einer CIK oder None (nicht im Index). SHA weicht vom Index ab → DatenFehler (Ablage verändert)."""
+    from tradingbot.daten.schicht import lesepfad
+    from tradingbot.daten.sec import cik10
+
+    wurzel = Path(wurzel or ergaenzung_wurzel())
+    eintrag = index_lesen(wurzel).get(cik10(cik))
+    if eintrag is None:
+        return None
+    pfad = lesepfad(_cik_datei(wurzel, cik))
+    if not pfad.exists():
+        raise DatenFehler(f"Ergänzung CIK {int(cik)}: im Index, Datei fehlt")
+    daten = gzip.decompress(pfad.read_bytes())
+    sha = hashlib.sha256(daten).hexdigest()
+    if sha != eintrag["sha"]:
+        raise DatenFehler(f"Ergänzung CIK {int(cik)}: SHA-256 {sha[:12]}… statt {eintrag['sha'][:12]}… laut Index – Ablage verändert")
+    return json.loads(daten)
+
+
+def ergaenzung_schreiben(cik, inhalt: dict, *, wurzel: Path | None = None, jetzt=None) -> str:
+    """Datei der CIK schreiben (atomar), danach den Index (macht sie sichtbar). Gibt die SHA-256 zurück. Probe: nur Schicht."""
+    from tradingbot.daten.schicht import schreibpfad
+    from tradingbot.daten.sec import cik10
+
+    wurzel = Path(wurzel or ergaenzung_wurzel())
+    daten = json.dumps(inhalt, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    sha = hashlib.sha256(daten).hexdigest()
+    _atomar(schreibpfad(_cik_datei(wurzel, cik)), gzip.compress(daten, mtime=0))
+    index = index_lesen(wurzel)
+    index[cik10(cik)] = {"sha": sha, "accn": sorted(inhalt.get("einreichungen", {})),
+                         "geaendert": (jetzt or (lambda: datetime.now(timezone.utc)))().isoformat(timespec="seconds")}
+    _atomar(schreibpfad(wurzel / INDEX_DATEI),
+            json.dumps({"ciks": dict(sorted(index.items()))}, ensure_ascii=False, indent=1).encode("utf-8"))
+    return sha
+
+
+def _datum(wert) -> str | None:
+    return None if wert is None or pd.isna(wert) else str(pd.Timestamp(wert).date())
+
+
+def _zahl(wert: float):
+    wert = float(wert)
+    return int(wert) if wert.is_integer() else wert
+
+
+def fakten_als_companyfacts(tabelle: pd.DataFrame) -> dict:
+    """Zeilen im Format von `fakten_tabelle` → `facts` im Aufbau der companyfacts (A3); Stichtagswerte ohne `start`."""
+    facts: dict = {}
+    for z in tabelle.itertuples(index=False):
+        eintrag = {"end": _datum(z.ende), "val": _zahl(z.wert), "filed": _datum(z.filed), "form": z.form, "accn": z.accn,
+                   "fy": None if z.fy is None or pd.isna(z.fy) else int(z.fy), "fp": z.fp, "frame": None}
+        if _datum(z.start) is not None:
+            eintrag = {"start": _datum(z.start), **eintrag}
+        facts.setdefault(z.taxonomie, {}).setdefault(z.konzept, {"units": {}})["units"].setdefault(z.einheit, []).append(eintrag)
+    return facts
+
+
+def gemischt(roh: dict | None, ergaenzung: dict | None, begriffe=None) -> dict | None:
+    """Gemischte Sicht (nur Betrieb): companyfacts plus Ergänzung. Für eine accn der Ergänzung gelten deren Zeilen; liefert
+    die SEC dieselbe accn später nach, fallen deren Zeilen der genutzten Begriffe (`begriffe`, Standard: alle aus
+    config/fundamental.yaml) aus der Sicht und werden nur verglichen (Schritt 7). Übrige Begriffe bleiben unberührt."""
+    if not ergaenzung or not ergaenzung.get("einreichungen"):
+        return roh
+    if begriffe is None:
+        from tradingbot.daten.xbrl_instanz import genutzte_begriffe
+        from tradingbot.konfiguration import lade_konfiguration
+
+        begriffe = genutzte_begriffe(lade_konfiguration("fundamental"))
+    accn = set(ergaenzung["einreichungen"])
+    facts: dict = {}
+    for taxonomie, konzepte in ((roh or {}).get("facts") or {}).items():
+        for konzept, inhalt in konzepte.items():
+            ersetzt = f"{taxonomie}:{konzept}" in begriffe
+            units = {e: [w for w in werte if not (ersetzt and w.get("accn") in accn)] for e, werte in inhalt.get("units", {}).items()}
+            facts.setdefault(taxonomie, {})[konzept] = {**inhalt, "units": units}
+    return {**(roh or {}), "facts": _anhaengen(facts, ergaenzung.get("facts", {}))}
+
+
+def _anhaengen(facts: dict, zusatz: dict) -> dict:
+    """`zusatz` (Aufbau der companyfacts) an `facts` anhängen; gibt ein neues dict zurück, die Eingaben bleiben unverändert."""
+    aus = {t: {k: {**i, "units": {e: list(w) for e, w in i.get("units", {}).items()}} for k, i in ks.items()} for t, ks in facts.items()}
+    for taxonomie, konzepte in zusatz.items():
+        for konzept, inhalt in konzepte.items():
+            ziel = aus.setdefault(taxonomie, {}).setdefault(konzept, {"units": {}})
+            for einheit, werte in inhalt.get("units", {}).items():
+                ziel["units"].setdefault(einheit, []).extend(werte)
+    return aus
+
+
+def pruefe_p1(alt: dict | None, neu: dict) -> tuple[bool, str]:
+    """P1: Die Ergänzungsdatei wird nur fortgeschrieben – jede bisherige accn mit genau denselben Angaben und Zeilen."""
+    if not alt:
+        return True, "neu angelegt"
+    for accn, angaben in alt.get("einreichungen", {}).items():
+        if neu.get("einreichungen", {}).get(accn) != angaben:
+            return False, f"bisherige Einreichung {accn} geändert oder entfernt"
+
+    def zeilen(inhalt: dict) -> list:
+        return sorted(json.dumps([t, k, e, w], sort_keys=True) for t, ks in inhalt.get("facts", {}).items() for k, i in ks.items()
+                      for e, ws in i.get("units", {}).items() for w in ws)
+
+    from collections import Counter
+
+    fehlen = Counter(zeilen(alt)) - Counter(zeilen(neu))
+    if fehlen:
+        return False, f"{sum(fehlen.values())} bisherige Zeilen der Ergänzung geändert oder entfernt"
+    return True, "fortgeschrieben"
+
+
+def ciks_der_firmen(universum: pd.DataFrame, tag) -> dict[int, frozenset]:
+    """Je CIK des Samstagslaufs (`ciks_betrieb`) alle CIKs der Firma(en), zu denen sie gehört: Firma und Vorgänger
+    (Präzisierung Jakob 01.12.2026, „eigene companyfacts“ = alle CIKs der Firma)."""
+    from tradingbot.daten.universum import mitglieder_am
+
+    aktiv = mitglieder_am(universum, pd.Timestamp(tag))
+    gruppen: dict[int, set] = {}
+    for _, z in aktiv.iterrows():
+        firma = ({int(z["cik"])} if pd.notna(z["cik"]) else set()) | {int(c) for c in list(z["vorgaenger_ciks"] or [])}
+        for c in firma:
+            gruppen.setdefault(c, set()).update(firma)
+    return {c: frozenset(g) for c, g in gruppen.items()}
+
+
+def accn_der_firma(ciks, client) -> frozenset:
+    """accn aller Fakten in den gecachten companyfacts aller `ciks` einer Firma (Eingang von `erkenne_kandidaten`)."""
+    accn: set = set()
+    for c in ciks:
+        roh, _ = client.companyfacts_aus_cache(c)
+        accn |= accn_der_companyfacts(roh)
+    return frozenset(accn)
+
+
+def ergaenze_cik(cik, kandidaten, *, client, roh: dict | None, abgerufen, einreichung, begriffe, jetzt=None,
+                 wurzel: Path | None = None, instanzen: Path | None = None) -> dict:
+    """Alle fehlenden Einreichungen einer CIK in einem Zug ergänzen (Umsetzungsplan, „Prüfregel analog“).
+
+    - `kandidaten`: aus `erkenne_kandidaten`; schon ergänzte accn werden nie neu gelesen (P1).
+    - je Kandidat Instanz holen (`instanz_holen`), Konzernfakten lesen (`fakten_aus_instanz`); Ablehnung oder gescheiterte
+      Vorprüfung → keine Ergänzung dieser Einreichung, Meldung.
+    - P1 (nur fortgeschrieben) und P2: `pruefe_erstmeldungen` auf der gemischten Sicht (companyfacts `roh` plus Ergänzung)
+      vorher gegen nachher, Grenze aus dem Abruf der companyfacts (`abgerufen`), Beleg über `einreichung(accn)`.
+      Verletzt → Ergänzung dieser CIK nicht übernommen (alter Stand), Meldung.
+    `SecGesperrt` (403) wird durchgereicht. Gibt den Eintrag für STAND.json zurück (`ergaenzung`, `ergaenzt`, `text`,
+    `meldungen`)."""
+    from copy import deepcopy
+
+    from tradingbot.betrieb.secaktualisierung import grenze_fuer, pruefe_erstmeldungen
+    from tradingbot.daten.sec import erstmeldungen, fakten_tabelle
+    from tradingbot.daten.xbrl_instanz import fakten_aus_instanz
+
+    jetzt = jetzt or (lambda: datetime.now(timezone.utc))
+    alt = ergaenzung_lesen(cik, wurzel)
+    offen = [k for k in kandidaten if k.accn not in (alt or {}).get("einreichungen", {})]
+    meldungen, neue, tabellen = [], {}, []
+    for k in offen:
+        try:
+            inst = instanz_holen(client, k, wurzel=instanzen, jetzt=jetzt)
+            daten, _ = instanz_lesen(k.accn, instanzen)
+        except ErgaenzungAbgelehnt as f:
+            meldungen.append(str(f))
+            continue
+        erg = fakten_aus_instanz(daten, k.cik, begriffe, filed=k.filed, form=k.form, accn=k.accn)
+        meldungen += erg.meldungen
+        if not erg.vorpruefung["bestanden"]:
+            continue
+        if erg.fakten.empty:
+            meldungen.append(f"{k.accn}: keine Fakten der genutzten Begriffe – keine Ergänzung")
+            continue
+        tabellen.append(erg.fakten)
+        neue[k.accn] = {"quelle": QUELLE, "form": k.form, "filed": k.filed, "instanz": inst.name, "instanz_sha256": inst.sha256,
+                        "instanz_abgerufen_um": inst.abgerufen_um, "zeilen": int(len(erg.fakten)),
+                        "ergaenzt_um": jetzt().isoformat(timespec="seconds"),
+                        "bestaetigung": {"sec_nachlieferung": None, "fsds": None}}
+    if not neue:
+        return {"ergaenzung": UNVERAENDERT, "ergaenzt": [], "meldungen": meldungen,
+                "text": f"{len(offen)} offene Kandidaten, keine Ergänzung" if offen else "keine offenen Kandidaten"}
+    basis = deepcopy(alt) if alt else {"cik": int(cik), "facts": {}, "einreichungen": {}}
+    neu = {"cik": int(cik), "facts": _anhaengen(basis["facts"], fakten_als_companyfacts(pd.concat(tabellen, ignore_index=True))),
+           "einreichungen": {**basis["einreichungen"], **neue}}
+    ok1, text1 = pruefe_p1(alt, neu)
+    if not ok1:
+        return {"ergaenzung": ALTER_STAND, "ergaenzt": [], "meldungen": meldungen, "text": f"P1 verletzt: {text1}"}
+    alt_fakten = fakten_tabelle(gemischt(roh, alt, begriffe=begriffe) or {"facts": {}})
+    neu_fakten = fakten_tabelle(gemischt(roh, neu, begriffe=begriffe))
+    ok2, text2, _, hinweise = pruefe_erstmeldungen(erstmeldungen(alt_fakten), erstmeldungen(neu_fakten), grenze_fuer(abgerufen),
+                                                   alt_accn=frozenset(alt_fakten["accn"].dropna()), einreichung=einreichung)
+    if not ok2:
+        return {"ergaenzung": ALTER_STAND, "ergaenzt": [], "meldungen": meldungen, "text": f"P2 verletzt: {text2}"}
+    sha = ergaenzung_schreiben(cik, neu, wurzel=wurzel, jetzt=jetzt)
+    return {"ergaenzung": UEBERNOMMEN, "ergaenzt": sorted(neue), "meldungen": meldungen, "sha": sha,
+            "text": f"{len(neue)} Einreichungen ergänzt ({', '.join(sorted(neue))}); P2: {text2}"}
+
+
+def tabellen_neu_bauen(cik, client) -> None:
+    """Erstmeldungen und Aktienfakten (Jahr, Quartale) einer CIK offline neu bauen, damit die Bewertung die gemischte
+    Sicht liest (sie liest die Tabelle `sec_erstmeldungen` direkt). Nur im Betriebsmodus sinnvoll; im Samstagslauf
+    (Schritt 7) nach `ergaenze_cik` mit Ergebnis „übernommen“ aufzurufen."""
+    from tradingbot.daten.sec import lade_erstmeldungen
+    from tradingbot.engines.fundamental.aktienzahl import lade_aktienfakten
+
+    lade_erstmeldungen(cik, client=client)
+    lade_aktienfakten([cik])
+    lade_aktienfakten([cik], mit_quartalen=True)

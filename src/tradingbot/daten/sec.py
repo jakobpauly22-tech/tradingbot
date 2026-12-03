@@ -410,18 +410,41 @@ def letzter_wert(erst: pd.DataFrame, definition: dict, stichtag) -> float | None
 
 
 # --- Bequemer Zugang mit Cache der aufbereiteten Tabelle ----------------------------------------
+def ergaenzung_im_betrieb(cik) -> tuple[str | None, dict | None]:
+    """(SHA, Inhalt) der Ergänzung gemeinsamer Einreichungen einer CIK (betrieb/secergaenzung.py, SEC-Lücke A2, Schritt 3)
+    – nur im Betriebsmodus; außerhalb wird nichts gelesen und (None, None) zurückgegeben (Schutz des Backtests)."""
+    from tradingbot.backtest.tresor import im_betriebsmodus
+
+    if not im_betriebsmodus():
+        return None, None
+    from tradingbot.betrieb import secergaenzung
+
+    sha = secergaenzung.ergaenzung_sha(cik)
+    return (sha, secergaenzung.ergaenzung_lesen(cik)) if sha else (None, None)
+
+
 def lade_erstmeldungen(cik, *, client: SecClient | None = None, cache=None) -> pd.DataFrame:
-    """Erstmeldungen eines Unternehmens; aufbereitete Tabelle im Parquet-Cache, solange die Rohdaten gleich sind."""
+    """Erstmeldungen eines Unternehmens; aufbereitete Tabelle im Parquet-Cache, solange die Rohdaten gleich sind.
+    Im Betrieb mit Ergänzung (SEC-Lücke A2): gemischte Sicht companyfacts plus Ergänzung; die Meta-Daten tragen dann
+    `ergaenzung_sha`, und der Cache gilt nur für genau diesen Stand der Ergänzung."""
     client = client or SecClient()
     cache = cache or sec_cache()                         # Betrieb: eigener SEC-Cache (23.11.2026)
     roh, abgerufen = client.companyfacts(cik)
+    erg_sha, ergaenzung = ergaenzung_im_betrieb(cik)
     tabelle, meta = cache.lesen("sec_erstmeldungen", cik10(cik))
-    if tabelle is not None and meta.get("roh_abgerufen_um") == abgerufen.isoformat(timespec="seconds"):
+    if (tabelle is not None and meta.get("roh_abgerufen_um") == abgerufen.isoformat(timespec="seconds")
+            and meta.get("ergaenzung_sha") == erg_sha):
         return tabelle
+    if ergaenzung is not None:
+        from tradingbot.betrieb.secergaenzung import gemischt
+
+        roh = gemischt(roh, ergaenzung)
     tabelle = erstmeldungen(fakten_tabelle(roh))
-    cache.schreiben("sec_erstmeldungen", cik10(cik), tabelle,
-                    {"quelle": "SEC companyfacts", "roh_abgerufen_um": abgerufen.isoformat(timespec="seconds"),
-                     "unternehmen": roh.get("entityName")})
+    meta_neu = {"quelle": "SEC companyfacts", "roh_abgerufen_um": abgerufen.isoformat(timespec="seconds"),
+                "unternehmen": roh.get("entityName")}
+    if erg_sha:
+        meta_neu.update(quelle="SEC companyfacts + Ergänzung (XBRL-Instanz)", ergaenzung_sha=erg_sha)
+    cache.schreiben("sec_erstmeldungen", cik10(cik), tabelle, meta_neu)
     tabelle.attrs["unternehmen"] = roh.get("entityName")
     return tabelle
 

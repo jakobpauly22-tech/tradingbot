@@ -50,7 +50,7 @@ def lade_aktienfakten(ciks, *, definition: dict | None = None, cache=None, clien
     """Aktienfakten mehrerer CIKs (Firma und Vorgänger) aus dem Cache (`mit_quartalen`: auch 10-Q-Perioden, eigener Bereich). Fehlt der Eintrag oder passt er nicht zum Stand der
     Erstmeldungen (`roh_abgerufen_um`), wird er offline aus den gecachten companyfacts neu gebaut (kein Netzabruf).
     CIKs ohne gecachte companyfacts fehlen im Ergebnis (dann greift Weg B)."""
-    from tradingbot.daten.sec import SecClient, cik10, sec_cache
+    from tradingbot.daten.sec import SecClient, cik10, ergaenzung_im_betrieb, sec_cache
     from tradingbot.konfiguration import lade_konfiguration
 
     konfig = lade_konfiguration("fundamental")
@@ -64,14 +64,20 @@ def lade_aktienfakten(ciks, *, definition: dict | None = None, cache=None, clien
         tabelle, meta = cache.lesen(bereich, schluessel)
         _, meta_erst = cache.lesen("sec_erstmeldungen", schluessel)
         stand = (meta_erst or {}).get("roh_abgerufen_um")
-        if tabelle is None or (stand and meta.get("roh_abgerufen_um") != stand):
+        erg_sha, ergaenzung = ergaenzung_im_betrieb(cik)        # nur im Betrieb (SEC-Lücke A2, Schritt 3)
+        if tabelle is None or (stand and meta.get("roh_abgerufen_um") != stand) or meta.get("ergaenzung_sha") != erg_sha:
             client = client or SecClient(user_agent="offline")
             roh, abgerufen = client.companyfacts_aus_cache(cik)
             if roh is None:
                 continue
+            meta_neu = {"quelle": "SEC companyfacts (Cache, offline)", "roh_abgerufen_um": abgerufen.isoformat(timespec="seconds")}
+            if ergaenzung is not None:
+                from tradingbot.betrieb.secergaenzung import gemischt
+
+                roh = gemischt(roh, ergaenzung)
+                meta_neu.update(quelle="SEC companyfacts (Cache, offline) + Ergänzung (XBRL-Instanz)", ergaenzung_sha=erg_sha)
             tabelle = aktienfakten(roh, definition, jahresdauer)
-            cache.schreiben(bereich, schluessel, tabelle, {"quelle": "SEC companyfacts (Cache, offline)",
-                                                            "roh_abgerufen_um": abgerufen.isoformat(timespec="seconds")})
+            cache.schreiben(bereich, schluessel, tabelle, meta_neu)
         teile.append(tabelle)
     teile = [t for t in teile if len(t)]
     return pd.concat(teile, ignore_index=True) if teile else pd.DataFrame(columns=SPALTEN)
