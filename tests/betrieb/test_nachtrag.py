@@ -352,12 +352,13 @@ def test_zinsbuchung_nur_vormonat_waehrend_letzter_lauf_neue_tage_enthielt(umgeb
 def test_zinsbilanz_grenzen():
     from tradingbot.betrieb.tageslauf import zinsbilanz, zinsbuchung_belegt
     assert zinsbilanz(263.24, 248.24, 7.5) == pytest.approx(22.5)
-    # Fall 1: Grenze 7,50 × 3 + 1 = 23,50
+    # Fall 1 (Jakob 04.12.2026: Zinsrate × (Tage + 2 Nachholtage) + 1 €): Grenze 7,50 × 5 + 1 = 38,50
     assert zinsbuchung_belegt(263.24, 248.24, 7.5, 7.5, 3, 0.05)
-    assert zinsbuchung_belegt(264.24, 248.24, 7.5, 7.5, 3, 0.05)                             # Bilanz 23,50
-    assert not zinsbuchung_belegt(264.30, 248.24, 7.5, 7.5, 3, 0.05)                         # Bilanz 23,56
-    assert not zinsbuchung_belegt(263.24, 248.24, 7.5, 7.5, 2, 0.05)                         # 2 Tage: Grenze 16,00
-    # Lückenfall: Grenze 7,50 × 1 + 1 = 8,50
+    assert zinsbuchung_belegt(279.24, 248.24, 7.5, 7.5, 3, 0.05)                             # Bilanz 38,50
+    assert not zinsbuchung_belegt(279.30, 248.24, 7.5, 7.5, 3, 0.05)                         # Bilanz 38,56
+    assert zinsbuchung_belegt(271.74, 248.24, 7.5, 7.5, 2, 0.05)                             # 2 Tage: Grenze 31,00
+    assert not zinsbuchung_belegt(272.00, 248.24, 7.5, 7.5, 2, 0.05)                         # Bilanz 31,26
+    # Lückenfall: Grenze 7,50 × 3 + 1 = 23,50
     assert zinsbuchung_belegt(248.24, 263.24, 22.5, 7.5, 1, 0.05)                            # Bilanz 7,50
     assert zinsbuchung_belegt(240.79, 263.24, 22.5, 7.5, 1, 0.05)                            # Bilanz 0,05
     assert zinsbuchung_belegt(240.69, 263.24, 22.5, 7.5, 1, 0.05)                            # Bilanz −0,05
@@ -375,7 +376,7 @@ def test_zinsbuchung_zu_gross_stoppt(umgebung):
     buecher = list(b["buecher"])
     kassenabgleich(j, buecher, ZinsAttrappe({"EUR": 1_000_000.0}, {"EUR": 225.74}), b, heute="2026-11-27")
     kassenabgleich(j, buecher, ZinsAttrappe({"EUR": 1_000_000.0}, {"EUR": 248.24}), b, heute="2026-11-30")
-    # Gutschrift 300 € nach zwei Tagen: Zinsbilanz 300 + 0 − 248,24 = 51,76 > 7,50 × 2 + 1 = 16,00 → Stopp
+    # Gutschrift 300 € nach zwei Tagen: Zinsbilanz 300 + 0 − 248,24 = 51,76 > 7,50 × (2 + 2) + 1 = 31,00 → Stopp
     diff, _ = kassenabgleich(j, buecher, ZinsAttrappe({"EUR": 1_000_300.0}, {"EUR": 0.0}), b, heute="2026-12-02")
-    assert diff and "unerklärte Buchung" in diff[0] and "Zinsbilanz +51.76, zulässig −0,05 bis 16.00" in diff[0]
+    assert diff and "unerklärte Buchung" in diff[0] and "Zinsbilanz +51.76, zulässig −0,05 bis 31.00" in diff[0]
     assert abs(j.zustand("_konto")["kassenbasis"]["EUR"] - 1_000_000.0) < 1e-6               # nichts übernommen

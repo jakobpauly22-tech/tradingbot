@@ -16,6 +16,7 @@ zweite Prüfung durch den Risk-Manager, dann Senden über die Riegel des Broker-
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 
@@ -252,9 +253,26 @@ def zinsbilanz(d: float, vorher: float, jetzt: float) -> float:
     return d + jetzt - vorher
 
 
+ZINS_NACHHOLTAGE = 2                # IBKR bucht Zinsen nach Wochenende und Feiertag nach (Jakob 04.12.2026)
+ZINS_MEDIAN_LAEUFE = 5              # Mindestzahl gespeicherter Zuwächse für den Median
+ZINS_ZUWAECHSE_MAX = 10             # gespeicherte Zuwächse je Währung
+
+
+def zinsrate(konto: dict, waehrung: str) -> float:
+    """Erwarteter Zinszuwachs je Lauf-Tag (Jakob 04.12.2026): Median der letzten 5 gespeicherten Zuwächse je Lauf ohne
+    Gutschrift (`zinszuwaechse`); solange weniger als 5 vorliegen, der bisherige Einzelwert `tageszins` als Rückfall."""
+    zuwaechse = (konto.get("zinszuwaechse") or {}).get(waehrung) or []
+    if len(zuwaechse) >= ZINS_MEDIAN_LAEUFE:
+        return float(statistics.median(zuwaechse[-ZINS_MEDIAN_LAEUFE:]))
+    return float((konto.get("tageszins") or {}).get(waehrung, 0.0))
+
+
 def zinsbilanz_grenze(tageszins: float, tage: int) -> float:
-    """Obergrenze der Zinsbilanz: geschätzter Tageszins × Kalendertage seit dem letzten Lauf + 1 €."""
-    return max(tageszins, 0.0) * max(tage, 0) + ZINS_PUFFER_EUR
+    """Obergrenze der Zinsbilanz: Zinsrate × (Kalendertage seit dem letzten Lauf + 2 Nachholtage) + 1 €.
+    Die Nachholtage decken ab, dass IBKR den Zuwachs nach Wochenende oder Feiertag nachbucht (Zuwächse je Lauf
+    zwischen 17 und 164 € bei Zinsrate ≈ 52 €, Journal-Sicherungen Nov/Dez 2026); der Einzelwert des letzten Laufs
+    war am 03.12.2026 mit 51,37 + 1 € zu eng (Zuwachs 54,82 €)."""
+    return max(tageszins, 0.0) * (max(tage, 0) + ZINS_NACHHOLTAGE) + ZINS_PUFFER_EUR
 
 
 def zinsbuchung_belegt(d: float, vorher: float, jetzt: float, tageszins: float, tage: int, toleranz: float) -> bool:
@@ -321,6 +339,8 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
     vorher = konto.get("aufgelaufene_zinsen")
     tage = (heute - pd.Timestamp(konto["zinsstand_tag"])).days if konto.get("zinsstand_tag") else 0
     tageszins = konto.get("tageszins") or {}
+    rate = {w: zinsrate(konto, w) for w in set(tageszins) | set((konto.get("zinszuwaechse") or {}))}
+    zinsvormerkungen: list[dict] = []
     heute_text = str(heute.date())
     von = konto.get("letzter_kassenabgleich") or konto.get("zinsstand_tag") or str((heute - pd.Timedelta(days=10)).date())
     div_vorher = konto.get("aufgelaufene_dividenden")
@@ -340,7 +360,7 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
                                         f"Kasse {w}: Abweichung {d:+,.2f} passt zur Barkomponente von {m['beleg_id']} ({m['art']})")
             continue
         abnahme = (vorher.get(w, 0.0) - zinsen.get(w, 0.0)) if (vorher is not None and zinsen is not None) else None
-        grenze_bilanz = zinsbilanz_grenze(tageszins.get(w, 0.0), tage)
+        grenze_bilanz = zinsbilanz_grenze(rate.get(w, 0.0), tage)
         bilanz = None if abnahme is None else zinsbilanz(d, vorher.get(w, 0.0), zinsen.get(w, 0.0))
         div_ab = (div_vorher.get(w, 0.0) - div_jetzt.get(w, 0.0)) if (div_vorher is not None and div_jetzt is not None) else 0.0
         if div_ab > tol and d > 0:
@@ -349,19 +369,21 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
                 betrag = dividenden.vormerkbar(d, div_ab, dcfg, tol)
                 rest = d - div_ab
                 if betrag is None and dcfg["ausweis"] == "netto" and abnahme is not None and \
-                        zinsbuchung_belegt(rest, vorher.get(w, 0.0), zinsen.get(w, 0.0), tageszins.get(w, 0.0), tage, tol):
+                        zinsbuchung_belegt(rest, vorher.get(w, 0.0), zinsen.get(w, 0.0), rate.get(w, 0.0), tage, tol):
                     betrag = div_ab                                   # Dividende und Zinsgutschrift am selben Tag
                     basis[w] = basis.get(w, 0.0) + rest
+                    zinsvormerkungen.append({"waehrung": w, "betrag": round(rest, 2), "von": von, "bis": heute_text})
                     zinsbuchungen.append(f"{w} {rest:+,.2f} (neben Dividende {div_ab:,.2f}; aufgelaufene Zinsen "
                                          f"{vorher.get(w, 0.0):,.2f} → {zinsen.get(w, 0.0):,.2f})")
                 if betrag is not None:
                     vormerkungen.append({"waehrung": w, "betrag": round(betrag, 2), "von": von, "bis": heute_text,
                                          "abnahme": round(div_ab, 2)})
                     continue
-        if abnahme is not None and zinsbuchung_belegt(d, vorher.get(w, 0.0), zinsen.get(w, 0.0), tageszins.get(w, 0.0), tage, tol):
+        if abnahme is not None and zinsbuchung_belegt(d, vorher.get(w, 0.0), zinsen.get(w, 0.0), rate.get(w, 0.0), tage, tol):
             basis[w] = basis.get(w, 0.0) + d                # belegte Zinsbuchung (Jakob 09./10.11.2026)
+            zinsvormerkungen.append({"waehrung": w, "betrag": round(d, 2), "von": von, "bis": heute_text})   # Flex-Beleg folgt
             zinsbuchungen.append(f"{w} {d:+,.2f} (aufgelaufene Zinsen {vorher.get(w, 0.0):,.2f} → {zinsen.get(w, 0.0):,.2f}; Zinsbilanz "
-                                 f"{bilanz:+,.2f}, zulässig −0,05 bis {grenze_bilanz:,.2f} bei Tageszins {tageszins.get(w, 0.0):,.2f} × {tage} Tage + 1 €)")
+                                 f"{bilanz:+,.2f}, zulässig −0,05 bis {grenze_bilanz:,.2f} bei Zinsrate {rate.get(w, 0.0):,.2f} × ({tage} Tage + {ZINS_NACHHOLTAGE} Nachholtage) + 1 €)")
         elif abs(d) <= grenze:
             # Buchung ohne Buchbezug (Zinsen, Kontogebühren; Jakob 04.11.2026): in die Kassenbasis, protokolliert
             basis[w] = basis.get(w, 0.0) + d
@@ -370,7 +392,7 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
         else:
             zins = ("aufgelaufene Zinsen: kein Vergleichsstand" if abnahme is None else
                     f"aufgelaufene Zinsen {vorher.get(w, 0.0):,.2f} → {zinsen.get(w, 0.0):,.2f}, Erhöhung passt nicht als Zinsbuchung "
-                    f"(Zinsbilanz {bilanz:+,.2f}, zulässig −0,05 bis {grenze_bilanz:,.2f} bei gesunkenen Zinsen)")
+                    f"(Zinsbilanz {bilanz:+,.2f}, zulässig −0,05 bis {grenze_bilanz:,.2f} bei gesunkenen Zinsen; Zinsrate {rate.get(w, 0.0):,.2f})")
             abw.append(f"Kasse {w}: Bücher + Basis {soll:,.2f}, IBKR {ibkr.get(w, 0.0):,.2f} (Abweichung {d:+,.2f}, über "
                        f"{grenze:.0f} € – unerklärte Buchung, bitte im Client Portal klären; {zins})")
     if abw:
@@ -384,11 +406,18 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
         konto.setdefault("zinsbuchungen", []).append({"tag": heute_text, "betraege": zinsbuchungen})
         journal.ereignis("kassenbasis", "Zinsbuchung belegt (Abnahme der aufgelaufenen Zinsen), in die Kassenbasis, Bücher ohne Zinsen: "
                          + ", ".join(zinsbuchungen))
+    if zinsvormerkungen:
+        konto.setdefault("zins_vormerkungen", []).extend(zinsvormerkungen)
+        journal.ereignis("zinsen", "Zinsgutschrift vorgemerkt, Flex-Beleg (Broker Interest Received) folgt: "
+                         + ", ".join(f"{v['waehrung']} {v['betrag']:,.2f}" for v in zinsvormerkungen))
     if zinsen is not None:
-        if vorher is not None and tage > 0:                # Tageszins aus zwei Läufen ohne Gutschrift dazwischen
+        if vorher is not None and tage > 0:                # Zuwachs je Lauf ohne Gutschrift dazwischen
             for w, z in zinsen.items():
                 if z > vorher.get(w, 0.0) + 1e-9:
                     tageszins[w] = (z - vorher.get(w, 0.0)) / tage
+                    zw = konto.setdefault("zinszuwaechse", {}).setdefault(w, [])
+                    zw.append(round(z - vorher.get(w, 0.0), 2))
+                    del zw[:-ZINS_ZUWAECHSE_MAX]
             konto["tageszins"] = tageszins
         konto["aufgelaufene_zinsen"], konto["zinsstand_tag"] = zinsen, str(heute.date())
     if div_jetzt is not None:
@@ -405,7 +434,7 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
     journal.zustand_speichern("_konto", konto)
     text = "Kassen-Abgleich: Kasse je Währung stimmt mit IBKR überein (" + ", ".join(f"{w} {ibkr.get(w, 0.0):,.2f}" for w in sorted(ibkr)) + ")"
     if zinsbuchungen:
-        text += "; Zinsbuchung belegt, in die Kassenbasis (Bücher ohne Zinsen): " + ", ".join(zinsbuchungen)
+        text += "; Zinsbuchung belegt, in die Kassenbasis (Bücher ohne Zinsen), Flex-Beleg folgt: " + ", ".join(zinsbuchungen)
     if uebernommen:
         text += "; Buchung ohne Buchbezug in die Kassenbasis übernommen: " + ", ".join(uebernommen)
     if vormerkungen:
@@ -609,6 +638,9 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             stopp = ausfuehrungen_klaeren(journal, b, offen_liste, positionen, broker, xetra, fx, risk, kurse_laden, flex, erg, jetzt)
             if not stopp:                                  # Bardividenden mit Flex-Beleg vor dem Kassenabgleich (A0, 12.11.2026)
                 stopp = dividenden.dividenden_klaeren(journal, b, flex, fx, jetzt.date(), erg.meldungen)
+            if not stopp:                                  # Zinsgutschriften mit Flex-Beleg bestätigen (Jakob 04.12.2026)
+                from tradingbot.betrieb import zinsen
+                stopp = zinsen.zinsen_klaeren(journal, b, flex, jetzt.date(), erg.meldungen)
             if not stopp:                                  # Kapitalmaßnahmen erkennen und melden (A1, 12.11.2026)
                 kapitalmassnahmen.erkennen(journal, list(b["buecher"]), flex, erg.meldungen)
                 # Split, Reverse-Split, Tickerwechsel mit Flex-Beleg buchen, nur bei exakt passender Probe (A2, 12.11.2026)

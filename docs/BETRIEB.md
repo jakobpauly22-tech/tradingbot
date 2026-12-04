@@ -231,6 +231,20 @@ Stops und alle übrigen Sperren bleiben unverändert.
     Zinsen (wie im Backtest).
   - Andere Abweichungen über 10 € stoppen weiter.
   - Zinsstand, Datum (`zinsstand_tag`) und Tageszins hält jeder stimmende Abgleich im Zustand `_konto` fest.
+  - **Änderung 04.12.2026 (Stopp vom 03.12.):** IBKR schreibt am Monatsanfang den aufgelaufenen Stand **zum Zeitpunkt
+    der Gutschrift** gut, also inklusive der ersten Monatstage; Flex-Typ „Broker Interest Received“, Beschreibung
+    „EUR CREDIT INT FOR NOV-2026“ (03.12.2026: 1.554,52 € = Zinsstand vom 02.12.). Die Grenze der Zinsbilanz war
+    Einzelwert × Tage + 1 € (51,37 + 1 = 52,37) und lag unter dem Zuwachs von 54,82 €. Neu: Zinsrate × (Tage + 2
+    Nachholtage) + 1 €, weil IBKR nach Wochenende und Feiertag nachbucht (Zuwächse je Lauf 17 bis 164 €). Zinsrate =
+    Median der letzten 5 gespeicherten Zuwächse je Lauf ohne Gutschrift (`_konto.zinszuwaechse`, höchstens 10); solange
+    weniger als 5 vorliegen, der bisherige Einzelwert `tageszins` mit derselben Formel. Alte Zuwächse aus den
+    Journal-Sicherungen werden nicht nachträglich eingelesen.
+  - **Flex-Beleg (04.12.2026, `betrieb/zinsen.py`):** Jede belegte Zinsgutschrift wird als „Flex-Beleg folgt“ vorgemerkt
+    (`_konto.zins_vormerkungen`, Fenster: letzter Abgleich bis heute). Der Tageslauf bestätigt sie nach den Dividenden
+    mit Flex (Währung, Betrag ± 0,05, Tag im Fenster). Weicht der Flex-Betrag ab, oder fehlt der Beleg nach 3
+    Xetra-Handelstagen (`dividenden.vormerkung_frist_handelstage`), stoppt der Tageslauf wie bei Dividenden. Ist Flex
+    nicht erreichbar, läuft die Frist weiter. Unerklärte Buchungen (keine Abnahme der Zinsen, Zuwachs über der Grenze)
+    stoppen unverändert.
 - **Flex:** Token und Abfrage-ID nur in der `.env` als `FLEX_TOKEN` und `FLEX_QUERY_ID` (richtet Jakob ein).
 - **Gebühr beim Nachtrag über die Position**, je Markt und Währung (`nachtrag.gebuehr`): Xetra EUR 3,00 € je Order
   (Paper-Festpreis); US-Aktien nach IBKR Pro Fixed, 0,005 USD je Aktie, mindestens 1,00 USD, höchstens 1 % des
