@@ -1065,6 +1065,35 @@ gerechnet wurden. Sie werden hier nur festgehalten; nichts wird nachgeladen oder
   - die Probe pingt nie.
 - **Telegram:** Meldungen der Prüfregel wie bisher, quittierte Verletzungen nur im Protokoll.
 
+### Umstellung des Zeitplans (Jakob 07.12.2026): täglich prüfen, nur bei Fälligkeit laufen
+
+- **Anlass:** Der Samstagsstart am 05.12. lief nicht (Anmeldemodus „Nur interaktiv“) und wurde auch am Sonntag trotz
+  laufendem Laptop nicht nachgeholt; `StartWhenAvailable` allein reichte nicht. Letzter automatischer Lauf war der
+  30.11.; der Lauf am 07.12. kam von Hand (`schtasks /run`).
+- **`--wenn-faellig`** (`tools/sec_aktualisieren.py`): Ist `letzter_erfolg` in `STAND.json` jünger als 6 Tage, endet das
+  Werkzeug sofort mit Ausgang 0: kein Abruf, keine Laufsperre, **kein Ping an Healthchecks**, nur eine Zeile im Protokoll
+  („nicht fällig: …“). Sonst läuft alles wie bisher (Protokollzeile „fällig: …“, danach Lauf und Ping).
+  - Fällig ist auch: `STAND.json` fehlt oder ist unlesbar, `letzter_erfolg` fehlt, oder der Zeitpunkt liegt in der Zukunft.
+  - Ein fehlgeschlagener Lauf setzt `letzter_erfolg` nicht neu. Die Aufgabe versucht es deshalb bei jedem folgenden Start
+    wieder (täglich 10:00 und bei der nächsten Anmeldung), jeweils mit `/fail`-Ping, bis ein Lauf gelingt.
+  - Die Probe (`--probe`) ignoriert die Option.
+  - Wirkung im Rhythmus: Ein Lauf endet nach dem Start um 10:00, der nächste 10:00-Start liegt dann knapp unter 6 Tagen
+    zurück und entfällt, der übernächste (7 Tage nach dem Lauf) läuft. Praktisch also wöchentlich, bei einem verpassten
+    Tag spätestens am nächsten Tag oder bei der nächsten Anmeldung.
+- **Einrichtung:** `tools/sec_aktualisierung_einrichten.ps1` neu ausführen (ersetzt die Aufgabe mit `-Force`):
+  - Auslöser 1 täglich 10:00, Auslöser 2 bei Anmeldung des Benutzers mit 10 Minuten Verzögerung;
+  - Argumente jeweils `--protokoll --wenn-faellig`;
+  - unverändert: `StartWhenAvailable`, Akkubetrieb erlaubt, höchstens 2 Stunden, `pythonw`, Protokoll;
+  - neu ausdrücklich `-MultipleInstances IgnoreNew`: Fällt die Anmeldung mit dem Tagesstart zusammen, startet keine
+    zweite Instanz (zusätzlich schützt die Laufsperre).
+- **Healthchecks (Vorschlag, von Jakob selbst umzustellen):** Der Check „SEC-Aktualisierung“ steht auf Cron `0 10 * * 6`
+  mit Karenz 2 Tage. Das passt nicht mehr, weil der Lauf nicht mehr am Samstag liegen muss. Besser **Period 7 Tage statt
+  Cron**, Karenz (Grace Time) 2 bis 3 Tage:
+  - Healthchecks erwartet dann einen Ping alle 7 Tage ab dem letzten Ping, der Wochentag driftet mit dem Laptop mit;
+  - Alarm erst, wenn 7 + 2 Tage ohne Ping vergangen sind (Laptop eine Woche aus oder Aufgabe defekt);
+  - bei einem Fehlschlag kommt `/fail` sofort, unabhängig von der Periode;
+  - nicht fällige Starts pingen nie, sonst würde ein täglicher Ping einen ausgefallenen Wochenlauf verdecken.
+
 ### Stand Schritt 5 (24.11.2026, vorgezogen)
 
 - Der erste echte Lauf war am 24.11.2026, auf Jakobs Entscheidung vom selben Tag vorgezogen.

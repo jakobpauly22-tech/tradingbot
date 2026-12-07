@@ -7,8 +7,11 @@ Abendlauf; nimmt die Laufsperre des Tageslaufs (Probe: die der Probe), läuft al
   .venv\Scripts\python tools\sec_aktualisieren.py --probe   komplett in der Probe-Schicht (Betriebs- und Entwicklungsdaten
                                                              bleiben byteweise unverändert), keine Sofortmeldung
   .venv\Scripts\python tools\sec_aktualisieren.py           echter Lauf
-  .venv\Scripts\pythonw tools\sec_aktualisieren.py --protokoll   Zeitplan (Samstag 10:00, tools\sec_aktualisierung_einrichten.ps1):
-                                                             Ausgabe angehängt an daten/betrieb/sec_aktualisierung.log
+  .venv\Scripts\pythonw tools\sec_aktualisieren.py --protokoll --wenn-faellig   Zeitplan (täglich 10:00 und bei Anmeldung,
+                                                             tools\sec_aktualisierung_einrichten.ps1): Ausgabe angehängt an
+                                                             daten/betrieb/sec_aktualisierung.log
+  --wenn-faellig: Ist der letzte Erfolg laut STAND.json jünger als 6 Tage, endet das Werkzeug sofort mit Ausgang 0 (eine
+                  Zeile im Protokoll, kein Abruf, kein Ping an Healthchecks). Sonst normaler Lauf. Ohne lesbaren Erfolg: Lauf.
 
 Healthchecks (Schritt 4, Jakob 23.11.2026): Nach jedem echten Lauf ein Ping an HEALTHCHECKS_SEC_PING_URL (.env): Erfolg
 = Ping, Fehlschlag (nicht erfolgreich: Abbruch, Fehlerschwelle, HTTP 403; Laufsperre; unerwarteter Fehler) = …/fail.
@@ -43,10 +46,42 @@ def mb(b: int) -> str:
 
 
 PROTOKOLL = PROJEKT_WURZEL / "daten" / "betrieb" / "sec_aktualisierung.log"
+FAELLIG_NACH = timedelta(days=6)
 
 
-def main(argv=None, *, lauf=None) -> int:
-    """Rahmen: Protokolldatei (`--protokoll`), Lauf, danach Healthchecks-Ping (nur echter Lauf). `lauf` austauschbar (Tests)."""
+def letzter_erfolg_aus_stand():
+    """`letzter_erfolg` (Zeitpunkt, mit Zeitzone) aus STAND.json des Betriebs; None, wenn Datei oder Wert fehlt oder unlesbar ist."""
+    import json
+
+    from tradingbot.backtest.tresor import betriebsmodus
+    from tradingbot.daten.sec import sec_rohwurzel
+
+    try:
+        with betriebsmodus("SEC-Aktualisierung: Fälligkeit prüfen"):
+            text = (sec_rohwurzel() / "STAND.json").read_text(encoding="utf-8")
+        wert = json.loads(text).get("letzter_erfolg")
+        zeitpunkt = datetime.fromisoformat(wert) if wert else None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    if zeitpunkt is not None and zeitpunkt.tzinfo is None:
+        zeitpunkt = zeitpunkt.replace(tzinfo=timezone.utc)
+    return zeitpunkt
+
+
+def faelligkeit(letzter_erfolg, jetzt=None) -> tuple[bool, str]:
+    """(fällig, Text). Nicht fällig nur, wenn der letzte Erfolg bekannt, nicht in der Zukunft und jünger als 6 Tage ist."""
+    jetzt = jetzt or datetime.now(timezone.utc)
+    if letzter_erfolg is None:
+        return True, "kein lesbarer letzter Erfolg in STAND.json, Lauf"
+    alter = jetzt - letzter_erfolg
+    if timedelta(0) <= alter < FAELLIG_NACH:
+        return False, f"nicht fällig: letzter Erfolg {letzter_erfolg.astimezone():%d.%m.%Y %H:%M} ({alter.total_seconds() / 86400:.1f} Tage, Grenze 6)"
+    return True, f"fällig: letzter Erfolg {letzter_erfolg.astimezone():%d.%m.%Y %H:%M}" + (" (liegt in der Zukunft)" if alter < timedelta(0) else "")
+
+
+def main(argv=None, *, lauf=None, letzter_erfolg=None) -> int:
+    """Rahmen: Protokolldatei (`--protokoll`), Fälligkeit (`--wenn-faellig`), Lauf, danach Healthchecks-Ping (nur echter Lauf).
+    `lauf` und `letzter_erfolg` (Funktion ohne Argumente) austauschbar (Tests)."""
     import contextlib
     import traceback
 
@@ -54,6 +89,8 @@ def main(argv=None, *, lauf=None) -> int:
     a = argparse.ArgumentParser()
     a.add_argument("--probe", action="store_true", help="nur in der Probe-Schicht, ohne Sofortmeldung")
     a.add_argument("--protokoll", action="store_true", help="Ausgabe an daten/betrieb/sec_aktualisierung.log anhängen (Zeitplan)")
+    a.add_argument("--wenn-faellig", action="store_true",
+                   help="ohne Abruf und ohne Ping beenden (Ausgang 0), wenn der letzte Erfolg jünger als 6 Tage ist")
     arg = a.parse_args(argv)
     with contextlib.ExitStack() as stapel:
         if arg.protokoll:
@@ -61,6 +98,12 @@ def main(argv=None, *, lauf=None) -> int:
             datei = stapel.enter_context(PROTOKOLL.open("a", encoding="utf-8"))
             stapel.enter_context(contextlib.redirect_stdout(datei))
             stapel.enter_context(contextlib.redirect_stderr(datei))
+        if arg.wenn_faellig and not arg.probe:
+            faellig, text = faelligkeit((letzter_erfolg or letzter_erfolg_aus_stand)())
+            if not faellig:
+                print(f"{datetime.now():%d.%m.%Y %H:%M:%S} SEC-Aktualisierung --wenn-faellig: {text}", flush=True)
+                return 0
+            print(f"\n{datetime.now():%d.%m.%Y %H:%M:%S} SEC-Aktualisierung --wenn-faellig: {text}", flush=True)
         print(f"\n=== SEC-Aktualisierung {datetime.now():%d.%m.%Y %H:%M:%S}" + (" (Probe)" if arg.probe else "") + " ===", flush=True)
         try:
             code = (lauf or _lauf)(arg.probe)

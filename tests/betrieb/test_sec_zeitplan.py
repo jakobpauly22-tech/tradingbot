@@ -1,5 +1,7 @@
-"""SEC-Aktualisierung Schritt 4 (Festlegung Jakob 23.11.2026): Zeitplan samstags 10:00, Protokolldatei, Healthchecks-Ping."""
+"""SEC-Aktualisierung Schritt 4 (Festlegung Jakob 23.11.2026): Zeitplan, Protokolldatei, Healthchecks-Ping.
+Umstellung 07.12.2026: täglich 10:00 und bei Anmeldung, jeweils mit --wenn-faellig."""
 import importlib.util
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -70,8 +72,71 @@ def test_sec_melder_eigene_url():
     assert "nicht eingerichtet (HEALTHCHECKS_SEC_PING_URL" in bn.sec_lebenszeichen(bn.Melder([], None), True)
 
 
-def test_einrichtungsskript_samstag_10_uhr():
+def test_einrichtungsskript_taeglich_und_anmeldung():
     text = (PROJEKT_WURZEL / "tools" / "sec_aktualisierung_einrichten.ps1").read_text(encoding="utf-8")
-    assert "-DaysOfWeek Saturday -At 10:00" in text and "-StartWhenAvailable" in text
-    assert "-AllowStartIfOnBatteries" in text and "-DontStopIfGoingOnBatteries" in text and "--protokoll" in text
-    assert "pythonw.exe" in text
+    assert "New-ScheduledTaskTrigger -Daily -At 10:00" in text
+    assert "New-ScheduledTaskTrigger -AtLogOn" in text and '.Delay = "PT10M"' in text
+    assert "--protokoll --wenn-faellig" in text and "-DaysOfWeek" not in text
+    assert "-StartWhenAvailable" in text and "-AllowStartIfOnBatteries" in text and "-DontStopIfGoingOnBatteries" in text
+    assert "-MultipleInstances IgnoreNew" in text and "pythonw.exe" in text
+
+
+JETZT = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("alter, faellig", [(timedelta(days=1), False), (timedelta(days=5, hours=23), False),
+                                            (timedelta(days=6), True), (timedelta(days=9), True)])
+def test_faelligkeit_grenze_6_tage(alter, faellig):
+    assert werkzeug.faelligkeit(JETZT - alter, JETZT)[0] is faellig
+
+
+def test_faelligkeit_ohne_oder_zukuenftigen_erfolg_ist_faellig():
+    assert werkzeug.faelligkeit(None, JETZT)[0] is True
+    assert werkzeug.faelligkeit(JETZT + timedelta(days=2), JETZT)[0] is True
+
+
+def _nie_lauf(probe):
+    raise AssertionError("darf nicht laufen")
+
+
+def test_wenn_faellig_nicht_faellig_kein_lauf_kein_ping(pings, capsys):
+    jung = datetime.now(timezone.utc) - timedelta(days=2)
+    assert werkzeug.main(["--protokoll", "--wenn-faellig"], lauf=_nie_lauf, letzter_erfolg=lambda: jung) == 0
+    assert pings == []
+    text = werkzeug.PROTOKOLL.read_text(encoding="utf-8")
+    assert "nicht fällig" in text and text.count(chr(10)) == 1 and "=== SEC-Aktualisierung" not in text
+    assert capsys.readouterr().out == ""
+
+
+def test_wenn_faellig_faellig_laeuft_normal_mit_ping(pings):
+    alt = datetime.now(timezone.utc) - timedelta(days=8)
+    assert werkzeug.main(["--protokoll", "--wenn-faellig"], lauf=lambda probe: 0, letzter_erfolg=lambda: alt) == 0
+    assert pings == [URL]
+    assert "fällig: letzter Erfolg" in werkzeug.PROTOKOLL.read_text(encoding="utf-8")
+
+
+def test_wenn_faellig_fehlgeschlagener_lauf_bleibt_faellig(pings):
+    """Fehlschlag setzt letzter_erfolg nicht neu (stand_schreiben): der nächste Start versucht es wieder."""
+    alt = datetime.now(timezone.utc) - timedelta(days=8)
+    assert werkzeug.main(["--wenn-faellig"], lauf=lambda probe: 1, letzter_erfolg=lambda: alt) == 1
+    assert pings == [URL + "/fail"]
+
+
+def test_ohne_wenn_faellig_laeuft_immer(pings):
+    jung = datetime.now(timezone.utc)
+    assert werkzeug.main([], lauf=lambda probe: 0, letzter_erfolg=lambda: jung) == 0 and pings == [URL]
+
+
+def test_stand_lesen(tmp_path, monkeypatch):
+    import json
+
+    from tradingbot.daten import sec
+
+    monkeypatch.setattr(sec, "sec_rohwurzel", lambda: tmp_path)
+    assert werkzeug.letzter_erfolg_aus_stand() is None                       # Datei fehlt
+    (tmp_path / "STAND.json").write_text("kaputt", encoding="utf-8")
+    assert werkzeug.letzter_erfolg_aus_stand() is None
+    (tmp_path / "STAND.json").write_text(json.dumps({"letzter_erfolg": None}), encoding="utf-8")
+    assert werkzeug.letzter_erfolg_aus_stand() is None
+    (tmp_path / "STAND.json").write_text(json.dumps({"letzter_erfolg": "2026-12-07T09:00:00+00:00"}), encoding="utf-8")
+    assert werkzeug.letzter_erfolg_aus_stand() == datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
