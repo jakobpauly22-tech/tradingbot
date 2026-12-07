@@ -206,3 +206,11 @@ bewertung_vergleich_quittiert:          # quittierte erwartete Abweichungen von 
     commit: "2ec2a45"
     datum: "2026-12-07"
     von: Jakob
+  - firma: 773840
+    symbol: HON
+    art: geändert
+    spalten: [marktwert_neu_usd, marktwert_grund_neu]
+    grund: "S1-Einordnung kombiniert Reverse-Split 1:2 + Abspaltung HONA (29.06.2026); Berichtigung, Streubesitz-Prüfung besteht jetzt"
+    commit: "ae7c1ca"
+    datum: "2026-12-07"
+    von: Jakob

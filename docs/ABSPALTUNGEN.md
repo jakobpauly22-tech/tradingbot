@@ -115,4 +115,4 @@ nicht belegt; deshalb Festlegung 5.
   der heutigen Liste zusätzlich HON geändert (`marktwert_neu_usd`, `marktwert_grund_neu`): Folge der Einordnung
   kombiniert 0,5, nicht von S4. Marktwert am 18.11. gleich (Deckblatt nach dem Ereignis), aber der Streubesitz von vor
   dem 29.06.2026 wird jetzt mit K = 0,5/0,9535 fortgeschrieben, die Plausibilitätsprüfung (vorher „Streubesitz 187 %“)
-  besteht. Quittung offen bei Jakob.
+  besteht. Quittiert von Jakob 07.12.2026 (config/betrieb.yaml); versiegelter Vergleich danach identisch mit 2 Quittungen.
