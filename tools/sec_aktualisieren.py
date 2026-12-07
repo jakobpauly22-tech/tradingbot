@@ -13,6 +13,10 @@ Abendlauf; nimmt die Laufsperre des Tageslaufs (Probe: die der Probe), läuft al
   --wenn-faellig: Ist der letzte Erfolg laut STAND.json jünger als 6 Tage, endet das Werkzeug sofort mit Ausgang 0 (eine
                   Zeile im Protokoll, kein Abruf, kein Ping an Healthchecks). Sonst normaler Lauf. Ohne lesbaren Erfolg: Lauf.
 
+Vorwarnung Abspaltung (Abspaltungen S5, Jakob 07.12.2026): nach der Aktualisierung im selben Lauf 8-K der Ziele und
+Form 10-12B/10-12G (daily-index) prüfen, Ergebnis im Betriebsbereich (betrieb/abspaltung_vorwarnung.py); ein Fehler
+darin wird nur gemeldet und ändert den Ausgang nicht.
+
 Healthchecks (Schritt 4, Jakob 23.11.2026): Nach jedem echten Lauf ein Ping an HEALTHCHECKS_SEC_PING_URL (.env): Erfolg
 = Ping, Fehlschlag (nicht erfolgreich: Abbruch, Fehlerschwelle, HTTP 403; Laufsperre; unerwarteter Fehler) = …/fail.
 Die Probe pingt nie.
@@ -166,6 +170,12 @@ def _lauf(probe: bool) -> int:
                     "dauer_s": round(dauer_lauf, 1), "dauer_uebernahme_s": round(t_uebernahme, 1),
                 }
                 stand = stand_schreiben(sec_rohwurzel(), erg, ende=datetime.now(timezone.utc), zusatz=zusatz)
+                # Vorwarnung Abspaltung (Abspaltungen S5, Jakob 07.12.2026): im selben Lauf, Fehler nur gemeldet
+                try:
+                    from tradingbot.betrieb import abspaltung_vorwarnung
+                    _, vorwarnung = abspaltung_vorwarnung.abrufen(SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(days=1)))
+                except Exception as f:  # noqa: BLE001 – die SEC-Aktualisierung bleibt gültig
+                    vorwarnung = [f"MELDUNG: Vorwarnung Abspaltung nicht abgerufen ({type(f).__name__}: {str(f)[:200]})"]
         except LaufGesperrt as f:
             print(f"GESPERRT – {f}")
             return 3
@@ -188,6 +198,8 @@ def _lauf(probe: bool) -> int:
         print("QUITTIERT:", m)
     for m in erg.meldungen:
         print("MELDUNG:", m)
+    for z in vorwarnung:
+        print(z)
     if erg.meldungen and not probe:
         from tradingbot.betrieb.benachrichtigung import sec_melder_aus_env
 

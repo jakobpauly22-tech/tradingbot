@@ -116,3 +116,25 @@ nicht belegt; deshalb Festlegung 5.
   kombiniert 0,5, nicht von S4. Marktwert am 18.11. gleich (Deckblatt nach dem Ereignis), aber der Streubesitz von vor
   dem 29.06.2026 wird jetzt mit K = 0,5/0,9535 fortgeschrieben, die Plausibilitätsprüfung (vorher „Streubesitz 187 %“)
   besteht. Quittiert von Jakob 07.12.2026 (config/betrieb.yaml); versiegelter Vergleich danach identisch mit 2 Quittungen.
+- **S5 + S6 (07.12.2026):** `betrieb/abspaltung_vorwarnung.py`.
+  - *Ziele:* Der Tageslauf legt Bestand aller Bücher und Top 40 von A und B mit CIK und Namen ab
+    (`daten/betrieb/abspaltung/ziele.json`; ohne neue Rangliste bleiben die Top 40 vom letzten Mal).
+  - *Abruf im SEC-Lauf* (`tools/sec_aktualisieren.py`, nach der Aktualisierung, Fehler nur gemeldet): 8-K der Ziele
+    (Hauptdokument, EX-99.x) mit Abspaltungsbezug **und** Ankündigung in der Nähe (record date, distribution date,
+    expected to, intends to, will distribute/complete/…, Form 10, registration statement; Rückblicke in Quartalsberichten
+    zählen nicht); Form 10-12B/10-12G (auch /A) aus der täglichen Formularliste, Mutter als ganze Wörter nahe spin-off,
+    separation oder „distribution of … shares“. Fenster ab letztem Abruf − 3 Tage, höchstens 60 Tage, heutige Liste und
+    US-Bundesfeiertage ausgelassen; HTTP 403 bricht nur die Vorwarnung ab. Ergebnis `daten/betrieb/abspaltung/vorwarnungen.json`
+    (180 Tage). Erwarteter Verteilungstag aus dem Text (Datum nach „distribution …“ oder vor „, the distribution date“).
+  - *Tageslauf:* Meldung je Ziel mit Termin (bis 10 Tage nach dem Termin; ohne Termin 90 Tage ab Einreichung), „veraltet“
+    nach 8 Tagen ohne Abruf. *Regel 5:* Ex-Tag = erster NYSE-Handelstag nach dem Verteilungstag (vorsichtig);
+    3 Xetra-Handelstage danach ohne Flex-Beleg SO (±10 Tage) → Buchstopp „ohne Beleg“ für jedes Buch, das die Mutter vor
+    dem Ex-Tag hielt. Aufheben: Jakob trägt die Vorwarnung in `config/betrieb.yaml` `abspaltung_vorwarnung_quittiert` ein
+    und quittiert den Stopp in der Oberfläche.
+  - *S6:* Für Abspaltungen laut Flex (erkannt oder gebucht, letzte 30 Tage) Meldung (auch sofort), wenn die Kursreihe der
+    Mutter kein Ereignis hat (APTV-Muster) oder der Faktor mehr als `abspaltung_kursreihe_toleranz` (5 %, Vorschlag Claude)
+    von (C_M + r·C_T)/C_M (mal Flex-Split am selben Tag) abweicht. Keine Bereinigung.
+  - *Probe* (Journal-Kopie, eigene Schicht, echter SEC-Abruf 07.12.2026): 66 Ziele (33 Bestand), Fenster 08.10.–07.12.,
+    0 Vorwarnungen, 0 Abruffehler. Die erste Fassung meldete 19 Fehltreffer (Namen ohne Wortgrenzen, Fonds-„distributions“,
+    Rückblicke); danach geschärft, je ein Test. Gegenprobe mit IP als Ziel: 8-K 23.11.2026 (0001628280-26-075360) erkannt,
+    erwarteter Verteilungstag 07.12.2026.

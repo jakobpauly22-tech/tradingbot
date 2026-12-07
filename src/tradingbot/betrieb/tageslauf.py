@@ -546,7 +546,7 @@ def kontext(journal, buch: str, tag, wert: float, *, offene=(), fundamental=None
 # --- Tageslauf --------------------------------------------------------------------------------------------------------
 def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundamental_bewertung=None, risk: RiskManager | None = None,
               konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto",
-              briefing_stand="auto", risiko_uebersicht="auto") -> Laufergebnis:
+              briefing_stand="auto", risiko_uebersicht="auto", vorwarnung="auto") -> Laufergebnis:
     """Ein Tageslauf. `kurse_laden(ticker, bis, art) -> DataFrame` (EUR-Kurse) und `fundamental_bewertung(tag)` sind
     austauschbar (Tests); Standard sind Yahoo-Kurse und engines/fundamental/aktuell.py. `flex`: Beleg-Quelle für
     Ausführungen außerhalb des API-Zeitfensters („env“ = Flex-Abfrage aus .env, None = keine, sonst Funktion).
@@ -557,7 +557,9 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     aus daten/briefings, sonst keine Zeile; None = keine Zeile. Nur Meldung, nie Stopp.
     `risiko_uebersicht(journal, erg, tag) -> list[str]` (Risiko-Übersicht, docs/RISIKO_UEBERSICHT.md, Schritt 4): letzter
     Schritt nach Vorschlägen und Buchwerten, vor der Sicherung; „auto“ = im Betriebsmodus `risiko_uebersicht_betrieb`,
-    sonst keine; None = keine. Ein Fehler darin wird nur gemeldet (erg.risiko), Lauf und Sicherung gehen weiter."""
+    sonst keine; None = keine. Ein Fehler darin wird nur gemeldet (erg.risiko), Lauf und Sicherung gehen weiter.
+    `vorwarnung` (Abspaltungen S5, betrieb/abspaltung_vorwarnung.py): Ziele ablegen, Vorwarnungen melden, Regel 5;
+    „auto“ = nur im Betriebsmodus (Ablage im Betriebsbereich, Probe: Schicht), sonst False. S6 läuft immer."""
     from tradingbot.konfiguration import lade_konfiguration
 
     konfig = konfig or {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
@@ -575,6 +577,10 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         return e
     xetra, nyse = letzte_abgeschlossene_sitzung("xetra", jetzt), letzte_abgeschlossene_sitzung("nyse", jetzt)
     erg.xetra, erg.nyse = xetra, nyse
+    if vorwarnung == "auto":
+        from tradingbot.backtest.tresor import im_betriebsmodus
+        vorwarnung = im_betriebsmodus()
+    from tradingbot.betrieb import abspaltung_vorwarnung as _av
     # SEC-Stand (Schritt 3, Jakob 23.11.2026): immer eine Protokollzeile, Sofortmeldung bei altem/fehlendem Stand; nie Stopp
     from tradingbot.betrieb import secmeldungen
     if sec_stand == "auto":
@@ -659,6 +665,16 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                 return mit_dauer(erg)
             # Titelabgleich je Buch (A1, Jakob 12.11.2026): nicht zuordenbar → Stopp für alles, sonst nur die betroffenen Bücher
             diff, je_buch = buchstopp.zuordnen(journal, list(b["buecher"]), positionen)
+            if vorwarnung:                                   # Festlegung 5 (Abspaltungen S5): kein Flex-Beleg nach angekündigter Abspaltung
+                try:
+                    for buch_r5, titel_r5, text_r5 in _av.regel5(journal, list(b["buecher"]), _av.lies(_av.VORWARNUNGEN),
+                                                                _av.lies(_av.ZIELE), jetzt.date(),
+                                                                b.get("abspaltung_vorwarnung_quittiert") or [],
+                                                                kapitalmassnahmen.flex_abspaltungen_je_symbol(journal)):
+                        buchstopp.eintragen(je_buch, buch_r5, titel_r5, [], text_r5)
+                        erg.meldungen.append(f"Buch {buch_r5}: {text_r5}")
+                except Exception as f:  # noqa: BLE001 – Prüfung darf den Abgleich nicht abbrechen
+                    erg.meldungen.append(f"Vorwarnung Abspaltung: Regel 5 nicht prüfbar ({type(f).__name__}: {f})")
             # Fundamental: Kurs und Kennzahlen je Aktie nach einem Split auf demselben Stand? Sonst Buch gestoppt (A2)
             erg.meldungen += kapitalmassnahmen.kennzahlen_pruefen(journal, list(b["buecher"]), kurse_laden, je_buch, nyse, jetzt.date())
             if not diff and je_buch and journal.zustand("_konto").get("kassenbasis") is None:
@@ -699,6 +715,18 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     # Kursreihen mit Split laut Flex-Beleg: im Speicher bereinigen, solange Yahoo nicht nachgezogen hat (A2, Entscheidung 4)
     from tradingbot.betrieb import kapitalmassnahmen as _km
     kurse_laden = _km.kurse_mit_massnahmen(kurse_laden, journal, erg.meldungen)
+    try:                                                     # S6: Kursreihe der Mutter nach einer Abspaltung laut Flex
+        s6 = _av.kursreihe_mutter_pruefen(journal, kurse_laden, jetzt.date(), float(b.get("abspaltung_kursreihe_toleranz", 0.05)), bis=nyse)
+        erg.meldungen += s6
+        erg.sofort += s6
+    except Exception as f:  # noqa: BLE001 – nur Meldung
+        erg.meldungen.append(f"Kursreihe der Mutter nach Abspaltung nicht prüfbar ({type(f).__name__}: {f})")
+    if vorwarnung:
+        try:
+            erg.meldungen += _av.meldungen(_av.lies(_av.VORWARNUNGEN), _av.lies(_av.ZIELE), jetzt.date(),
+                                           b.get("abspaltung_vorwarnung_quittiert") or [])
+        except Exception as f:  # noqa: BLE001
+            erg.meldungen.append(f"Vorwarnung Abspaltung nicht lesbar ({type(f).__name__}: {f})")
 
     # gestoppte Bücher (A1, betrieb/buchstopp.py): keine Vorschläge, kein Buchwert; Technik meldet nur gerissene Stops
     from tradingbot.betrieb import buchstopp as _buchstopp
@@ -709,6 +737,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
 
     roh: list[BuchVorschlag] = []
     fundamental_gruende: dict[str, list[str]] = {}
+    top_fb: dict[str, list[str]] = {}                       # Top 40 je Rangliste (Vorwarnung Abspaltung, S5)
 
     def pruefen(buch, kurse: dict[str, pd.DataFrame], erwartet) -> bool:
         befunde = [f"{t}: {x}" for t, k in kurse.items() for x in pruefe_tageskurse(k, erwartet if not isinstance(erwartet, dict) else erwartet[t], max_sprung)]
@@ -905,6 +934,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         fundamental_gruende = {r.symbol: list(r.gruende) for r in bewertung.itertuples() if r.symbol}
         for n in braucht:
             rl = rangliste(bewertung, fb[n])
+            top_fb[fb[n]] = [str(x) for x in rl["ticker"].head(_av.TOP)]
             bestand = journal.bestand(n)
             preise = {r.symbol: float(r.schluss_usd) for r in bewertung.itertuples() if r.symbol}
             preise.update({t: float(kurse_laden(t, nyse, "aktie_usd")["close"].iloc[-1]) for t in set(bestand) | nachkauf_fb[n] if t not in preise})
@@ -924,6 +954,12 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             journal.zustand_speichern(n, z)
             erg.meldungen.append(f"{n}: {grund}, {len(v)} Vorschläge")
             roh += v
+
+    if vorwarnung:                                           # Ziele für die Vorwarnung im SEC-Lauf (Abspaltungen S5)
+        try:
+            _vorwarnung_ziele_ablegen(journal, list(b["buecher"]), top_fb, bewertung if top_fb else None, nyse)
+        except Exception as f:  # noqa: BLE001
+            erg.meldungen.append(f"Vorwarnung Abspaltung: Ziele nicht abgelegt ({type(f).__name__}: {f})")
 
     # A4 (Jakob 13.11.2026): Tochter aus einer Abspaltung ohne Conid – nur melden; ein anstehender Verkauf bleibt gesperrt
     # (tägliche Erinnerung) und wird nachgeholt, sobald Jakob die Conid in config/kontrakte.yaml übernommen hat.
@@ -975,6 +1011,25 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         ziel = journal.sichern(None, jetzt=jetzt)
         erg.meldungen.append(f"Journal gesichert: {ziel.name}" if ziel else "Journal NICHT gesichert: JOURNAL_BACKUP_DIR fehlt in .env")
     return mit_dauer(erg)
+
+
+def _vorwarnung_ziele_ablegen(journal, buecher: list[str], top_fb: dict[str, list[str]], bewertung, tag) -> None:
+    """Ziele der Vorwarnung (Abspaltungen S5): Bestand aller Bücher und Top 40 A/B; ohne neue Rangliste die vom letzten Mal."""
+    from tradingbot.betrieb import abspaltung_vorwarnung as av
+    from tradingbot.daten.universum import lade_universum
+
+    u, _ = lade_universum(stand="betrieb")
+    u = u[u["bis"].isna() & u["cik"].notna()]
+    cik_je_symbol = {str(t).replace(".", "-"): int(c) for t, c in zip(u["ticker"], u["cik"])}
+    cik_je_symbol.update({str(t): int(c) for t, c in zip(u["ticker"], u["cik"])})
+    if bewertung is not None and "firma" in bewertung.columns:
+        cik_je_symbol.update({str(s): int(f) for s, f in zip(bewertung["symbol"], bewertung["firma"]) if s and not isinstance(f, str)})
+    name_je_cik = {int(c): str(n) for c, n in zip(u["cik"], u["name"])}
+    if not top_fb:
+        alt = (av.lies(av.ZIELE) or {}).get("titel") or {}
+        for v in ("A", "B"):
+            top_fb[v] = [t for t, z in alt.items() if f"Top {av.TOP} {v}" in z.get("gruende", [])]
+    av.schreibe(av.ZIELE, av.ziele_bilden({n: journal.bestand(n) for n in buecher}, top_fb, cik_je_symbol, name_je_cik, tag))
 
 
 def _risiko_uebersicht(risiko_uebersicht, journal, erg: Laufergebnis, tag, uhr) -> None:

@@ -140,7 +140,7 @@ def lade_ereignisse(pfad: Path | None = None) -> dict[int, pd.DataFrame]:
     return ergebnis
 
 
-def _ereignistag_nahe(kurse: pd.DataFrame, split: pd.Series, tag) -> pd.Timestamp | None:
+def ereignistag_nahe(kurse: pd.DataFrame, split: pd.Series, tag) -> pd.Timestamp | None:
     """Ereignis der Kursreihe bis 3 Handelstage um den Flex-Stichtag (nächstes), sonst None; None auch ohne Kurs ab dem Tag."""
     pos = int(kurse.index.searchsorted(pd.Timestamp(tag)))
     if pos >= len(kurse.index):
@@ -171,14 +171,14 @@ def ereignisse_mit_flex(ereignisse: pd.DataFrame | None, kurse: pd.DataFrame, sp
         pos = int(kurse.index.searchsorted(pd.Timestamp(tag)))
         if pos >= len(kurse.index):
             continue
-        datum = _ereignistag_nahe(kurse, split, tag)
+        datum = ereignistag_nahe(kurse, split, tag)
         datum = kurse.index[pos] if datum is None else datum
         f = float(split.get(datum, 0) or 0)
         zeilen.append({"datum": datum, "art": "split", "split_faktor": f if f > 0 else float(r), "faktor_kursreihe": f or float(r),
                        "geprueft": True, "quelle": "Flex"})
     split_tage = {z["datum"] for z in zeilen}
     for tag in abspaltungen_flex or []:
-        datum = _ereignistag_nahe(kurse, split, tag)
+        datum = ereignistag_nahe(kurse, split, tag)
         if datum is None:
             continue
         if ereignisse is not None and datum in ereignisse.index:
