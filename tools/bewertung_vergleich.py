@@ -30,6 +30,12 @@ Schicht las darauf durch und die Referenz war nicht mehr erreichbar):
   sein (sonst Abbruch). Abweichungen zur Referenz sind hier erwartet; das Werkzeug listet die abweichenden Firmen und
   speichert das Ergebnis (`vergleich_sec_betrieb.pkl`) für den Bericht.
 
+- **Quittierte erwartete Abweichungen (Jakob 07.12.2026, Muster `sec_quittiert`):** `config/betrieb.yaml`,
+  `bewertung_vergleich_quittiert`, je Eintrag Firma, Art („weg“, „neu“, „geändert“ mit `spalten`), Grund, Commit, Datum
+  und wer quittiert hat. Ergebnis dann „identisch (… n quittierte Abweichungen: …)“; jede nicht quittierte Abweichung
+  und jede Quittung, die nicht oder anders auftritt, bleibt „NICHT identisch“ (`mit_quittungen_vergleichen`). Die
+  Referenz bleibt unverändert; nach einer neuen Referenz treten die Quittungen nicht mehr auf und müssen entfernt werden.
+
 Betriebs- und Entwicklungsdaten bleiben unverändert (alles Schreiben geht in die Schicht).
 
   .venv\Scripts\python tools\bewertung_vergleich.py --referenz [--grund TEXT]   Referenz schreiben (vor jeder Änderung)
@@ -306,6 +312,64 @@ def firmen_abweichend(alt: pd.DataFrame, neu: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(zeilen, columns=["firma", "symbol", "art", "spalten"])
 
 
+def lade_quittungen() -> list[dict]:
+    """Quittierte erwartete Abweichungen (config/betrieb.yaml `bewertung_vergleich_quittiert`, Jakob 07.12.2026)."""
+    from tradingbot.konfiguration import lade_konfiguration
+
+    return list(lade_konfiguration("betrieb").get("bewertung_vergleich_quittiert") or [])
+
+
+def quittung_text(q: dict) -> str:
+    return f"{q.get('symbol') or q['firma']} {q['art']} – {q['grund']}, {q['commit']}, {q['datum']}, {q['von']}"
+
+
+def mit_quittungen_vergleichen(ref: dict, ergebnis: dict, quittungen: list[dict], rangliste=None) -> tuple[list[str], list[str]]:
+    """Vergleich mit quittierten erwarteten Abweichungen (Muster `sec_quittiert`, Jakob 07.12.2026).
+
+    Gibt (Abweichungen, Texte der quittierten) zurück; „identisch“ nur bei leerer Abweichungsliste. Eine Quittung gilt je
+    Firma (`firma` = Firmen-ID der Bewertung) mit Art „weg“, „neu“ oder „geändert“ (dann `spalten`, genau diese).
+    - Jede Firma mit Abweichung ohne passende Quittung bleibt eine Abweichung.
+    - Jede Quittung, die nicht oder anders auftritt (andere Art, andere Spalten), ist eine Abweichung.
+    - Bewertung: Referenz und Lauf ohne die quittierten Firmen exakt gleich (Zeilen, Reihenfolge, Datentypen, Werte).
+    - Ranglisten A und B sind eine Rechnung aus der Bewertung: Der heutige Code muss aus der Referenz-Bewertung exakt die
+      Referenz-Ranglisten und aus der Bewertung des Laufs exakt dessen Ranglisten ergeben. Damit stammt jede Verschiebung
+      der Ränge nur aus den quittierten Zeilen (z.B. Perzentile der Vergleichsgruppe ohne CLX).
+    - Symbole je Firma und Meldungen bleiben streng gleich.
+    """
+    if rangliste is None:
+        from tradingbot.engines.fundamental.aktuell import rangliste
+    rb, nb = ref["bewertung"], ergebnis["bewertung"]
+    firmen = firmen_abweichend(rb, nb)
+    je_firma = {z.firma: z for z in firmen.itertuples()}
+    abw, quittiert, erledigt = [], [], set()
+    for q in quittungen:
+        f, art = q["firma"], q["art"]
+        z = je_firma.get(f)
+        if z is None:
+            abw.append(f"Quittung {quittung_text(q)}: nicht aufgetreten")
+        elif z.art != art:
+            abw.append(f"Quittung {quittung_text(q)}: zeigt sich als „{z.art}“")
+        elif art == "geändert" and sorted(z.spalten) != sorted(q.get("spalten") or []):
+            abw.append(f"Quittung {quittung_text(q)}: andere Spalten {sorted(z.spalten)} statt {sorted(q.get('spalten') or [])}")
+        else:
+            quittiert.append(quittung_text(q))
+        erledigt.add(f)
+    for z in firmen.itertuples():
+        if z.firma not in erledigt:
+            abw.append(f"nicht quittiert: {z.symbol or z.firma} {z.art}" + (f" ({', '.join(z.spalten)})" if z.spalten else ""))
+    ohne = sorted(erledigt, key=str)
+    abw += unterschiede(rb[~rb["firma"].isin(ohne)].reset_index(drop=True), nb[~nb["firma"].isin(ohne)].reset_index(drop=True),
+                        "bewertung ohne quittierte Firmen")
+    for v in ("A", "B"):
+        abw += unterschiede(rangliste(rb, v), ref[f"rangliste_{v}"], f"rangliste_{v}: Referenz nachgerechnet")
+        abw += unterschiede(rangliste(nb, v), ergebnis[f"rangliste_{v}"], f"rangliste_{v}: Lauf nachgerechnet")
+    if ref["symbole"] != ergebnis["symbole"]:
+        abw.append("Symbol je Firma verschieden")
+    if list(ref["meldungen"]) != list(ergebnis["meldungen"]):
+        abw.append(f"Meldungen verschieden: {ref['meldungen']} gegen {ergebnis['meldungen']}")
+    return abw, quittiert
+
+
 def ergaenzung_fehlend(sec_betrieb: bool, daten: Path = DATEN) -> list[str]:
     """Pfade, die in der Laufkopie zusätzlich als fehlend gelten: der Index der Ergänzung, außer mit `--sec-betrieb`, wenn
     der echte SEC-Cache des Betriebs schon eine Ergänzung hat (dann bricht der versiegelte Lauf laut ab, statt sie still
@@ -364,6 +428,10 @@ def vergleichen(stichtag: str, sec_betrieb: bool = False) -> int:
         for z in firmen.itertuples():
             print(f"  {z.symbol or z.firma}: {z.art}" + (f" ({', '.join(z.spalten[:8])}{', …' if len(z.spalten) > 8 else ''})" if z.spalten else ""))
         return 0
+    quittungen = lade_quittungen()
+    quittiert = []
+    if quittungen:                       # quittierte erwartete Abweichungen (Jakob 07.12.2026)
+        abw, quittiert = mit_quittungen_vergleichen(ref, ergebnis, quittungen)
     if abw:
         print("NICHT identisch:")
         print("\n".join(f"  {z}" for z in abw))
@@ -375,7 +443,8 @@ def vergleichen(stichtag: str, sec_betrieb: bool = False) -> int:
         for z in firmen.itertuples():
             print(f"  {z.symbol or z.firma}: {z.art}" + (f" ({', '.join(z.spalten[:8])}{', …' if len(z.spalten) > 8 else ''})" if z.spalten else ""))
         return 1
-    print(f"identisch ({len(ergebnis['bewertung'])} Firmen, Bewertung und Ranglisten A und B)")
+    zusatz = f"; {len(quittiert)} quittierte Abweichungen: {'; '.join(quittiert)}" if quittiert else ""
+    print(f"identisch ({len(ergebnis['bewertung'])} Firmen, Bewertung und Ranglisten A und B{zusatz})")
     return 0
 
 

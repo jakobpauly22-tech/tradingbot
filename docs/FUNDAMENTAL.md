@@ -1065,3 +1065,6 @@ der Tabelle „Pay versus Performance“ im DEF 14A vom 07.10.2026; eine einzeln
   A und B mit denselben Titeln, in A tauschen BMY und CMCSA die Plätze 10 und 11.
 - **Einordnung:** Datenkorrektur nur mit Wirkung im Betrieb, keine neue Variante, kein Neulauf.
 - **Clorox:** bleibt `veraltet`, bis die SEC oder die Ergänzung (SEC-Lücke A2) das 10-K vom 07.08.2026 liefert.
+- **Quittung (Jakob 07.12.2026):** CLX „weg“ steht als quittierte erwartete Abweichung in `config/betrieb.yaml`
+  (`bewertung_vergleich_quittiert`); der versiegelte Vergleich meldet seitdem „identisch (… 1 quittierte Abweichungen: CLX
+  weg …)“. Nicht quittierte oder anders auftretende Abweichungen bleiben „NICHT identisch“; Referenz unverändert.

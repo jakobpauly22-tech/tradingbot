@@ -195,3 +195,14 @@ sec_quittiert:                         # quittierte Verletzungen der SEC-Prüfre
     neu: [["2010-02-12", 7370]]
     datum: "2026-11-24"
     grund: "Startdatum verschoben, Code unverändert, Jakob 23.11."
+
+bewertung_vergleich_quittiert:          # quittierte erwartete Abweichungen von tools/bewertung_vergleich.py gegen die Referenz vom
+                                       # 18.11.2026 (Jakob 07.12.2026): passt nur bei gleicher Firma und Art (bei „geändert“ genau
+                                       # diese Spalten); alles andere bleibt „NICHT identisch“
+  - firma: 21076                       # Firmen-ID der Bewertung (CIK)
+    symbol: CLX
+    art: weg
+    grund: "K1: GJ 2026 nur aus DEF 14A bekannt, ohne es veraltet"
+    commit: "2ec2a45"
+    datum: "2026-12-07"
+    von: Jakob

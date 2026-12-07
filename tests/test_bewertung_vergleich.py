@@ -140,3 +140,82 @@ def test_firmen_abweichend():
     neu = pd.DataFrame({"firma": [1, 2, 4], "symbol": ["A", "B", "D"], "ep": [0.1, float("nan"), 0.5], "gruende": [[], ["y"], []]})
     f = bv.firmen_abweichend(alt, neu)
     assert [(z.symbol, z.art, z.spalten) for z in f.itertuples()] == [("B", "geändert", ["gruende"]), ("C", "weg", []), ("D", "neu", [])]
+
+
+# --- Quittierte erwartete Abweichungen (Jakob 07.12.2026) ---------------------------------------------------------------
+def _rangliste(b, v):
+    """Ersatz für aktuell.rangliste: Rangfolge nach ep (A) bzw. Perzentil von ep innerhalb der Gruppe (B)."""
+    r = b.copy()
+    r["wert"] = r["ep"] if v == "A" else r.groupby("gruppe")["ep"].rank(pct=True)
+    return r.sort_values(["wert", "firma"], ascending=[False, True], kind="mergesort").reset_index(drop=True)
+
+
+def _stand(bewertung, rangliste=_rangliste, symbole=None, meldungen=()):
+    return {"bewertung": bewertung, "rangliste_A": rangliste(bewertung, "A"), "rangliste_B": rangliste(bewertung, "B"),
+            "symbole": symbole or {1: "AAA", 2: "BBB", 3: "CLX", 4: "DDD"}, "meldungen": list(meldungen)}
+
+
+def _ref_bewertung():
+    return pd.DataFrame({"firma": [1, 2, 3, 4], "symbol": ["AAA", "BBB", "CLX", "DDD"], "gruppe": ["x", "x", "x", "y"],
+                         "ep": [0.30, 0.10, 0.20, 0.05], "gruende": [[], [], [], ["z"]]})
+
+
+QUITTUNG_CLX = {"firma": 3, "symbol": "CLX", "art": "weg", "grund": "K1", "commit": "2ec2a45", "datum": "2026-12-07", "von": "Jakob"}
+
+
+def test_quittierte_abweichung_ergibt_identisch_mit_rangverschiebung():
+    ref = _stand(_ref_bewertung())
+    lauf = _stand(_ref_bewertung().query("firma != 3").reset_index(drop=True))
+    assert not lauf["rangliste_B"].equals(ref["rangliste_B"].query("firma != 3").reset_index(drop=True))   # Perzentile verschoben
+    abw, quittiert = bv.mit_quittungen_vergleichen(ref, lauf, [QUITTUNG_CLX], rangliste=_rangliste)
+    assert abw == [] and quittiert == ["CLX weg – K1, 2ec2a45, 2026-12-07, Jakob"]
+
+
+def test_nicht_quittierte_abweichung_bleibt_nicht_identisch():
+    ref = _stand(_ref_bewertung())
+    b = _ref_bewertung().query("firma != 3").reset_index(drop=True)
+    b.loc[b["firma"] == 2, "ep"] = 0.11                                     # zweite, echte Abweichung
+    abw, _ = bv.mit_quittungen_vergleichen(ref, _stand(b), [QUITTUNG_CLX], rangliste=_rangliste)
+    assert "nicht quittiert: BBB geändert (ep)" in abw
+
+
+def test_quittung_anders_oder_nicht_aufgetreten_bleibt_nicht_identisch():
+    ref = _stand(_ref_bewertung())
+    abw, quittiert = bv.mit_quittungen_vergleichen(ref, _stand(_ref_bewertung()), [QUITTUNG_CLX], rangliste=_rangliste)
+    assert abw == ["Quittung CLX weg – K1, 2ec2a45, 2026-12-07, Jakob: nicht aufgetreten"] and quittiert == []
+    b = _ref_bewertung()
+    b.loc[b["firma"] == 3, "ep"] = 0.25                                     # CLX geändert statt weg
+    abw, _ = bv.mit_quittungen_vergleichen(ref, _stand(b), [QUITTUNG_CLX], rangliste=_rangliste)
+    assert abw[0] == "Quittung CLX weg – K1, 2ec2a45, 2026-12-07, Jakob: zeigt sich als „geändert“"
+    q = {**QUITTUNG_CLX, "art": "geändert", "spalten": ["gruende"]}
+    abw, _ = bv.mit_quittungen_vergleichen(ref, _stand(b), [q], rangliste=_rangliste)
+    assert abw[0].endswith("andere Spalten ['ep'] statt ['gruende']")
+    abw, quittiert = bv.mit_quittungen_vergleichen(ref, _stand(b), [{**q, "spalten": ["ep"]}], rangliste=_rangliste)
+    assert abw == [] and len(quittiert) == 1
+
+
+def test_quittung_deckt_keine_aenderung_der_rangliste_oder_reihenfolge():
+    ref = _stand(_ref_bewertung())
+    lauf = _stand(_ref_bewertung().query("firma != 3").reset_index(drop=True))
+    lauf["rangliste_A"] = lauf["rangliste_A"].iloc[::-1].reset_index(drop=True)          # Rangliste passt nicht zur Bewertung
+    abw, _ = bv.mit_quittungen_vergleichen(ref, lauf, [QUITTUNG_CLX], rangliste=_rangliste)
+    assert any(a.startswith("rangliste_A: Lauf nachgerechnet") for a in abw)
+    anders = _stand(_ref_bewertung().query("firma != 3").reset_index(drop=True), rangliste=lambda b, v: _rangliste(b, "A"))
+    abw, _ = bv.mit_quittungen_vergleichen(ref, anders, [QUITTUNG_CLX], rangliste=lambda b, v: _rangliste(b, "A"))
+    assert any(a.startswith("rangliste_B: Referenz nachgerechnet") for a in abw)          # Ranglisten-Code geändert
+    b = _ref_bewertung().query("firma != 3").iloc[[1, 0, 2]].reset_index(drop=True)       # Reihenfolge der übrigen anders
+    abw, _ = bv.mit_quittungen_vergleichen(ref, _stand(b), [QUITTUNG_CLX], rangliste=_rangliste)
+    assert any(a.startswith("bewertung ohne quittierte Firmen") for a in abw)
+
+
+def test_symbole_und_meldungen_bleiben_streng():
+    ref = _stand(_ref_bewertung())
+    lauf = _stand(_ref_bewertung().query("firma != 3").reset_index(drop=True), meldungen=["neu"])
+    abw, _ = bv.mit_quittungen_vergleichen(ref, lauf, [QUITTUNG_CLX], rangliste=_rangliste)
+    assert abw == ["Meldungen verschieden: [] gegen ['neu']"]
+
+
+def test_quittung_clx_in_der_konfiguration():
+    q = [e for e in bv.lade_quittungen() if e["firma"] == 21076]
+    assert len(q) == 1 and q[0]["art"] == "weg" and q[0]["commit"] == "2ec2a45" and q[0]["datum"] == "2026-12-07" \
+        and q[0]["von"] == "Jakob" and "K1" in q[0]["grund"]
