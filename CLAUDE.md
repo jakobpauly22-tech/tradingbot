@@ -122,7 +122,7 @@ Parameter in `config/fundamental.yaml`, vor dem ersten Backtest festgelegt, nich
     die Zeilennummer.
 - **K1 Vollmachtsformulare (07.12.2026):** Erstmeldungen aus der Schedule-14A/14C-Familie (auch „/A“) gehen nicht in
   die Jahreswerte ein (`kennzahlen.ist_vollmachtsformular`), sofort wirksam; bis 2024 ohne Wirkung (`docs/FUNDAMENTAL.md`).
-- **Datenkorrektur Piotroski EQ_OFFER (13.11.2026):** Aktienzahl t−1 aus derselben Einreichung wie t (Rückfall Split-Faktoren), übernommen unabhängig vom Neulauf, wirksam im Betrieb ab 04.01.2027 (`config/fundamental.yaml` `piotroski_eq_offer`). Offener Nebenbefund: Yahoo führt Abspaltungen als Split, das verzerrt die Marktwerte (`docs/FUNDAMENTAL.md`).
+- **Datenkorrektur Piotroski EQ_OFFER (13.11.2026):** Aktienzahl t−1 aus derselben Einreichung wie t (Rückfall Split-Faktoren), übernommen unabhängig vom Neulauf, wirksam im Betrieb ab 04.01.2027 (`config/fundamental.yaml` `piotroski_eq_offer`). Nebenbefund Yahoo-Abspaltungen als Split: im Marktwert behoben (Datenkorrektur Marktwert, im Betrieb ab 04.01.2027); Restlücken und Plan in `docs/ABSPALTUNGEN.md` (07.12.2026).
 
 ## Technik-Engine und Risk-Manager (Entscheidungen 02.11.2026)
 

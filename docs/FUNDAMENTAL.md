@@ -287,11 +287,15 @@ könnte. Wie vorab festgehalten, ändert das Ergebnis nichts: Die Korrektur gilt
 Für B gibt es keinen Neulauf mit Kennzahlen: Nach der Entscheidung vom 02.11.2026 (Punkt 3, Rückschaufehler) wird
 „nur Qualität“ nicht auf 2016–2024 gerechnet. Für B sind nur Signale und Auswahl ausgewiesen.
 
-**Nebenbefund (offen, nicht geändert):** Die Kursreihen von Yahoo führen Abspaltungen als „Split“ (BAX 2015, PPL 2015,
+**Nebenbefund (Stand 13.11.2026; Richtigstellung 07.12.2026 am Ende des Absatzes):** Die Kursreihen von Yahoo führen Abspaltungen als „Split“ (BAX 2015, PPL 2015,
 APD 2016, RTX 2020, IBM 2021, GE 2023/2024, J 2024, CMCSA 05.01.2026 mit 1,067 vermutlich Versant). Die Marktwert-Rechnung
 (`index_nachbau.aktien_splitbereinigt`, genutzt für E/P, EBIT/EV, Altman X4, den Index-Nachbau und im Betrieb) multipliziert
 die SEC-Aktienzahl auch mit diesen Faktoren. Im Betrieb betrifft das aktuell CMCSA (Bestand Fundamental A). Mit Jakob
 besprechen.
+*Richtigstellung 07.12.2026:* nicht mehr offen. Behoben durch die Datenkorrektur Marktwert (Teil b, K(d, T) mit
+Abspaltung s = 1; im Backtest zusätzlich Rohkurse in c3; im Betrieb ab 04.01.2027). CMCSA ist am 07.12.2026 nicht mehr
+verzerrt (Deckblatt nach Versant, Korrekturfaktor 1,0). Restlücken (Flex-Beleg im Marktwert, Yahoo-Reihen ohne
+Ereignis, ungeprüfte Ereignisse ab 2025) und Plan: `docs/ABSPALTUNGEN.md`.
 
 **Varianten-Liste (Korrektur 13.11.2026, 10:26):** Variante 1 stand dort unter zwei Schreibweisen („Regeln vom
 03.11.2026“ aus dem Datumsfehler vom 02.11.2026, sonst „02.11.2026“). Die Schreibweise ist vereinheitlicht, keine Zeile

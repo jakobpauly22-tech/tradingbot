@@ -1,0 +1,91 @@
+# Abspaltungen – Festlegungen und Plan (Jakob 07.12.2026)
+
+Plan von Jakob am 07.12.2026 freigegeben, Annahmen 1–9 wie vorgeschlagen, mit zwei Ergänzungen (Annahme 2 als dauerhafte
+Abweichung in `docs/BETRIEB.md`; S2 zählt zusätzlich die Tage −3 % bis −5 %). Festgehalten in S0, **vor** jedem Lauf und
+jeder Änderung am Code. Grenzen und Kriterien werden nach einem Lauf nicht geändert; Verfehlungen bleiben stehen.
+
+Der Betriebsteil muss vor dem Quartalsstichtag **04.01.2027** fertig sein.
+
+## 1. Ausgangslage (Bestandsaufnahme 07.12.2026)
+
+**Schon vorhanden:**
+- **A4 (13.11.2026):** Abspaltungen werden im Betrieb gebucht (`betrieb/kapitalmassnahmen._buchen_abspaltung`,
+  `tests/betrieb/test_kapitalmassnahmen_a4.py`, `docs/BETRIEB.md`, Abschnitt „Abspaltung buchen“): Flex-Beleg (SO),
+  Bestätigung in der Oberfläche, Mutter-Stück unverändert, Tochter = floor(Stück × r) mit Spitzen nach größtem Rest,
+  Einstand nach Schlusskursen am ersten gemeinsamen Handelstag, Form 8937, Stopp wie A3, Tochter ohne Conid gesperrt.
+  Ein echter Beleg kam bisher nicht vor (Journal-Tabelle `kapitalmassnahmen` leer).
+- **Befund 13.11.2026 (Yahoo führt Abspaltungen als „Split“):** im Marktwert behoben durch die Datenkorrektur Marktwert
+  Teil b (K(d, T), Abspaltung s = 1, `config/kapitalmassnahmen_historie.yaml`), im Backtest zusätzlich durch Marktwerte
+  aus Rohkursen (c3); Index-Nachbau mit `marktwert_korrektur=True` (Gegenprobe Lauf 5 bestanden); EQ_OFFER Weg B mit
+  denselben Ereignissen (Befund 13); Tiingo-Reihen in c1 und c3 8b geprüft (außer CSC 2015, korrigiert, keine
+  Abspaltung belegt). Im Betrieb wirkt die Korrektur ab 04.01.2027; am 07.12.2026 ist der Korrekturfaktor bei allen 397
+  bewerteten Firmen 1,0.
+- **Noch lesende Stellen ohne Unterscheidung** (zur Kenntnis, kein Handlungsbedarf): `engines/fundamental/aktuell.py`
+  (`marktwert_alt_usd`, nur bis 03.01.2027 wirksam), `tools/auswertung_scores.py` (nur ohne `--marktwert-korrektur`),
+  `daten/pruefung.py` (Sprungprüfung lässt Ereignistage aus), Diagnosewerkzeuge `pruefe_boersenwerte.py`,
+  `rechenweg_10k.py`, `betrieb/kapitalmassnahmen.py` (`kennzahlen_passend`, nur Splits).
+
+**Lücken:**
+- **L1:** Ein Flex-Beleg SO fließt nicht in den Marktwert (`kapitalmassnahmen_historie.ereignisse_mit_flex` übernimmt nur
+  Splits). Bis zum nächsten Periodenbericht bliebe das Ereignis „ungeklärt“ und würde wie ein Split gerechnet.
+- **L2:** Yahoo führt Abspaltungen uneinheitlich: APTV 01.04.2026 (Versigent) ohne Ereignis, Tagesrendite −10,6 %;
+  HON 29.06.2026 mit Faktor 0,9535 bei −6,5 %.
+- **L3:** Betriebs-Ereignisse ab 2025 ohne geprüfte Einordnung: CVNA 08.05.2026 (5), HON 29.06.2026 (0,9535), MNST
+  11.08.2026 (2), CTVA 01.10.2026 (6,665); IP (DS Smith, Verteilung 07.12.2026) sobald Yahoo das Ereignis führt.
+- **L4:** Yahoo-Reihen bis 2024 wurden nie auf Abspaltungen ohne Ereignis geprüft (c1 prüfte nur Tiingo-Reihen).
+
+## 2. Festlegungen (Annahmen 1–9, Jakob 07.12.2026)
+
+1. **A4 bleibt;** der Plan schließt nur die Lücken L1–L4.
+2. **Tochter in Backtest und Betrieb verschieden:** Im Backtest ist die Tochter über den Yahoo-Faktor stillschweigend in
+   die Mutter reinvestiert (ohne Kosten); im Betrieb hält ein Fundamental-Buch sie bis zum nächsten Quartalsstichtag.
+   **Dauerhafte Abweichung** für die Messung „Paper gegen Backtest“ (`docs/BETRIEB.md`, Abschnitt „Abweichungen zum
+   Backtest“).
+3. **Kriterien S2 (Yahoo-Reihen bis 2024):**
+   - Kandidat: Tagesrendite ≤ −5 % in der Yahoo-Reihe, am Tag kein Ereignis in der Spalte `split`, und im Fenster
+     ±10 Handelstage ein 8-K der Firma oder ein Form 10 (10-12B/10-12G) mit „spin-off“, „spinoff“ oder „distribution“.
+   - Gezählt werden nur Tage mit Bestand in Backtest A (c3-Basis `20261202T105807_fundamental_schatten_c3`) oder mit
+     Gewicht im Index-Nachbau; Zeitraum der jeweiligen Messung, Daten bis 31.12.2024 (Tresorgrenze).
+   - Wirkungsschwelle wie c1: < 0,05 Pp. (Backtest A und Index-Nachbau, annualisiert), Rechnung wie in c1 (Kandidatentag
+     als vollständiger Scheinverlust neutralisiert).
+   - **Zusätzlich nur gezählt** (Jakob 07.12.2026): Tage mit −3 % bis −5 % und Abspaltungs-8-K im Fenster; keine Prüfung
+     im Einzelnen, keine Korrektur.
+   - Liste an Jakob; korrigiert wird nur ein belegter Fall (8-K/Pressemitteilung nennt die Abspaltung des Titels selbst).
+4. **Ungeklärtes Ereignis am Quartalsstichtag:** Der Titel bleibt bewertet wie bisher (Kursfaktor bleibt, Meldung
+   „Marktwert mit ungeklärter Kapitalmaßnahme“). In S8 ordnet Jakob alle Fälle unter den Top 40 von A und B vor dem
+   04.01.2027 ein.
+5. **Erwartete Abspaltung ohne Flex-Beleg:** Hat die Vorwarnung (S5) für einen gehaltenen Titel eine Abspaltung angekündigt
+   und liegt 3 Xetra-Handelstage nach dem Ex-Tag kein Flex-Beleg SO vor, stoppt das Buch mit Meldung. Danach entscheidet
+   Jakob (Ablehnen und Quittieren); der Scheinverlust bleibt dokumentiert. Werte von Hand gibt es nicht.
+6. **Kursreihe der Mutter:** keine Bereinigung im Betrieb, nur Meldung bei fehlendem oder unplausiblem Yahoo-Ereignis
+   (Buchwert und Marktwert hängen am Schlusskurs; in der VaR ein Ausreißertag).
+7. **Steuer nur vermerken:** Steuerhinweis „zu prüfen“ besteht; zusätzlich Vermerk, wenn die Mutter die Verteilung in den
+   USA als steuerpflichtig führt (z. B. IP/DS Smith), weil dann die Voraussetzungen von § 20 Abs. 4a Satz 7 EStG fraglich
+   sind. Ruht bis Echtgeld.
+8. **Reihenfolge:** Betriebsteil verbindlich vor dem 04.01.2027; der Backtest-Teil (S2/S3) darf bei Treffern danach fertig
+   werden (keine Wirkung auf den Betrieb).
+9. **Tresor:** Kurse von CMCSA/VSNT 2026 und die Ereignisse aus S1 sind Betriebswissen nach der Tresorgrenze, Eintrag in
+   `docs/TRESOR_BEKANNT.md`; sie gehen in keinen Backtest ein.
+
+## 3. Schritte (je ein Commit, einzeln abnehmbar)
+
+| Schritt | Sitzung | Inhalt | Abnahme |
+| --- | --- | --- | --- |
+| S0 | Mo 07.12.2026 | Diese Festlegungen; Richtigstellung des „offenen Nebenbefunds“ in `CLAUDE.md` und `docs/FUNDAMENTAL.md`; Abweichung 2 in `docs/BETRIEB.md` | Text |
+| S1 | Di 08.12.2026 | L3: Werkzeug (nur lesend) listet Betriebs-Ereignisse ab 2025 ohne geprüfte Einordnung mit SEC-Verhältnis und 8-K-Fundstelle; Jakob ordnet ein; Einträge mit `geprueft: true` und Quelle; TRESOR_BEKANNT | Jakobs Einordnung je Fall |
+| S4 | Mi 09.12.2026 | L1: Flex-Beleg SO (erkannt oder gebucht) als Abspaltung (s = 1) in `ereignisse_mit_flex`; Tests; Handrechnung Marktwert CMCSA am 15.01.2026 (Deckblatt 10-Q Okt. 2025: alt C·A·1,067, neu C·A) mit Historie-Eintrag und mit Flex-Beleg | Handrechnung, `bewertung_vergleich.py` versiegelt |
+| S5 + S6 | Do 10.12.2026 | S5: Vorwarnung Abspaltung (Teil von A5): wöchentlicher SEC-Abruf (Form 10-12B/10-12G der Tochter, 8-K der Mutter) für Bestand und Top 40, Meldung im Tageslauf; Regel 5. S6: Meldung „Kursreihe der Mutter ohne oder mit unplausiblem Yahoo-Ereignis“ nach gebuchter Abspaltung (APTV-/HON-Muster) | Tests (IP-Fall) |
+| S7 | Fr 11.12.2026 | Abnahme A4: Handrechnung CMCSA/VSNT (22 Stück, 1 VSNT je 25 CMCSA, Schlusskurse 05.01.2026, nachgestellter Flex-Beleg) gegen den Code; Probe auf einer Journal-Kopie ohne Fenster; versiegelter Vergleich, Quittungen nur wo einzeln erklärt | Handrechnung = Code |
+| S2/S3 | KW 51 (14.–18.12.2026) | S2: Suche nach Festlegung 3, Bericht, Liste an Jakob, nichts korrigiert. S3 nur bei belegten Treffern mit Wirkung: Datenkorrektur (keine neue Variante), Vergleichslauf gegen die c3-Basis, Bericht, `daten/fundamental/varianten.csv` | Liste; Vergleich |
+| S8 | 28.–30.12.2026 | Vorlauf für den 04.01.2027: S5 einmal scharf, Liste ungeklärter Ereignisse der Top 40 (Festlegung 4), Puffer | Liste leer oder eingeordnet |
+
+## 4. Akut (Stand 07.12.2026, Websuche, kein Nachweis)
+
+Für Bestand A (20 Titel), Bestand B (18) und die Top 30 von A und B keine angekündigte Abspaltung bis Ende Januar 2027
+gefunden. In der Nähe: IP/DS Smith (0,36 ADS je IP-Aktie, Verteilung 07.12.2026; IP durch den Filter ausgeschlossen,
+nicht im Buch); KBR/Trinzic (Ziel 04.01.2027, kein S&P-500-Mitglied); ETN, GPC, FLEX mit Ziel Q1 2027 (wichtig für den
+Stichtag 01.04.2027). Systematisch prüft S5.
+
+**IBKR Paper:** Für Live-Konten behandelt IBKR Abspaltungen als Pflichtmaßnahme (Verarbeitung am Stichtag bzw. bei
+Eingang der Aktien; bei Record Date vor dem Ex-Tag Lieferung erst am Ex-Tag). Ob das Paper-Konto ebenso verarbeitet, ist
+nicht belegt; deshalb Festlegung 5.
