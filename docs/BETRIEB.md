@@ -1054,7 +1054,8 @@ gerechnet wurden. Sie werden hier nur festgehalten; nichts wird nachgeladen oder
 ### Stand Schritt 4 (24.11.2026): Zeitplan und Healthchecks
 
 - **Einrichtung:** `tools/sec_aktualisierung_einrichten.ps1` einmal von Hand ausführen:
-  - Windows-Aufgabe „TradingBot SEC-Aktualisierung“, samstags 10:00, `pythonw tools\sec_aktualisieren.py --protokoll`;
+  - Windows-Aufgabe „TradingBot SEC-Aktualisierung“, ursprünglich samstags 10:00; seit 07.12.2026 täglich 10:00 und bei Anmeldung,
+    jeweils `pythonw tools\sec_aktualisieren.py --protokoll --wenn-faellig` (siehe „Umstellung des Zeitplans“ unten);
   - verpasster Start wird nachgeholt (`StartWhenAvailable`), auch im Akkubetrieb, höchstens 2 Stunden;
   - der Laptop wird nicht aufgeweckt; dafür gibt es Healthchecks.
 - **Protokoll:** `--protokoll` hängt die Ausgabe an `daten/betrieb/sec_aktualisierung.log` an, weil die Aufgabe ohne
