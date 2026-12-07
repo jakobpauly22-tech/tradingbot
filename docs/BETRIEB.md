@@ -1408,7 +1408,8 @@ echtes Geld.
   Die Meldung „Einreichung bei der SEC, fehlt in den companyfacts“ aus der Kandidatenliste folgt mit Schritt 8.
 - V5: `sec_meldungen.bekannt` wird nicht von Hand erweitert; die Gruppe wird mit Schritt 8 aus der Kandidatenliste
   abgeleitet.
-- Nebenbefund DEF 14A: eigener Befund (`docs/berichte/2026-12-01_def14a_befund.md`), kein Fix ohne Jakobs Okay.
+- Nebenbefund DEF 14A: eigener Befund (`docs/berichte/2026-12-01_def14a_befund.md`), kein Fix ohne Jakobs Okay. Umgesetzt als K1 am
+  07.12.2026 (`docs/FUNDAMENTAL.md`, Abschnitt K1): Clorox fällt bis zum 10-K als `veraltet` aus der Bewertung.
 
 **Entscheidungen zu den offenen Annahmen (Jakob 01.12.2026)**
 

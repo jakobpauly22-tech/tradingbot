@@ -1038,3 +1038,30 @@ Ablauf nach der Checkliste oben. Stand je Schritt; Ergebnisse werden nicht nachj
 - **Schritt 9: Bericht** `docs/berichte/2026-12-02_neulauf_c3.md` mit Vergleich zum Lauf vom 13.11.2026, Wirkung je
   Datenkorrektur (Scores getrennt nach Teil b und Rohkurs; Gegenprobe, Benchmark und Backtest A nur gesamt) und Erklärung
   jeder Abweichung. Verfehlungen (Backtest A a/b, Obergrenze c1, Titel der Stichprobe) bleiben stehen.
+
+## K1: Vollmachtsformulare nicht in den Jahreswerten (Jakob 01.12.2026, umgesetzt 07.12.2026)
+
+Befund `docs/berichte/2026-12-01_def14a_befund.md`: Die Betriebsbewertung kannte das Geschäftsjahr 2026 von Clorox nur aus
+der Tabelle „Pay versus Performance“ im DEF 14A vom 07.10.2026; eine einzelne Zahl machte so ein ganzes Geschäftsjahr
+„bekannt“ (lückenhaftes Jahr t).
+
+- **Regel:** Erstmeldungen aus Formularen, deren Grundform (nach Abschneiden von „/A“) zur Schedule-14A- oder
+  14C-Familie gehört, gehen nicht in die Jahreswerte ein (`kennzahlen.ist_vollmachtsformular`, in
+  `jahreswerte_firma`). Familie: DEF/DEFA/DEFM/DEFR/DEFC/DEFN/DFAN/DFRN/PRE/PREM/PRER/PREC/PREN/PRRN 14A bzw. 14C,
+  PX14A6G/N. Berichtigungen wie „DEF 14A/A“ ebenso. 8-K und 20-F bleiben (point-in-time korrekte Abschlüsse).
+  Erstmeldungen, Cache und Aktienfakten bleiben unverändert.
+- **Wirksam:** sofort (Entscheidung Jakob 07.12.2026), ohne Datumsschalter.
+- **Prüfung vor dem Bau (07.12.2026, Betrieb, nur lesend):** 35 CIKs mit Erstmeldung aus diesen Formularen in einem
+  Bewertungsbegriff; nur bei Clorox ändert sich die Bewertung (Geschäftsjahr 30.06.2026 → 30.06.2025, `veraltet` am
+  07.12.2026 und am 04.01.2027, fällt aus der Bewertung, Rang A 143 / B 188). Bei allen anderen waren die Werte schon
+  früher aus dem 10-K bekannt (Abschlüsse identisch) oder die Firma ist kein bewertetes Mitglied. Top 20 A und B
+  unverändert, auch in der Reihenfolge.
+- **Gegenprobe Backtest:** Entwicklungs-Cache, eingefrorenes Universum, 782 Firmen mit Erstmeldungen: Jahreswerte mit
+  und ohne K1 exakt gleich (0 Abweichungen); bis zur Tresorgrenze gibt es keine Erstmeldung aus diesen Formularen.
+  Backtest und c3 bleiben unverändert.
+- **Gegenprobe Betrieb:** `tools/bewertung_vergleich.py` versiegelt (Stichtag 18.11.2026, Referenz unverändert):
+  genau eine abweichende Firma, CLX („weg“), wie erwartet. Die Bewertungstabelle ohne CLX ist exakt gleich, Meldungen
+  gleich. In den Ranglisten ändern sich nur die Bewertungs-Perzentile der Vergleichsgruppe SIC 28 (23 Firmen); Top 20
+  A und B mit denselben Titeln, in A tauschen BMY und CMCSA die Plätze 10 und 11.
+- **Einordnung:** Datenkorrektur nur mit Wirkung im Betrieb, keine neue Variante, kein Neulauf.
+- **Clorox:** bleibt `veraltet`, bis die SEC oder die Ergänzung (SEC-Lücke A2) das 10-K vom 07.08.2026 liefert.

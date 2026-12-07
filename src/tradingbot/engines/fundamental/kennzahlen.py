@@ -12,8 +12,12 @@ Ableitungen für Posten, die viele Firmen nicht einzeln melden (Abdeckungsprüfu
 - kurzfristige Finanzschulden = kurzfristiger Teil langfristiger Schulden + kurzfristige Kredite
 - langfristige Finanzschulden fehlen → 0 (schuldenfreie Firmen melden den Posten oft nicht)
 Aktualität: Das letzte Geschäftsjahr muss höchstens 15 Monate vor dem Stichtag enden (config), sonst nicht bewertbar.
+Vollmachtsformulare (K1, Jakob 07.12.2026): Erstmeldungen aus Formularen der Schedule-14A- und 14C-Familie gehen nicht
+in die Jahreswerte ein (ist_vollmachtsformular).
 """
 from __future__ import annotations
+
+import re
 
 import pandas as pd
 
@@ -21,6 +25,24 @@ from tradingbot.daten.sec import erstmeldungen, kennzahl_jahreswerte
 
 JAHRESDAUER = (350, 380)                     # wie daten.sec.kennzahl_jahreswerte (Standard `jahresdauer`)
 DAUER_FUER_GJ = ("umsatz", "jahresueberschuss", "operativer_cashflow")   # aus diesen ergeben sich die Geschäftsjahre
+
+# Schedule 14A (Vollmachtsunterlagen) und Schedule 14C (Informationsschreiben) der SEC, jeweils Grundform ohne „/A“:
+# endgültig (DEF…), vorläufig (PRE…), zusätzlich (DEFA, DFAN), Fusion (…M…), überarbeitet (…R…), Gegenkandidaten (…C…),
+# Nicht-Management (…N…, DFRN, PRRN) sowie Mitteilungen zu befreiten Aufforderungen (PX14A6G, PX14A6N).
+VOLLMACHTSFORMULAR = re.compile(r"^(?:(?:DEF|DEFA|DEFM|DEFR|DEFC|DEFN|DFAN|DFRN|PRE|PREM|PRER|PREC|PREN|PRRN) ?14[AC]"
+                                r"|PX14A6[GN])$")
+
+
+def ist_vollmachtsformular(form: pd.Series) -> pd.Series:
+    """Maske: Formular gehört (nach Abschneiden von „/A“) zur Schedule-14A- oder 14C-Familie (K1, Jakob 07.12.2026).
+
+    Anlass Befund DEF 14A (docs/berichte/2026-12-01_def14a_befund.md): Die Tabelle „Pay versus Performance“ im DEF 14A
+    wiederholt einzelne Zahlen des 10-K (meist den Jahresüberschuss). Als Erstmeldung machte eine solche Zahl ein ganzes
+    Geschäftsjahr „bekannt“ (Clorox: GJ 2026 nur aus dem DEF 14A vom 07.10.2026, lückenhaftes Jahr t). Berichtigungen
+    (z.B. „DEF 14A/A“) sind ebenfalls ausgeschlossen. 8-K und 20-F bleiben (point-in-time korrekte Abschlüsse).
+    """
+    grundform = form.fillna("").astype(str).str.strip().str.upper().str.replace(r"/A$", "", regex=True)
+    return grundform.str.match(VOLLMACHTSFORMULAR)
 
 
 def zusammenlegen(erstmeldungen_je_cik: list[pd.DataFrame]) -> pd.DataFrame:
@@ -45,6 +67,10 @@ def jahreswerte_firma(erst: pd.DataFrame, definitionen: dict) -> pd.DataFrame:
     alle Zeilen, Zeilen je (Taxonomie, Begriff, Einheit) einmal gruppiert. Je Geschäftsjahresende gilt wie dort die erste
     Zeile in der Reihenfolge der Erstmeldungen (stabile Sortierung nach Ende). Gleichheit mit dem alten Weg prüft
     tests/engines/test_jahreswerte_firma.py.
+
+    K1 (Jakob 07.12.2026): Erstmeldungen aus Vollmachtsformularen (ist_vollmachtsformular) werden vorher entfernt; sie
+    machen weder einen Wert noch ein Geschäftsjahr bekannt. Bis 31.12.2024 gibt es keine solche Erstmeldung (Gegenprobe
+    aller 782 Firmen im Entwicklungs-Cache), der Backtest bleibt unverändert.
     """
     import numpy as np
 
@@ -55,6 +81,8 @@ def jahreswerte_firma(erst: pd.DataFrame, definitionen: dict) -> pd.DataFrame:
     zeilen = []
     if erst is None or len(erst) == 0:
         return pd.DataFrame(zeilen, columns=spalten)
+    if "form" in erst.columns:
+        erst = erst[~ist_vollmachtsformular(erst["form"]).to_numpy()]
     bekannt = erst[erst["verfuegbar_ab"] <= pd.Timestamp("2100-01-01")]
     taxonomie, begriff = bekannt["taxonomie"].to_numpy(object), bekannt["konzept"].to_numpy(object)
     einheit = bekannt["einheit"].to_numpy(object)
