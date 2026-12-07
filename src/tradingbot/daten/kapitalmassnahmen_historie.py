@@ -140,27 +140,62 @@ def lade_ereignisse(pfad: Path | None = None) -> dict[int, pd.DataFrame]:
     return ergebnis
 
 
-def ereignisse_mit_flex(ereignisse: pd.DataFrame | None, kurse: pd.DataFrame, splits_flex: list[tuple[str, float]] | None) -> pd.DataFrame | None:
-    """Quittierte Splits „Quelle: Flex“ (Betrieb, gehaltene Titel) als eingeordnete Splits ergänzen. Datum: Ereignis der
-    Kursreihe bis 3 Handelstage um den Flex-Stichtag, sonst erster Handelstag ab dem Stichtag (wie
-    aktuell.split_ereignisse_ergaenzen). Split-Faktor = Faktor der Kursreihe dort, sonst das Flex-Verhältnis. Flex hat Vorrang."""
-    if not splits_flex:
+def _ereignistag_nahe(kurse: pd.DataFrame, split: pd.Series, tag) -> pd.Timestamp | None:
+    """Ereignis der Kursreihe bis 3 Handelstage um den Flex-Stichtag (nächstes), sonst None; None auch ohne Kurs ab dem Tag."""
+    pos = int(kurse.index.searchsorted(pd.Timestamp(tag)))
+    if pos >= len(kurse.index):
+        return None
+    nahe = split.iloc[max(0, pos - 3):pos + 4]
+    nahe = nahe[nahe > 0]
+    return min(nahe.index, key=lambda d: abs((d - pd.Timestamp(tag)).days)) if len(nahe) else None
+
+
+def ereignisse_mit_flex(ereignisse: pd.DataFrame | None, kurse: pd.DataFrame, splits_flex: list[tuple[str, float]] | None,
+                        abspaltungen_flex: list[str] | None = None) -> pd.DataFrame | None:
+    """Belege aus Flex (Betrieb, gehaltene Titel) als eingeordnete Ereignisse ergänzen.
+
+    - Quittierte Splits „Quelle: Flex“: Datum = Ereignis der Kursreihe bis 3 Handelstage um den Flex-Stichtag, sonst
+      erster Handelstag ab dem Stichtag (wie aktuell.split_ereignisse_ergaenzen). Split-Faktor = Faktor der Kursreihe
+      dort, sonst das Flex-Verhältnis. Flex hat Vorrang.
+    - Abspaltungen (Flex-Typ SO, erkannt oder gebucht; Abspaltungen S4, Jakob 07.12.2026, docs/ABSPALTUNGEN.md, L1):
+      Ereignis der Kursreihe bis 3 Handelstage um den Stichtag als Abspaltung mit s = 1 (K = 1/f nimmt den Yahoo-Faktor
+      aus der Aktienzahl heraus). Ohne Ereignis in der Kursreihe nichts (APTV-Muster, Meldung in S6). Eine geprüfte
+      Einordnung der Liste an diesem Tag bleibt (z. B. HON 29.06.2026 kombiniert). Liegt am selben Tag auch ein
+      Flex-Split, ist der Fall kombiniert ohne Faktor: ungeklärt, Kursfaktor bleibt, Meldung (Festlegung 4).
+    """
+    if not splits_flex and not abspaltungen_flex:
         return ereignisse
     zeilen = []
     split = kurse["split"].fillna(0) if "split" in kurse.columns else pd.Series(0.0, index=kurse.index)
-    for tag, r in splits_flex:
+    for tag, r in splits_flex or []:
         pos = int(kurse.index.searchsorted(pd.Timestamp(tag)))
         if pos >= len(kurse.index):
             continue
-        nahe = split.iloc[max(0, pos - 3):pos + 4]
-        nahe = nahe[nahe > 0]
-        datum = min(nahe.index, key=lambda d: abs((d - pd.Timestamp(tag)).days)) if len(nahe) else kurse.index[pos]
+        datum = _ereignistag_nahe(kurse, split, tag)
+        datum = kurse.index[pos] if datum is None else datum
         f = float(split.get(datum, 0) or 0)
         zeilen.append({"datum": datum, "art": "split", "split_faktor": f if f > 0 else float(r), "faktor_kursreihe": f or float(r),
                        "geprueft": True, "quelle": "Flex"})
+    split_tage = {z["datum"] for z in zeilen}
+    for tag in abspaltungen_flex or []:
+        datum = _ereignistag_nahe(kurse, split, tag)
+        if datum is None:
+            continue
+        if ereignisse is not None and datum in ereignisse.index:
+            z = ereignisse.loc[datum]
+            if bool(z["geprueft"]) and z["art"] in EINDEUTIG:
+                continue                                           # geprüfte Einordnung der Liste bleibt
+        f = float(split.get(datum, 0) or 0)
+        if datum in split_tage:                                    # Split und Abspaltung am selben Tag: ungeklärt
+            zeilen = [z for z in zeilen if z["datum"] != datum]
+            zeilen.append({"datum": datum, "art": "kombiniert", "split_faktor": None, "faktor_kursreihe": f, "geprueft": False,
+                           "quelle": "Flex (Split und Abspaltung am selben Tag, bitte einordnen)"})
+        else:
+            zeilen.append({"datum": datum, "art": "abspaltung", "split_faktor": 1.0, "faktor_kursreihe": f, "geprueft": True,
+                           "quelle": "Flex"})
     if not zeilen:
         return ereignisse
-    flex = pd.DataFrame(zeilen).set_index("datum")
+    flex = pd.DataFrame(zeilen).drop_duplicates("datum", keep="last").set_index("datum")
     basis = ereignisse if ereignisse is not None else flex.iloc[0:0]
     return pd.concat([flex, basis[~basis.index.isin(flex.index)]]).sort_index()
 

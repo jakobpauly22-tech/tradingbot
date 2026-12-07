@@ -99,3 +99,20 @@ nicht belegt; deshalb Festlegung 5.
   `daten/betrieb/probe/abspaltungen_s1`), Bericht `docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md`:
   27 Ereignisse ab 2025 ohne geprüfte Einordnung, Vorschlag je Fall mit Beleg. Liste an Jakob; Einträge mit
   `geprueft: true` erst nach seiner Einordnung (eigener Commit).
+- **S1, Einordnung (Jakob 07.12.2026, ae7c1ca):** alle 27 wie vorgeschlagen, `geprueft: true` mit Quelle. Vermerke: CTVA
+  01.10.2026 (Yahoo-Faktor 6,665 gegen Nachrechnung 6,43, ca. 3,6 %; beim nächsten Periodenbericht prüfen, in S8 vor dem
+  04.01.2027 erneut ansehen); IBKR 18.06.2025 Beleg nur SEC-Aktienzahl. IP 07.12.2026 in S8.
+- **S4 (07.12.2026, L1 geschlossen):** `kapitalmassnahmen.flex_abspaltungen_je_symbol` (SO-Belege erkannt, bestätigt oder
+  gebucht, nicht abgelehnt, je Yahoo-Symbol der Mutter) → Tageslauf → `bewertung_am(abspaltungen_flex=…)` →
+  `ereignisse_mit_flex`: Ereignis der Kursreihe bis 3 Handelstage um den Flex-Stichtag als Abspaltung mit s = 1. Ohne
+  Yahoo-Ereignis nichts (APTV-Muster, S6); eine geprüfte Einordnung der Liste bleibt (HON kombiniert); Flex-Split und
+  Flex-Abspaltung am selben Tag: kombiniert ohne Faktor, ungeklärt (Festlegung 4). Meldung im Tageslauf.
+  Handrechnung CMCSA am 15.01.2026: keine Deckblatt-Zahl nach 2010 (Klassen A/B), deshalb Ersatz = gewichtete
+  Basic-Zahl Q3 2025, 3.679.000.000 (10-Q, filed 30.10.2025); C = 28,35 USD, f = 1,067 am 05.01.2026.
+  Alt C·A·f = 111.287.728.047 USD, neu C·A = 104.299.651.403 USD; der Code ergibt mit Historie-Eintrag, nur mit
+  Flex-Beleg (Stichtag 02.01. oder 05.01.) und mit Liste ohne den Eintrag plus Flex jeweils C·A (K = 1/1,067), ohne beides
+  C·A·f mit Meldung „ungeklärt“. Versiegelter Vergleich: mit der Liste vor ae7c1ca identisch (nur CLX quittiert); mit
+  der heutigen Liste zusätzlich HON geändert (`marktwert_neu_usd`, `marktwert_grund_neu`): Folge der Einordnung
+  kombiniert 0,5, nicht von S4. Marktwert am 18.11. gleich (Deckblatt nach dem Ereignis), aber der Streubesitz von vor
+  dem 29.06.2026 wird jetzt mit K = 0,5/0,9535 fortgeschrieben, die Plausibilitätsprüfung (vorher „Streubesitz 187 %“)
+  besteht. Quittung offen bei Jakob.

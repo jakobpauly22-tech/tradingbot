@@ -424,6 +424,20 @@ def flex_splits_je_symbol(journal) -> dict[str, list[tuple[str, float]]]:
     return aus
 
 
+def flex_abspaltungen_je_symbol(journal) -> dict[str, list[str]]:
+    """Abspaltungen laut Flex (Typ SO, erkannt, bestätigt oder gebucht; nicht abgelehnt) je Yahoo-Symbol der Mutter mit
+    Stichtag, für den Marktwert in der Fundamental-Bewertung (s = 1; Abspaltungen S4, Jakob 07.12.2026, L1)."""
+    aus: dict[str, list[str]] = {}
+    for k in journal.massnahmen("buch=? AND art=? AND status NOT IN ('abgelehnt')", (KONTO, "abspaltung")):
+        mutter = mutter_aus_beschreibung(k["beschreibung"])
+        if not k["tag"] or not mutter:
+            continue
+        ticker = next((p["ticker"] for p in journal.massnahme_posten(k["beleg_id"]) if p["symbol"] == mutter[0] and p["ticker"]), None)
+        if ticker and k["tag"] not in aus.get(ticker, []):
+            aus.setdefault(ticker, []).append(k["tag"])
+    return aus
+
+
 def flex_split_offen(journal, buch: str | None = None) -> dict[str, dict]:
     """Vorgeschlagene, noch nicht quittierte Übernahmen des Flex-Verhältnisses (optional nur für ein Buch)."""
     return {b: e for b, e in flex_splits(journal, nur_quittiert=False).items()

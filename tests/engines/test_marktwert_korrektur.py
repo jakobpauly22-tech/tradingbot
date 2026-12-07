@@ -187,6 +187,42 @@ def test_flex_split_hat_vorrang():
     assert len(e) == 1
 
 
+def test_flex_abspaltung_als_abspaltung_mit_s_1():
+    """Abspaltungen S4 (L1): Flex-Beleg SO ohne Listeneintrag → Abspaltung s = 1, Kursfaktor aus der Aktienzahl heraus."""
+    k = _kurse("2025-10-01", "2026-02-27", [("2026-01-05", 1.067)])
+    ohne, offen_ohne = kh.korrektur(k["split"], None, "2025-10-24", "2026-01-15")
+    assert ohne == 1.0 and [u["art"] for u in offen_ohne] == ["nicht in der Liste"]      # ungeklärt: Kursfaktor bliebe
+    e = kh.ereignisse_mit_flex(None, k, None, ["2026-01-02"])                              # Flex-Stichtag 2 Tage davor
+    z = e.loc[pd.Timestamp("2026-01-05")]
+    assert (z["art"], z["split_faktor"], z["faktor_kursreihe"], z["quelle"]) == ("abspaltung", 1.0, 1.067, "Flex")
+    faktor, offen = kh.korrektur(k["split"], e, "2025-10-24", "2026-01-15")
+    assert faktor == pytest.approx(1 / 1.067) and offen == []
+
+
+def test_flex_abspaltung_ersetzt_ungepruefte_aber_nicht_gepruefte_liste():
+    k = _kurse("2026-01-01", "2026-12-31", [("2026-06-29", 0.9535)])
+    ungeprueft = _liste(("2026-06-29", "unklar", None, 0.9535)).assign(geprueft=False)
+    assert kh.ereignisse_mit_flex(ungeprueft, k, None, ["2026-06-29"]).loc[pd.Timestamp("2026-06-29"), "art"] == "abspaltung"
+    geprueft = _liste(("2026-06-29", "kombiniert", 0.5, 0.9535))                          # HON 29.06.2026 (Jakob 07.12.2026)
+    e = kh.ereignisse_mit_flex(geprueft, k, None, ["2026-06-29"])
+    assert e.loc[pd.Timestamp("2026-06-29"), "art"] == "kombiniert" and e.loc[pd.Timestamp("2026-06-29"), "split_faktor"] == 0.5
+
+
+def test_flex_abspaltung_und_flex_split_am_selben_tag_ungeklaert():
+    k = _kurse("2026-01-01", "2026-12-31", [("2026-06-29", 0.9535)])
+    e = kh.ereignisse_mit_flex(None, k, [("2026-06-29", 0.5)], ["2026-06-29"])
+    assert len(e) == 1 and e.loc[pd.Timestamp("2026-06-29"), "art"] == "kombiniert"
+    faktor, offen = kh.korrektur(k["split"], e, "2026-03-31", "2026-07-15")
+    assert faktor == 1.0 and [u["art"] for u in offen] == ["kombiniert"]                   # Kursfaktor bleibt, Meldung
+
+
+def test_flex_abspaltung_ohne_ereignis_in_der_kursreihe_nichts():
+    k = _kurse("2026-01-01", "2026-12-31")                                                  # APTV-Muster: Yahoo ohne Ereignis
+    assert kh.ereignisse_mit_flex(None, k, None, ["2026-04-01"]) is None
+    k2 = _kurse("2026-01-01", "2026-12-31", [("2026-04-10", 1.2)])                         # Ereignis weiter als 3 Handelstage
+    assert kh.ereignisse_mit_flex(None, k2, None, ["2026-04-01"]) is None
+
+
 def test_zuschaltung_ab_januar_2027():
     konfig = {"marktwert_korrektur": {"ab": "2027-01-04"}}
     assert not az.marktwert_korrektur_aktiv("2027-01-03", konfig)

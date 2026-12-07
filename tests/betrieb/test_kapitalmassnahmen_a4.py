@@ -182,3 +182,24 @@ def test_erinnerung_bis_zur_conid_dann_verkauf_nachgeholt(j, monkeypatch):
     v = _tochter_ohne_conid_pruefen(j, "fundamental_a", pd.Timestamp("2026-11-13"), laden, 1.10, erg)
     assert len(v) == 1 and v[0].vorschlag.ticker == "VSNT" and v[0].vorschlag.richtung < 0 and v[0].vorschlag.stueck == 4
     assert erg.sofort == [] and "Verkauf nachgeholt" in v[0].vorschlag.these
+
+
+def test_flex_abspaltungen_je_symbol_erkannt_und_gebucht_nicht_abgelehnt(j):
+    """Abspaltungen S4 (L1): SO-Belege je Yahoo-Symbol der Mutter mit Stichtag, schon ab „erkannt“; abgelehnt zählt nicht."""
+    kauf_usd(j, "fundamental_a", "CMCSA", 110, 30.0)
+    assert km.flex_abspaltungen_je_symbol(j) == {}
+    erkennen_und_buchen(j, versant(4, "14.00"), [Position("DU1", "VSNT", 4, 45.0)], ticker_je_conid=TAB)
+    tag = j.massnahmen("beleg_id=?", ("CA:66",))[0]["tag"]
+    assert km.flex_abspaltungen_je_symbol(j) == {"CMCSA": [tag]}
+    km.ablehnen(j, "CA:66", datetime(2026, 1, 6, 21, 0))
+    assert km.flex_abspaltungen_je_symbol(j) == {}
+
+
+def test_tageslauf_reicht_flex_abspaltungen_an_die_bewertung(monkeypatch):
+    from tradingbot.betrieb import tageslauf
+    from tradingbot.engines.fundamental import aktuell
+
+    gesehen = {}
+    monkeypatch.setattr(aktuell, "bewertung_am", lambda tag, **kw: gesehen.update(kw) or ("b", {}, []))
+    tageslauf._fundamental_bewertung(pd.Timestamp("2026-01-15"), None, {"CMCSA": ["2026-01-02"]})
+    assert gesehen == {"splits_flex": None, "abspaltungen_flex": {"CMCSA": ["2026-01-02"]}}

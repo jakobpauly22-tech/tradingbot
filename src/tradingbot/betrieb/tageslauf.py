@@ -870,9 +870,10 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             erg.meldungen.append(f"S&P-500-Liste nicht aktualisiert ({type(f).__name__}: {f}) – Stand unverändert")
     if braucht:
         splits_flex = _km.flex_splits_je_symbol(journal)        # Split-Verhältnis „Quelle: Flex“, von Jakob quittiert
+        abspaltungen_flex = _km.flex_abspaltungen_je_symbol(journal)   # Abspaltung laut Flex: s = 1 (Abspaltungen S4)
         uhr.abschnitt("Fundamental-Bewertung")
         try:
-            bewertung, _, meldungen = (fundamental_bewertung or (lambda t: _fundamental_bewertung(t, splits_flex)))(pd.Timestamp(nyse))
+            bewertung, _, meldungen = (fundamental_bewertung or (lambda t: _fundamental_bewertung(t, splits_flex, abspaltungen_flex)))(pd.Timestamp(nyse))
         except UniversumVerschoben as f:
             # Sperre (Jakob 17.11.2026): ohne stimmige Zuordnung keine Bewertung; nur die Fundamental-Bücher setzen aus
             text = (f"Fundamental-Bewertung gesperrt – {f}. {', '.join(braucht)} heute ohne Bewertung und ohne Vorschläge; "
@@ -891,6 +892,9 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     if braucht:
         if splits_flex:
             meldungen = [f"Aktienzahl mit Split-Verhältnis aus Flex (Quelle: Flex): {', '.join(sorted(splits_flex))}"] + list(meldungen)
+        if abspaltungen_flex:
+            meldungen = [f"Marktwert mit Abspaltung laut Flex (s = 1, Kursfaktor aus der Aktienzahl herausgenommen): "
+                         f"{', '.join(sorted(abspaltungen_flex))}"] + list(meldungen)
         erg.meldungen += meldungen[:5]
         erg.meldungen += secmeldungen.firmen_meldungen(bewertung.attrs.get("sec"), nyse, sec_konfig)
         erg.meldungen += datenkorrektur_vermerken(journal, bewertung, nyse, jetzt)
@@ -1419,7 +1423,7 @@ def _yahoo_kurse(ticker: str, bis, art: str) -> pd.DataFrame:
     return lade_kurse(ticker, start, bis, heute=heute)
 
 
-def _fundamental_bewertung(tag, splits_flex=None):
+def _fundamental_bewertung(tag, splits_flex=None, abspaltungen_flex=None):
     from tradingbot.engines.fundamental.aktuell import bewertung_am
 
-    return bewertung_am(tag, splits_flex=splits_flex or None)
+    return bewertung_am(tag, splits_flex=splits_flex or None, abspaltungen_flex=abspaltungen_flex or None)

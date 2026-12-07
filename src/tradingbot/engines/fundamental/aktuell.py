@@ -115,10 +115,11 @@ def split_ereignisse_ergaenzen(kurse: pd.DataFrame, splits: list[tuple[str, floa
     return k
 
 
-def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list[tuple[str, float]]] | None = None
-                 ) -> tuple[pd.DataFrame, dict, list[str]]:
+def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list[tuple[str, float]]] | None = None,
+                 abspaltungen_flex: dict[str, list[str]] | None = None) -> tuple[pd.DataFrame, dict, list[str]]:
     """Bewertungstabelle aller investierbaren Firmen am Stichtag (eine Zeile je Firma) und Yahoo-Symbol je Firma.
-    `splits_flex`: quittierte Splits „Quelle: Flex“ je Symbol (nur Betrieb, betrieb/kapitalmassnahmen.flex_splits_je_symbol)."""
+    `splits_flex`: quittierte Splits „Quelle: Flex“ je Symbol (nur Betrieb, betrieb/kapitalmassnahmen.flex_splits_je_symbol).
+    `abspaltungen_flex`: Abspaltungen laut Flex je Symbol der Mutter (nur Betrieb, flex_abspaltungen_je_symbol), s = 1."""
     warnings.simplefilter("ignore")
     tag = pd.Timestamp(tag)
     konfig = lade_konfiguration("fundamental")
@@ -179,7 +180,8 @@ def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list
                 continue
             mw_alt, _ = marktwert_am(tag, kurse["close"], aktien, daten.streubesitz_gueltig.get(firma))
             # Marktwert: beide Rechnungen immer (Anzeige, Prüfung), angewendet erst ab dem Stichtag der Korrektur
-            ereignisse_firma = ereignisse_mit_flex(ereignisse.get(firma), kurse, (splits_flex or {}).get(symbol_je_firma.get(firma)))
+            ereignisse_firma = ereignisse_mit_flex(ereignisse.get(firma), kurse, (splits_flex or {}).get(symbol_je_firma.get(firma)),
+                                                   (abspaltungen_flex or {}).get(symbol_je_firma.get(firma)))
             fakten_quartale = lade_aktienfakten(ciks_der_zeile(zeile), cache=cache, mit_quartalen=True)
             mk = marktwert_korrigiert(tag, kurse, a[["wert", "filed", "accn"]] if len(a) else None, daten.streubesitz_gueltig.get(firma),
                                       ereignisse=ereignisse_firma, ersatz_fakten=fakten_quartale,
