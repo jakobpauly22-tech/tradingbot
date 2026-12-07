@@ -30,6 +30,9 @@ Der Betriebsteil muss vor dem Quartalsstichtag **04.01.2027** fertig sein.
   Splits). Bis zum nächsten Periodenbericht bliebe das Ereignis „ungeklärt“ und würde wie ein Split gerechnet.
 - **L2:** Yahoo führt Abspaltungen uneinheitlich: APTV 01.04.2026 (Versigent) ohne Ereignis, Tagesrendite −10,6 %;
   HON 29.06.2026 mit Faktor 0,9535 bei −6,5 %.
+  *Richtigstellung S1 (07.12.2026):* HON ist kein Datenfehler. Am 29.06.2026 fielen Reverse-Split 1:2 und
+  Abspaltung Honeywell Aerospace (1 HONA je 2 HON) zusammen; der Faktor 0,9535 passt dazu (Bericht S1). Für L2 bleibt
+  das APTV-Muster (Abspaltung ohne Ereignis).
 - **L3:** Betriebs-Ereignisse ab 2025 ohne geprüfte Einordnung: CVNA 08.05.2026 (5), HON 29.06.2026 (0,9535), MNST
   11.08.2026 (2), CTVA 01.10.2026 (6,665); IP (DS Smith, Verteilung 07.12.2026) sobald Yahoo das Ereignis führt.
 - **L4:** Yahoo-Reihen bis 2024 wurden nie auf Abspaltungen ohne Ereignis geprüft (c1 prüfte nur Tiingo-Reihen).
@@ -89,3 +92,10 @@ Stichtag 01.04.2027). Systematisch prüft S5.
 **IBKR Paper:** Für Live-Konten behandelt IBKR Abspaltungen als Pflichtmaßnahme (Verarbeitung am Stichtag bzw. bei
 Eingang der Aktien; bei Record Date vor dem Ex-Tag Lieferung erst am Ex-Tag). Ob das Paper-Konto ebenso verarbeitet, ist
 nicht belegt; deshalb Festlegung 5.
+
+## 5. Stand
+
+- **S1 (07.12.2026):** Werkzeug `tools/abspaltungen_betrieb_einordnen.py` (nur lesend, Probe-Schicht
+  `daten/betrieb/probe/abspaltungen_s1`), Bericht `docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md`:
+  27 Ereignisse ab 2025 ohne geprüfte Einordnung, Vorschlag je Fall mit Beleg. Liste an Jakob; Einträge mit
+  `geprueft: true` erst nach seiner Einordnung (eigener Commit).
