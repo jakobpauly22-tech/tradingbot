@@ -132,9 +132,10 @@ nicht belegt; deshalb Festlegung 5.
     dem Ex-Tag hielt. Aufheben: Jakob trägt die Vorwarnung in `config/betrieb.yaml` `abspaltung_vorwarnung_quittiert` ein
     und quittiert den Stopp in der Oberfläche.
   - *S6:* Für Abspaltungen laut Flex (erkannt oder gebucht, letzte 30 Tage) Meldung (auch sofort), wenn die Kursreihe der
-    Mutter kein Ereignis hat (APTV-Muster) oder der Faktor mehr als `abspaltung_kursreihe_toleranz` (5 %, Vorschlag Claude)
+    Mutter kein Ereignis hat (APTV-Muster) oder der Faktor mehr als `abspaltung_kursreihe_toleranz` (3 %, Jakob 07.12.2026; CTVA mit 3,6 % würde gemeldet)
     von (C_M + r·C_T)/C_M (mal Flex-Split am selben Tag) abweicht. Keine Bereinigung.
   - *Probe* (Journal-Kopie, eigene Schicht, echter SEC-Abruf 07.12.2026): 66 Ziele (33 Bestand), Fenster 08.10.–07.12.,
     0 Vorwarnungen, 0 Abruffehler. Die erste Fassung meldete 19 Fehltreffer (Namen ohne Wortgrenzen, Fonds-„distributions“,
     Rückblicke); danach geschärft, je ein Test. Gegenprobe mit IP als Ziel: 8-K 23.11.2026 (0001628280-26-075360) erkannt,
     erwarteter Verteilungstag 07.12.2026.
+  - *Abschnitt in `docs/BETRIEB.md`* „Vorwarnung Abspaltung und Kursreihe der Mutter“ (Jakob 07.12.2026).

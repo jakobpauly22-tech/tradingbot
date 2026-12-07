@@ -666,6 +666,37 @@ A4 bucht Abspaltungen (SO, Spin-off) nach Jakobs Bestätigung in der Oberfläche
 - **Test:** nachgestellt mit Versant (1 VSNT je 25 CMCSA), `tests/betrieb/test_kapitalmassnahmen_a4.py`.
 - **Pflicht vor Echtgeld: FIFO-Steuerauswertung** (Jakob 13.11.2026). Das Journal führt den Einstand als gleitenden Durchschnitt; vor Echtgeld kommt eine Auswertung nach FIFO aus den Einzelausführungen (§ 20 Abs. 4 Satz 7 EStG), einschließlich der Anschaffungsdaten aus Kapitalmaßnahmen. Kein Umbau des Journals.
 
+## Vorwarnung Abspaltung und Kursreihe der Mutter (Abspaltungen S5/S6, Jakob 07.12.2026)
+
+Festlegungen und Herleitung in `docs/ABSPALTUNGEN.md` (Festlegungen 4–6, Stand S5 + S6); Code `betrieb/abspaltung_vorwarnung.py`.
+
+- **Woher die Vorwarnung kommt:** Der Tageslauf legt die Ziele ab (Bestand aller Bücher, Top 40 von A und B;
+  `daten/betrieb/abspaltung/ziele.json`). Der SEC-Lauf (`tools/sec_aktualisieren.py`, wöchentlich mit `--wenn-faellig`)
+  prüft danach im selben Lauf die 8-K der Ziele (Abspaltung mit Ankündigung) und neue Form 10-12B/10-12G, die eine Mutter
+  nennen, und schreibt `daten/betrieb/abspaltung/vorwarnungen.json`. Ein Fehler dabei steht nur im Protokoll
+  (`daten/betrieb/sec_aktualisierung.log`), der Ausgang des SEC-Laufs bleibt.
+- **Neue Meldungen im Tageslauf:**
+  - „Vorwarnung Abspaltung: <Titel> – 8-K der Mutter … / Form 10 der Tochter …; erwarteter Verteilungstag TT.MM.JJJJ“
+    (oder „Termin nicht lesbar“), mit Grund (Bestand <Buch>, Top 40 A/B). Gemeldet bis 10 Tage nach dem Termin, ohne
+    Termin 90 Tage ab Einreichung; „– quittiert“, wenn die Vorwarnung quittiert ist.
+  - „Vorwarnung Abspaltung veraltet: letzter Abruf …“ nach 8 Tagen ohne Abruf; „noch kein Abruf im SEC-Lauf“.
+  - „Kursreihe der Mutter <Titel> (Abspaltung <Beleg> am …): ohne Yahoo-Ereignis …“ (APTV-Muster) oder „Yahoo-Faktor …
+    unplausibel – erwartet …“ (Abweichung über 3 %, `abspaltung_kursreihe_toleranz`). Gilt für Abspaltungen laut Flex
+    (erkannt oder gebucht) der letzten 30 Tage, auch als Sofortmeldung. Nur Meldung, keine Bereinigung, kein Stopp.
+- **Stopp nach Regel 5:** Ex-Tag = erster NYSE-Handelstag nach dem erwarteten Verteilungstag. Liegt 3 Xetra-Handelstage
+  danach kein Flex-Beleg SO für die Mutter vor (erkannt oder gebucht, Stichtag ±10 Tage um den Termin), wird jedes Buch
+  gestoppt, das die Mutter vor dem Ex-Tag hielt (Buchstopp „Abweichung zu IBKR ohne Beleg“, Text „Abspaltung angekündigt
+  …, Ex-Tag …, 3 Xetra-Handelstage danach kein Flex-Beleg SO – Buch gestoppt (Festlegung 5)“). Werte von Hand gibt es
+  nicht; der Scheinverlust bleibt dokumentiert.
+- **Weg zur Quittierung:**
+  1. Prüfen, warum kein Flex-Beleg kam (Abspaltung verschoben, abgesagt, Fehltreffer, Beleg noch unterwegs). Kommt der
+     Beleg noch, läuft alles über A1/A4 (Erkennen, Bestätigen, Buchen) und der Stopp gehört zur Maßnahme.
+  2. Sonst die Vorwarnung in `config/betrieb.yaml` unter `abspaltung_vorwarnung_quittiert` eintragen: `schluessel`
+     (Accession-Nummer aus der Meldung), `symbol`, `grund`, `datum`, `von`. Ab dem nächsten Lauf greift Regel 5 für diese
+     Vorwarnung nicht mehr.
+  3. Der Buchstopp bleibt dann mit „Abweichung ohne gebuchten Beleg verschwunden“ stehen; ihn in der Oberfläche
+     quittieren (wie jeden Buchstopp ohne Beleg).
+
 ## Eigener Kurs-Cache des Betriebs (Befund 5, Jakob 16./17.11.2026)
 
 - **Anlass:** Tageslauf, Senden, Fundamental-Bewertung und Regimebuch luden Kurse über `daten/cache/kurse`, den auch die

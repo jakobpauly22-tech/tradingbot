@@ -196,8 +196,9 @@ sec_quittiert:                         # quittierte Verletzungen der SEC-Prüfre
     datum: "2026-11-24"
     grund: "Startdatum verschoben, Code unverändert, Jakob 23.11."
 
-abspaltung_kursreihe_toleranz: 0.05     # S6 (Abspaltungen, Jakob 07.12.2026): Yahoo-Faktor der Mutter gegen (C_M + r·C_T)/C_M
-                                       # am ersten gemeinsamen Handelstag; mehr Abweichung → Meldung „unplausibel“ (Vorschlag Claude)
+abspaltung_kursreihe_toleranz: 0.03     # S6 (Abspaltungen, Jakob 07.12.2026): Yahoo-Faktor der Mutter gegen (C_M + r·C_T)/C_M
+                                       # am ersten gemeinsamen Handelstag; mehr Abweichung → Meldung „unplausibel“ (3 %, Jakob
+                                       # 07.12.2026: nur Meldung, kein Stopp, deshalb empfindlich)
 abspaltung_vorwarnung_quittiert: []     # S5, Festlegung 5: Vorwarnungen, für die Jakob den Stopp aufhebt; je Eintrag schluessel
                                        # (Accession-Nummer der Vorwarnung), symbol, grund, datum, von
 bewertung_vergleich_quittiert:          # quittierte erwartete Abweichungen von tools/bewertung_vergleich.py gegen die Referenz vom

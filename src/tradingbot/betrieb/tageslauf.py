@@ -716,7 +716,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     from tradingbot.betrieb import kapitalmassnahmen as _km
     kurse_laden = _km.kurse_mit_massnahmen(kurse_laden, journal, erg.meldungen)
     try:                                                     # S6: Kursreihe der Mutter nach einer Abspaltung laut Flex
-        s6 = _av.kursreihe_mutter_pruefen(journal, kurse_laden, jetzt.date(), float(b.get("abspaltung_kursreihe_toleranz", 0.05)), bis=nyse)
+        s6 = _av.kursreihe_mutter_pruefen(journal, kurse_laden, jetzt.date(), float(b.get("abspaltung_kursreihe_toleranz", 0.03)), bis=nyse)
         erg.meldungen += s6
         erg.sofort += s6
     except Exception as f:  # noqa: BLE001 – nur Meldung
