@@ -2678,9 +2678,10 @@ ereignisse:
   sec_einreichungen: 2024-01-26 → 2025-01-23
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 18.12.2024 (0001628280-24-051885); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 106040
   ticker: WDC
   datum: '2025-02-24'
@@ -2689,9 +2690,10 @@ ereignisse:
   sec_einreichungen: 2024-04-30 → 2025-05-02
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 16.01.2025 (0001193125-25-007725); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 52988
   ticker: J
   datum: '2025-05-16'
@@ -2700,10 +2702,11 @@ ereignisse:
   sec_einreichungen: 2024-08-06 → 2025-08-05
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1 (zusammen mit 1 weiteren Ereignissen im Fenster,
-    Produkt 1.209)
+  quelle: SEC 8-K 06.05.2025 (0000052988-25-000025); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1 (zusammen mit 1 weiteren Ereignissen
+    im Fenster, Produkt 1.209).'
 - cik: 815556
   ticker: FAST
   datum: '2025-05-22'
@@ -2712,9 +2715,10 @@ ereignisse:
   sec_einreichungen: 2024-07-17 → 2025-07-17
   art: split
   split_faktor: 2.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 23.04.2025 (0000815556-25-000085); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 906709
   ticker: NKTR
   datum: '2025-06-09'
@@ -2723,9 +2727,10 @@ ereignisse:
   sec_einreichungen: 2024-08-09 → 2025-08-08
   art: split
   split_faktor: 0.066667
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 28.05.2025 (0001213900-25-047890); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 898173
   ticker: ORLY
   datum: '2025-06-10'
@@ -2734,9 +2739,10 @@ ereignisse:
   sec_einreichungen: 2024-08-08 → 2025-08-08
   art: split
   split_faktor: 15.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 19.05.2025 (0000898173-25-000033); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 1381197
   ticker: IBKR
   datum: '2025-06-18'
@@ -2745,9 +2751,12 @@ ereignisse:
   sec_einreichungen: 2024-08-05 → 2025-08-06
   art: split
   split_faktor: 4.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC-Aktienzahl (Verhältnis = Faktor 4); kein 8-K mit Suchwort im 
+    Fenster
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor. Vermerk Jakob: Beleg ausdrücklich
+    nur SEC-Aktienzahl.'
 - cik: 1659166
   ticker: FTV
   datum: '2025-06-30'
@@ -2756,9 +2765,10 @@ ereignisse:
   sec_einreichungen: 2024-07-24 → 2025-07-30
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 01.05.2025 (0001659166-25-000079); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 773840
   ticker: HON
   datum: '2025-10-30'
@@ -2767,9 +2777,10 @@ ereignisse:
   sec_einreichungen: 2025-02-14 → 2026-02-17
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 01.10.2025 (0000773840-25-000091); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 1666700
   ticker: DD
   datum: '2025-11-03'
@@ -2778,9 +2789,10 @@ ereignisse:
   sec_einreichungen: 2024-11-05 → 2025-11-06
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 15.10.2025 (0001666700-25-000054); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 1065280
   ticker: NFLX
   datum: '2025-11-17'
@@ -2789,9 +2801,10 @@ ereignisse:
   sec_einreichungen: 2025-01-27 → 2026-01-23
   art: split
   split_faktor: 10.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 30.10.2025 (0001065280-25-000407); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 1373715
   ticker: NOW
   datum: '2025-12-18'
@@ -2800,9 +2813,10 @@ ereignisse:
   sec_einreichungen: 2025-01-30 → 2026-01-29
   art: split
   split_faktor: 5.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 29.10.2025 (0001373715-25-000305); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 1811074
   ticker: TPL
   datum: '2025-12-23'
@@ -2811,9 +2825,10 @@ ereignisse:
   sec_einreichungen: 2025-02-19 → 2026-02-18
   art: split
   split_faktor: 3.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 05.11.2025 (0001811074-25-000094); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 1166691
   ticker: CMCSA
   datum: '2026-01-05'
@@ -2822,11 +2837,12 @@ ereignisse:
   sec_einreichungen: 2025-01-31 → 2026-02-03
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: 'SEC-Verhältnis = 1; bestätigt: SEC 8-K vom 05.01.2026 (accn 0000950103-26-000079):
-    Abspaltung Versant Media (VSNT), 1 Versant je 25 Comcast, wirksam 02.01.2026 23:59
-    ET'
+  quelle: SEC 8-K 03.12.2025 (0000950103-25-015694); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1; bestätigt: SEC 8-K vom 05.01.2026
+    (accn 0000950103-26-000079): Abspaltung Versant Media (VSNT), 1 Versant je 25
+    Comcast, wirksam 02.01.2026 23:59 ET.'
 - cik: 1748790
   ticker: AMCR
   datum: '2026-01-15'
@@ -2835,9 +2851,10 @@ ereignisse:
   sec_einreichungen: 2025-02-05 → 2026-02-04
   art: split
   split_faktor: 0.2
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 11.12.2025 (0001104659-25-120321); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 10795
   ticker: BDX
   datum: '2026-02-10'
@@ -2846,9 +2863,10 @@ ereignisse:
   sec_einreichungen: 2025-05-01 → 2026-05-07
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 09.02.2026 (0001193125-26-042827); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 1075531
   ticker: BKNG
   datum: '2026-04-06'
@@ -2857,20 +2875,23 @@ ereignisse:
   sec_einreichungen: 2025-04-29 → 2026-04-28
   art: split
   split_faktor: 25.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 18.02.2026 (0001075531-26-000008); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 1690820
   ticker: CVNA
   datum: '2026-05-08'
   faktor_kursreihe: 5.0
   sec_verhaeltnis:
   sec_einreichungen:
-  art: unklar
-  split_faktor:
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: dieselbe Periode davor nicht gemeldet
+  art: split
+  split_faktor: 5.0
+  quelle: 'SEC 8-K 06.05.2026 (0001690820-26-000039, Item 5.03): 5-for-1 Forward Split
+    Klassen A und B, wirksam 07.05.2026 9:30 ET (Yahoo einen Handelstag später)'
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: unklar: dieselbe Periode davor nicht gemeldet.'
 - cik: 1048911
   ticker: FDX
   datum: '2026-06-01'
@@ -2879,9 +2900,10 @@ ereignisse:
   sec_einreichungen: 2025-07-21 → 2026-07-20
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 13.05.2026 (0001104659-26-060233); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 319201
   ticker: KLAC
   datum: '2026-06-12'
@@ -2890,21 +2912,24 @@ ereignisse:
   sec_einreichungen: 2025-08-08 → 2026-08-06
   art: split
   split_faktor: 10.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 07.05.2026 (0001193125-26-212093); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 1666700
   ticker: DD
   datum: '2026-06-24'
   faktor_kursreihe: 0.333333
   sec_verhaeltnis: 0.333413
   sec_einreichungen: 2025-08-05 → 2026-08-04
-  art: unklar
-  split_faktor:
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis 0.3334 passt weder zu 1 noch zum Produkt (zusammen 
-    mit 1 weiteren Ereignissen im Fenster, Produkt 0.7967)
+  art: split
+  split_faktor: 0.333333
+  quelle: 'SEC 8-K 26.05.2026 (0001666700-26-000034), EX-99.1: Reverse-Split 1-for-3;
+    8-K 24.06.2026 (Items 3.03, 5.03): Satzungsänderung'
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: unklar: SEC-Verhältnis 0.3334 passt weder zu 1 noch zum Produkt
+    (zusammen mit 1 weiteren Ereignissen im Fenster, Produkt 0.7967).'
 - cik: 30554
   ticker: DD
   datum: '2026-06-24'
@@ -2924,11 +2949,13 @@ ereignisse:
   faktor_kursreihe: 0.9535
   sec_verhaeltnis: 0.5
   sec_einreichungen: 2025-07-24 → 2026-07-23
-  art: unklar
-  split_faktor:
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: Faktor nahe 1, SEC-Verhältnis 0.5000 nicht eindeutig
+  art: kombiniert
+  split_faktor: 0.5
+  quelle: 'SEC 8-K 05.06.2026 (0000773840-26-000072) mit EX-99.1: 1 Honeywell Aerospace
+    (HONA) je 2 HON, Verteilung 29.06.2026, und „1-for-2 reverse stock split“ am 29.06.2026'
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: unklar: Faktor nahe 1, SEC-Verhältnis 0.5000 nicht eindeutig.'
 - cik: 64040
   ticker: SPGI
   datum: '2026-07-01'
@@ -2937,9 +2964,10 @@ ereignisse:
   sec_einreichungen: 2025-08-01 → 2026-07-28
   art: abspaltung
   split_faktor: 1.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = 1
+  quelle: SEC 8-K 12.05.2026 (0001104659-26-058908); SEC-Verhältnis = 1
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: abspaltung: SEC-Verhältnis = 1.'
 - cik: 1535527
   ticker: CRWD
   datum: '2026-07-02'
@@ -2948,20 +2976,23 @@ ereignisse:
   sec_einreichungen: 2025-08-28 → 2026-08-27
   art: split
   split_faktor: 4.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 03.06.2026 (0001535527-26-000022); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 865752
   ticker: MNST
   datum: '2026-08-11'
   faktor_kursreihe: 2.0
   sec_verhaeltnis:
   sec_einreichungen:
-  art: unklar
-  split_faktor:
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: kein Periodenbericht danach
+  art: split
+  split_faktor: 2.0
+  quelle: 'SEC 8-K 08.07.2026 (0001104659-26-081842): 2-for-1 als 100-%-Aktiendividende,
+    split-bereinigter Handel ab 11.08.2026'
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: unklar: kein Periodenbericht danach.'
 - cik: 820313
   ticker: APH
   datum: '2026-09-03'
@@ -2970,20 +3001,25 @@ ereignisse:
   sec_einreichungen: 2025-10-24 → 2026-10-30
   art: split
   split_faktor: 2.0
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: SEC-Verhältnis = Faktor
+  quelle: SEC 8-K 06.08.2026 (0001104659-26-091969); SEC-Verhältnis = Faktor
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: split: SEC-Verhältnis = Faktor.'
 - cik: 1755672
   ticker: CTVA
   datum: '2026-10-01'
   faktor_kursreihe: 6.665
   sec_verhaeltnis:
   sec_einreichungen:
-  art: unklar
-  split_faktor:
-  quelle: SEC-Vergleich automatisch
-  geprueft: false
-  bemerkung: kein Periodenbericht danach
+  art: abspaltung
+  split_faktor: 1.0
+  quelle: 'SEC 8-K 15.09.2026 (0001193125-26-391369), EX-99.1: 1 Vylor je Corteva-Aktie,
+    Verteilung 01.10.2026'
+  geprueft: true
+  bemerkung: 'geprüft Jakob 07.12.2026 (Abspaltungen S1, docs/berichte/2026-12-07_abspaltungen_betrieb_einordnung.md);
+    vorher automatisch: unklar: kein Periodenbericht danach. Vermerk Jakob: Yahoo-Faktor
+    6,665 weicht von der Nachrechnung 6,43 ((12,57 + 68,26) / 12,57) um ca. 3,6 %
+    ab; beim nächsten Periodenbericht prüfen und in S8 vor dem 04.01.2027 erneut ansehen.'
 - cik: 2023554
   ticker: SNDK
   datum: '2026-11-20'
