@@ -14,7 +14,7 @@ Das Tagesbriefing läuft als geplante Aufgaben in Claude und speichert jeden Lau
   "schema_version": "1.1",
   "datum": "JJJJ-MM-TT",
   "erstellt_um": "2026-11-02T22:40:12+01:00",
-  "bloecke": ["2026-11-02_0700", "2026-11-02_1200"],
+  "bloecke": ["2026-11-02_0700", "2026-11-02_1500"],
   "nachrichten": [
     {
       "titel": "kurze Beschreibung, höchstens 15 Wörter",
@@ -27,7 +27,7 @@ Das Tagesbriefing läuft als geplante Aufgaben in Claude und speichert jeden Lau
       "wirkungsdauer": "Tage | Wochen | Monate",
       "quelle": "https://… oder null",
       "quellen": ["Newsletter-Namen wie im Briefing"],
-      "block_id": "2026-11-02_1200",
+      "block_id": "2026-11-02_1500",
       "item_key": "s0-i2",
       "story_id": "verfolgte Story oder null"
     }

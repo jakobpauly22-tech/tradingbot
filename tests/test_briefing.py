@@ -348,3 +348,27 @@ def test_protokoll_haengt_an_logdatei_an_und_faengt_fehler_ab(tmp_path, monkeypa
     monkeypatch.setattr(uebernahme, "lauf", lambda ohne_kopie: 1 / 0)
     assert uebernahme.main(["--protokoll"]) == 3
     assert "ZeroDivisionError" in logdatei.read_text(encoding="utf-8")
+
+
+# --- Briefing-Zeiten (Jakob 08.12.2026): Werktag 07/15/21, Wochenende nur 10:00 ---------------------------------------
+def _tag_mit_bloecken(datum, uhrzeiten):
+    bloecke = [f"{datum}_{u}" for u in uhrzeiten]
+    d = copy.deepcopy(GUELTIG)
+    d["datum"] = datum
+    d["erstellt_um"] = f"{datum}T21:44:00+01:00"
+    d["bloecke"] = bloecke
+    d["nachrichten"] = [{**GUELTIG["nachrichten"][0], "block_id": b, "item_key": "s0-i0"} for b in bloecke]
+    d["makro_kalender"][0]["datum"] = (dt.date.fromisoformat(datum) + dt.timedelta(days=2)).isoformat()
+    return d
+
+
+@pytest.mark.parametrize("datum, uhrzeiten", [
+    ("2026-12-09", ["0700", "1500", "2100"]),   # Mittwoch: drei Blöcke
+    ("2026-12-12", ["1000"]),                   # Samstag: ein Block um 10:00
+    ("2026-12-13", ["1000"]),                   # Sonntag: ein Block um 10:00
+])
+def test_blockzahl_je_wochentag_ist_gueltig_und_ohne_warnung(tmp_path, datum, uhrzeiten):
+    d = _tag_mit_bloecken(datum, uhrzeiten)
+    assert anhang.pruefe(d) == []
+    assert anhang.warnungen(d) == []
+    assert anhang.pruefe_datei(_schreibe(tmp_path, d))[0] == "gültig"
