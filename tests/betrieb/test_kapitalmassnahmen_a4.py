@@ -265,7 +265,7 @@ def _s7_pruefen(j, erg, m, usd_vorher):
     assert e["CMCSA"]["w"] == pytest.approx(509.19, abs=0.005)
     assert j.kasse_je_waehrung("fundamental_a")["USD"] == pytest.approx(usd_vorher + 35.70)
     text = next(x for x in m if "gebucht (fundamental_a)" in x)
-    assert "VSNT +0 Stück" in text and "Schlusskursen am 2026-01-05 (Ex-Tag, unbereinigt" in text and "Tochter 5.45%" in text
+    assert "VSNT +0 Stück" in text and "Schlusskursen am 2026-01-05 (Ex-Tag laut Yahoo-Ereignis, unbereinigt" in text and "Tochter 5.45%" in text
     assert "Spitze +0.8800 Stück" in text and not any("kontrakte.yaml" in x for x in m)
     return text
 
@@ -344,3 +344,56 @@ def test_rohkurs_und_tochter_aus_beschreibung():
     assert km.rohkurs(k, "2026-01-05") == pytest.approx(28.13) and km.rohkurs(k, "2026-01-07") == pytest.approx(27.90)
     assert km.tochter_aus_beschreibung(f"{MUTTER} {SO} (VSNT, VERSANT MEDIA GROUP INC, US92536B1052)") == ("VSNT", "US92536B1052")
     assert km.tochter_aus_beschreibung("CMCSA(US20030N1019) SPLIT 2 FOR 1") is None
+
+
+# --- Ex-Tag-Rückfall über die S5-Vorwarnung (Jakob 08.12.2026) -------------------------------------------------------------
+def vorwarnung_cmcsa(termin="2026-01-02"):
+    return {"stand": "2026-01-03T10:00:00", "eintraege": [
+        {"schluessel": "0001166691-25-000999", "cik": 1166691, "symbol": "CMCSA", "quelle": "8-K der Mutter", "form": "8-K",
+         "filed": "2025-12-10", "termin": termin, "tochter": None, "ausschnitt": "", "url": ""}]}
+
+
+def kurse_ohne_ereignis():
+    mit = kurse_s7()
+    def laden(t, tag):
+        k = mit(t, tag).copy()
+        k["split"] = 0.0
+        return k
+    return laden
+
+
+def _aptv_buchen(j, vorwarnungen):
+    kauf_vor_ex(j)
+    beleg = versant(0, BAR_S7)
+    beleg[0]["reportDate"] = "20260105"
+    pos = [Position("DU1", "CMCSA", 22, 28.13)]
+    erkennen_und_buchen(j, beleg, pos, ticker_je_conid=TAB)
+    km.bestaetigen(j, "CA:66", datetime(2026, 1, 6, 21, 0))
+    m = []
+    erg = km.buchen(j, ["fundamental_a"], pos, m, fx=FX, ticker_je_conid=TAB, jetzt=JETZT, schlusskurse=kurse_ohne_ereignis(),
+                    vorwarnungen=vorwarnungen)
+    return erg, m
+
+
+def test_aptv_muster_ex_tag_aus_vorwarnung(j):
+    """Kein Yahoo-Ereignis, Vorwarnung mit Verteilungstag Fr 02.01.2026 → Ex-Tag Mo 05.01.2026 (erster NYSE-Handelstag danach)."""
+    erg, m = _aptv_buchen(j, vorwarnung_cmcsa())
+    assert [b.ok for b in erg] == [True], m
+    text = next(x for x in m if "gebucht (fundamental_a)" in x)
+    assert "Schlusskursen am 2026-01-05 (Ex-Tag laut Vorwarnung 0001166691-25-000999" in text and "Tochter 5.45%" in text
+    z = j.zustand(km.ABSPALTUNGEN)["CA:66"]
+    assert z["anteil_tochter"] == pytest.approx(ANTEIL_S7) and z["ex_quelle"].startswith("Vorwarnung 0001166691-25-000999")
+
+
+@pytest.mark.parametrize("vorwarnungen", [None, {"stand": "2026-01-03T10:00:00", "eintraege": []}, vorwarnung_cmcsa("2025-12-01")])
+def test_aptv_muster_ohne_passende_vorwarnung_wartet(j, vorwarnungen):
+    erg, m = _aptv_buchen(j, vorwarnungen)
+    assert not erg[0].ok and "Ex-Tag nicht bestimmbar" in erg[0].text and "keine Vorwarnung" in erg[0].text
+
+
+def test_yahoo_ereignis_hat_vorrang_vor_vorwarnung(j):
+    kauf_vor_ex(j)
+    beleg = versant(0, BAR_S7)
+    beleg[0]["reportDate"] = "20260105"
+    erg, m = _s7_buchen(j, beleg, "CA:66")
+    assert erg[0].ok and j.zustand(km.ABSPALTUNGEN)["CA:66"]["ex_quelle"] == "Yahoo-Ereignis"

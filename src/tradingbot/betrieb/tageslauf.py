@@ -654,7 +654,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                     return _laden(t, nyse, "etf" if t.endswith(".DE") else "aktie_usd")
                 for bu in kapitalmassnahmen.buchen(journal, list(b["buecher"]), positionen, erg.meldungen, fx=fx, jetzt=jetzt,
                                                    technik_universum={e["ticker"] for e in kt["universum"]["etfs"]},
-                                                   schlusskurse=_schlusskurse, flex=flex):
+                                                   schlusskurse=_schlusskurse, flex=flex,
+                                                   vorwarnungen=_av.lies(_av.VORWARNUNGEN) if vorwarnung else None):
                     if bu.ok:
                         erg.sofort.append(bu.text)
             if stopp:
@@ -716,7 +717,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     from tradingbot.betrieb import kapitalmassnahmen as _km
     kurse_laden = _km.kurse_mit_massnahmen(kurse_laden, journal, erg.meldungen)
     try:                                                     # S6: Kursreihe der Mutter nach einer Abspaltung laut Flex
-        s6 = _av.kursreihe_mutter_pruefen(journal, kurse_laden, jetzt.date(), float(b.get("abspaltung_kursreihe_toleranz", 0.03)), bis=nyse)
+        s6 = _av.kursreihe_mutter_pruefen(journal, kurse_laden, jetzt.date(), float(b.get("abspaltung_kursreihe_toleranz", 0.03)), bis=nyse,
+                                          vorwarnungen=_av.lies(_av.VORWARNUNGEN) if vorwarnung else None)
         erg.meldungen += s6
         erg.sofort += s6
     except Exception as f:  # noqa: BLE001 – nur Meldung

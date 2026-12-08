@@ -533,7 +533,7 @@ def _cent_aufteilen(betraege: dict[str, float], summe: float) -> dict[str, float
 
 def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx: dict[str, float],
            ticker_je_conid: dict[int, str] | None = None, technik_universum=frozenset(), jetzt=None, schlusskurse=None,
-           flex=None) -> list[Buchung]:
+           flex=None, vorwarnungen=None) -> list[Buchung]:
     """Split, Reverse-Split und Tickerwechsel mit Flex-Beleg je Buch buchen (A2). Nur bei exakt passender Probe:
     - Verhältnis r aus der Beschreibung (Split) bzw. aus den Stückzahlen (Tickerwechsel), gegen die Flex-Stückzahlen geprüft;
     - Bücher vor dem Stichtag · r: ganze Stück exakt laut Flex, eine Spitze nur mit Barausgleich (Kasse ± 0,05);
@@ -541,7 +541,8 @@ def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx:
     Sonst nichts buchen: das Buch bleibt gestoppt (A1), Meldung. Im selben Schritt (eine Transaktion): Kurseinheiten ÷ r im
     Strategiezustand und in offenen Vorschlägen, Beleg an den Buchstopp hängen (Aufhebung, sobald der Abgleich sauber ist).
     `schlusskurse(ticker, ab_tag)`: Kursreihe (DataFrame mit `close` und `split`, Yahoo) für die Einstandsaufteilung einer
-    Abspaltung am Ex-Tag (A4, S7); `flex`: Flex-Abfrage, deren `bargeld()` den Barausgleich ohne ganze Tochter liefert (S7)."""
+    Abspaltung am Ex-Tag (A4, S7); `flex`: Flex-Abfrage, deren `bargeld()` den Barausgleich ohne ganze Tochter liefert (S7);
+    `vorwarnungen`: Stand der S5-Vorwarnung (Rückfall für den Ex-Tag ohne Yahoo-Ereignis)."""
     from tradingbot.betrieb import buchstopp
 
     tabelle = ticker_je_conid if ticker_je_conid is not None else _ticker_je_conid()
@@ -561,7 +562,7 @@ def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx:
             if k["status"] != "bestaetigt":
                 meldungen.append(f"{NAMEN[k['art']]} {k['beleg_id']}: wartet auf Bestätigung in der Oberfläche – Buch bleibt gestoppt")
                 continue
-            bu = (_buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse, _bargeld)
+            bu = (_buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse, _bargeld, vorwarnungen)
                   if k["art"] == "abspaltung" else _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen))
             if bu is not None:
                 ergebnisse.append(bu)
@@ -1160,8 +1161,9 @@ def _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
 # gesperrt, mit täglicher Erinnerung bis zur Übernahme; (7) Fundamental hält die Tochter bis zum nächsten Stichtag, danach
 # nach der Regel (wie Fremdtitel in A3). Format der IBKR-Beschreibung am ersten echten Beleg prüfen.
 # S7 (Jakob 08.12.2026): Ergibt der Bestand keine ganze Tochter-Aktie (CMCSA 22 Stück, 1 VSNT je 25 → 0,88), wird nur die
-# Einstandsaufteilung der Mutter und der Barausgleich gebucht. Barausgleich aus dem Beleg (Tochter-Zeile mit 0 Stück und
-# proceeds) oder, ohne Tochter-Zeile, aus genau einer Flex-Bargeldtransaktion „cash in lieu“/„fraction“ mit Bezug auf Mutter
+# Einstandsaufteilung der Mutter und der Barausgleich gebucht. Ohne Yahoo-Ereignis gilt der Ex-Tag aus der S5-Vorwarnung
+# (Verteilungstag aus 8-K/Form 10, Ex-Tag = erster NYSE-Handelstag danach, Quelle im Text); fehlt auch die, wartet die Buchung.
+# Barausgleich aus dem Beleg (Tochter-Zeile mit 0 Stück und proceeds) oder, ohne Tochter-Zeile, aus genau einer Flex-Bargeldtransaktion „cash in lieu“/„fraction“ mit Bezug auf Mutter
 # oder Tochter (Symbol, ISIN, Conid) und Datum −3 bis +10 Kalendertage um den Stichtag. Fehlt beides: Abbruch mit Meldung.
 
 POSTEN_ARTEN["einstand_aufteilung"] = "Einstandsaufteilung Abspaltung (Stück unverändert, zu prüfen)"
@@ -1243,21 +1245,41 @@ def rohkurs(kurse, d) -> float:
     return c * float(spaeter.prod()) if len(spaeter) else c
 
 
-def ex_tag_kurse(mutter, tochter, tag: str):
+def ex_tag_kurse(mutter, tochter, tag: str, rueckfall: tuple | None = None):
     """Ex-Tag und unbereinigte Schlusskurse für die Einstandsaufteilung (S7, Jakob 08.12.2026): Ex-Tag = Ereignis der
     Kursreihe der Mutter bis 3 Handelstage um den Stichtag des Belegs (wie `ereignisse_mit_flex`), nie der Stichtag selbst.
-    Gibt ((Ex-Tag, C_Mutter, C_Tochter), "") oder (None, Grund) zurück."""
+    Rückfall ohne Yahoo-Ereignis (APTV-Muster, Jakob 08.12.2026): `rueckfall` = (Ex-Tag, Quelle) aus der S5-Vorwarnung
+    (`abspaltung_vorwarnung.ex_tag_aus_vorwarnung`). Gibt ((Ex-Tag, C_Mutter, C_Tochter, Quelle), "") oder (None, Grund)."""
     from tradingbot.daten.kapitalmassnahmen_historie import ereignistag_nahe
 
     m, t = _als_rahmen(mutter), _als_rahmen(tochter)
     split = m["split"].fillna(0) if "split" in m.columns else pd.Series(0.0, index=m.index)
-    ex = ereignistag_nahe(m, split, tag)
+    ex, quelle = ereignistag_nahe(m, split, tag), "Yahoo-Ereignis"
+    if ex is None and rueckfall:
+        ex, quelle = pd.Timestamp(rueckfall[0]), str(rueckfall[1])
+        if ex not in m.index:
+            return None, f"kein Schlusskurs der Mutter am Ex-Tag {ex.date()} ({quelle})"
     if ex is None:
         return None, ("Ex-Tag nicht bestimmbar (kein Ereignis in der Kursreihe der Mutter bis 3 Handelstage um den Stichtag "
-                      f"{tag}, APTV-Muster)")
+                      f"{tag}, APTV-Muster, und keine Vorwarnung mit Verteilungstag)")
     if ex not in t.index:
-        return None, f"kein Schlusskurs der Tochter am Ex-Tag {ex.date()}"
-    return (ex, rohkurs(m, ex), rohkurs(t, ex)), ""
+        return None, f"kein Schlusskurs der Tochter am Ex-Tag {ex.date()} ({quelle})"
+    return (ex, rohkurs(m, ex), rohkurs(t, ex), quelle), ""
+
+
+def tochter_des_belegs(posten, mutter: str | None, beschreibung: str | None, tabelle: dict[int, str] | None = None) -> str | None:
+    """Tochter einer Abspaltung: Posten mit Stück > 0, sonst ein anderer Titel im Beleg, sonst aus der Beschreibung (S7)."""
+    mit = [p["ticker"] for p in posten if p["ticker"] and p["ticker"] != mutter and (p["stueck"] or 0) > 0]
+    if mit:
+        return mit[0]
+    andere = sorted({p["ticker"] for p in posten if p["ticker"] and p["ticker"] != mutter})
+    if len(andere) == 1:
+        return andere[0]
+    aus_text = tochter_aus_beschreibung(beschreibung)
+    if aus_text and not andere:
+        w = next((p["waehrung"] for p in posten if p["waehrung"]), "USD")
+        return ticker_fuer(None, aus_text[0], w, tabelle or {})
+    return None
 
 
 def erster_gemeinsamer_tag(mutter, tochter, ab: str):
@@ -1271,7 +1293,8 @@ def erster_gemeinsamer_tag(mutter, tochter, ab: str):
     return d, float(m.loc[d]), float(t.loc[d])
 
 
-def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse, bargeld=None) -> Buchung | None:
+def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse, bargeld=None,
+                       vorwarnungen=None) -> Buchung | None:
     """Abspaltung je Buch: Mutter bleibt, Tochter = floor(Stück · r) laut Flex, Spitze bar; Einstand nach Kursverhältnis am
     Ex-Tag. `bargeld()`: Flex-Bargeldtransaktionen (nur für den Barausgleich ohne ganze Tochter, S7)."""
     beleg, art, tag = k["beleg_id"], k["art"], k["tag"]
@@ -1383,13 +1406,17 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
         return nicht("Probe gegen IBKR: " + "; ".join(f"{t} Bücher danach {nachher[t]:g}, IBKR {ist.get(t, 0.0):g}" for t in abweichend))
     if schlusskurse is None:
         return nicht("keine Schlusskurse für die Einstandsaufteilung – Buchung wartet")
+    rueckfall = None
+    if vorwarnungen:                                                   # Ex-Tag aus der S5-Vorwarnung, falls Yahoo nichts führt
+        from tradingbot.betrieb.abspaltung_vorwarnung import ex_tag_aus_vorwarnung
+        rueckfall = ex_tag_aus_vorwarnung(vorwarnungen, mutter, tag)
     try:
-        gemeinsam, fehler = ex_tag_kurse(schlusskurse(mutter, tag), schlusskurse(tochter, tag), tag)
+        gemeinsam, fehler = ex_tag_kurse(schlusskurse(mutter, tag), schlusskurse(tochter, tag), tag, rueckfall)
     except Exception as f:  # noqa: BLE001 – ohne Kurs keine Aufteilung: warten, Buch bleibt gestoppt
         gemeinsam, fehler = None, type(f).__name__
     if gemeinsam is None:
         return nicht(f"Schlusskurse von {mutter} und {tochter} am Ex-Tag: {fehler} – Buchung wartet, Buch bleibt gestoppt")
-    tag_kurs, c_mutter, c_tochter = gemeinsam
+    tag_kurs, c_mutter, c_tochter, ex_quelle = gemeinsam
     anteil = r * c_tochter / (r * c_tochter + c_mutter)
     zustand_abs = dict(journal.zustand(ABSPALTUNGEN) or {})
     eintrag = dict(zustand_abs.get(beleg) or {})
@@ -1424,7 +1451,7 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
         kaeufe = journal.db.execute("SELECT substr(zeit, 1, 10) AS d, SUM(stueck) AS s FROM ausfuehrungen WHERE buch=? AND ticker=? AND "
                                     "richtung=1 AND substr(zeit, 1, 10) < ? GROUP BY d ORDER BY d", (b, mutter, tag)).fetchall()
         text = (f"{kopf} gebucht ({b}): {mutter} {s:g} Stück bleiben, {tochter} +{ganz} Stück (r = {r:g}); Einstand {w_alt:,.2f} {w_ein} "
-                f"aufgeteilt nach Schlusskursen am {tag_kurs.date()} (Ex-Tag, unbereinigt; {mutter} {c_mutter:,.2f}, {tochter} {c_tochter:,.2f}): "
+                f"aufgeteilt nach Schlusskursen am {tag_kurs.date()} (Ex-Tag laut {ex_quelle}, unbereinigt; {mutter} {c_mutter:,.2f}, {tochter} {c_tochter:,.2f}): "
                 f"Mutter {1 - anteil:.2%}, Tochter {anteil:.2%} → {tochter} {w_t:,.2f}, {mutter} {w_alt - w_ab:,.2f} {w_ein}; "
                 f"angeschafft {angeschafft or '–'} (Datum der Mutter, zu prüfen; Kaufposten der Mutter: "
                 + (", ".join(f"{z['d']} {z['s']:g} St." for z in kaeufe) or "–") + ")"
@@ -1438,7 +1465,7 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
         zeilen.append(f"{kopf}: Tochter {tochter} (Conid {p_t.get('conid') or '?'}) steht noch nicht in config/kontrakte.yaml – Buch läuft "
                       "weiter; ein Verkauf der Tochter bleibt gesperrt, bis Jakob die Conid übernommen hat")
     eintrag.update({"mutter": mutter, "tochter": tochter, "r": r, "kurstag": str(tag_kurs.date()), "c_mutter": c_mutter, "c_tochter": c_tochter,
-                    "anteil_tochter": anteil, "gebucht": jetzt_text, **({"barbuchung": barbuchung["id"]} if barbuchung else {})})
+                    "anteil_tochter": anteil, "ex_quelle": ex_quelle, "gebucht": jetzt_text, **({"barbuchung": barbuchung["id"]} if barbuchung else {})})
     zustand_abs[beleg] = eintrag
     zustaende = {ABSPALTUNGEN: zustand_abs}
     return _abschliessen(journal, k, mutter, tochter, r, vorher, posten_je_buch, zustaende, ereignisse, zeilen, meldungen, jetzt_text,

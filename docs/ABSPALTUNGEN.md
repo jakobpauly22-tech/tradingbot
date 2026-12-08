@@ -164,3 +164,20 @@ nicht belegt; deshalb Festlegung 5.
   - *Tests:* beide Varianten des Barausgleichs, Abbruch ohne Zeile und ohne Barbuchung (auch außerhalb des Fensters),
     zwei passende Barbuchungen, Stichtag 02.01. → 5,454 %, Rohkurs trotz späterem Split, ohne Yahoo-Ereignis wartet.
     Offen bis zum ersten echten Beleg: wie IBKR den Fall ohne ganze Tochter im Flex zeigt (Annahme beider Formen).
+  - *Nachtrag (Jakob 08.12.2026), Ex-Tag-Rückfall und S6:*
+    - Führt Yahoo kein Ereignis (APTV-Muster), gilt der Ex-Tag aus der S5-Vorwarnung: Vorwarnung zur Mutter mit
+      Verteilungstag höchstens 10 Tage um den Stichtag des Belegs (wie Regel 5), jüngste Einreichung, Ex-Tag = erster
+      NYSE-Handelstag nach dem Verteilungstag (`abspaltung_vorwarnung.ex_tag_aus_vorwarnung`, `ex_tag`). Die Quelle steht im
+      Buchungstext und im Zustand (`ex_quelle`: „Yahoo-Ereignis“ oder „Vorwarnung <Nummer> (…)“). Yahoo hat Vorrang. Erst ohne
+      passende Vorwarnung wartet die Buchung mit „Ex-Tag nicht bestimmbar“. Der Tageslauf reicht den Stand der Vorwarnung
+      durch (nur wenn die Vorwarnung aktiv ist, d. h. im Betriebsmodus).
+    - S6 (`kursreihe_mutter_pruefen`) rechnet die Erwartung (C_M + r·C_T)/C_M jetzt mit denselben Kursen wie die
+      Einstandsaufteilung: Schlusskurse am Ex-Tag selbst, unbereinigt (`km.ex_tag_kurse`), statt am ersten gemeinsamen
+      Handelstag. Die Tochter wird auch ohne ganze Stücke erkannt (`km.tochter_des_belegs`). Die Meldung zum APTV-Muster nennt
+      den Ex-Tag aus der Vorwarnung, falls vorhanden.
+    - Probe wie oben, zusätzlich APTV-Variante (Yahoo-Ereignis in der Kopie entfernt, nachgestellte Vorwarnung mit
+      Verteilungstag 02.01.2026 → Ex-Tag 05.01.2026): wieder 5,4543 %, CMCSA 509,19 USD, Kasse +35,70 USD, Quelle Vorwarnung.
+      S6 auf der Kopie: mit Yahoo-Ereignis keine Meldung (Faktor 1,067 gegen erwartet 1,0577, +0,9 %, Toleranz 3 %); im
+      APTV-Fall Meldung mit Ex-Tag 05.01.2026 laut Vorwarnung. Versiegelter Vergleich identisch (2 Quittungen).
+    - Tests: APTV-Muster mit Vorwarnung, ohne bzw. mit unpassender Vorwarnung wartet, Yahoo vor Vorwarnung, S6 am Ex-Tag mit
+      Rohkurs (späterer Split, Tochter mit Kurs vor dem Ex-Tag), S6-Meldung mit Ex-Tag der Vorwarnung.

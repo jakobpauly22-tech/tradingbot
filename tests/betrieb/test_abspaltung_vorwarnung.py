@@ -190,3 +190,33 @@ def test_rueckblick_mit_plaenen_ist_keine_ankuendigung():
     text = ("These Non-GAAP metrics do not include corporate overhead previously allocated to the EDS segment in periods prior to "
             "the spin-off. Management has implemented plans to substantially eliminate these costs following the spin-off.")
     assert av.ankuendigung(text) is None                                                # APTV, 8-K 03.11.2026 (Probe)
+
+
+def test_s6_ex_tag_und_rohkurs_wie_einstandsaufteilung(j):  # noqa: F811
+    """S6 seit 08.12.2026: Schlusskurse am Ex-Tag selbst (nicht der erste gemeinsame Tag danach), Mutter unbereinigt."""
+    kauf_usd(j, "fundamental_a", "CMCSA", 110, 30.0)
+    erkennen_und_buchen(j, versant(4, "14.00"), [Position("DU1", "VSNT", 4, 45.0)], ticker_je_conid=TAB)   # SO am 05.11.2026
+    tage = pd.bdate_range("2026-10-20", "2026-11-13")
+    m = pd.DataFrame({"close": 28.0, "split": 0.0}, index=tage)
+    m.loc[pd.Timestamp("2026-11-05"), "split"] = 1.0657
+    m.loc[pd.Timestamp("2026-11-10"), "split"] = 2.0                  # späterer Split: Yahoo halbiert alles davor
+    m.loc[m.index < "2026-11-10", "close"] = 14.0
+    t = pd.DataFrame({"close": 46.0, "split": 0.0}, index=tage[tage >= "2026-11-04"])   # Tochter schon vor dem Ex-Tag (when issued)
+    t.loc[pd.Timestamp("2026-11-04"), "close"] = 99.0
+    laden_ = lambda ticker, bis, art: {"CMCSA": m, "VSNT": t}[ticker]  # noqa: E731
+    assert av.kursreihe_mutter_pruefen(j, laden_, date(2026, 11, 12), 0.03) == []           # 28,00 roh: erwartet 1,0657
+    m.loc[pd.Timestamp("2026-11-05"), "split"] = 1.15
+    msg = av.kursreihe_mutter_pruefen(j, laden_, date(2026, 11, 12), 0.03)
+    assert len(msg) == 1 and "CMCSA 28.00 und VSNT 46.00 am Ex-Tag 05.11.2026 (unbereinigt)" in msg[0]
+
+
+def test_s6_aptv_muster_nennt_ex_tag_der_vorwarnung(j):  # noqa: F811
+    kauf_usd(j, "fundamental_a", "CMCSA", 110, 30.0)
+    erkennen_und_buchen(j, versant(4, "14.00"), [Position("DU1", "VSNT", 4, 45.0)], ticker_je_conid=TAB)   # SO am 05.11.2026
+    stand = {"stand": "2026-11-04T10:00:00", "eintraege": [
+        {"schluessel": "X-1", "cik": 1, "symbol": "CMCSA", "quelle": "8-K der Mutter", "form": "8-K", "filed": "2026-10-20",
+         "termin": "2026-11-04", "tochter": None, "ausschnitt": "", "url": ""}]}
+    msg = av.kursreihe_mutter_pruefen(j, laden({}), date(2026, 11, 10), 0.05, vorwarnungen=stand)
+    assert len(msg) == 1 and "APTV-Muster" in msg[0] and "Ex-Tag 05.11.2026 (Vorwarnung X-1" in msg[0]
+    assert av.ex_tag_aus_vorwarnung(stand, "CMCSA", "2026-11-05")[0] == date(2026, 11, 5)
+    assert av.ex_tag_aus_vorwarnung(stand, "CMCSA", "2026-12-05") is None and av.ex_tag_aus_vorwarnung(stand, "IP", "2026-11-05") is None

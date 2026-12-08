@@ -309,6 +309,21 @@ def ex_tag(termin) -> date:
     return d
 
 
+def ex_tag_aus_vorwarnung(stand: dict | None, symbol: str, tag) -> tuple[date, str] | None:
+    """Rückfall für den Ex-Tag einer gebuchten Abspaltung ohne Yahoo-Ereignis (APTV-Muster, Jakob 08.12.2026): Vorwarnungen
+    zur Mutter mit Verteilungstag höchstens FLEX_FENSTER_TAGE um den Stichtag des Belegs (wie Regel 5), die jüngste
+    Einreichung; Ex-Tag nach `ex_tag` (erster NYSE-Handelstag nach dem Verteilungstag). Gibt (Ex-Tag, Quelle) oder None."""
+    stichtag = pd.Timestamp(tag).date()
+    passend = [e for e in (stand or {}).get("eintraege", []) if e.get("symbol") == symbol and e.get("termin")
+               and abs((date.fromisoformat(e["termin"]) - stichtag).days) <= FLEX_FENSTER_TAGE]
+    if not passend:
+        return None
+    e = max(passend, key=lambda x: (x["filed"], x["termin"]))
+    ex = ex_tag(e["termin"])
+    return ex, (f"Vorwarnung {e['schluessel']} ({e['quelle']} {e['form']} vom {pd.Timestamp(e['filed']):%d.%m.%Y}, Verteilungstag "
+                f"{pd.Timestamp(e['termin']):%d.%m.%Y}, Ex-Tag = erster NYSE-Handelstag danach)")
+
+
 def xetra_tage_nach(tag: date, heute: date) -> int:
     from tradingbot.betrieb.kalender import ist_handelstag
 
@@ -381,8 +396,9 @@ def regel5(journal, buecher: list[str], stand: dict | None, ziele: dict | None, 
     return aus
 
 
-def kursreihe_mutter_pruefen(journal, kurse_laden, heute: date, toleranz: float, *, bis=None) -> list[str]:
-    """S6: Meldungen zu Abspaltungen laut Flex (erkannt oder gebucht, Stichtag in den letzten 30 Tagen)."""
+def kursreihe_mutter_pruefen(journal, kurse_laden, heute: date, toleranz: float, *, bis=None, vorwarnungen=None) -> list[str]:
+    """S6: Meldungen zu Abspaltungen laut Flex (erkannt oder gebucht, Stichtag in den letzten 30 Tagen). Seit 08.12.2026
+    (Jakob) mit demselben Ex-Tag und denselben unbereinigten Kursen wie die Einstandsaufteilung (`km.ex_tag_kurse`)."""
     from tradingbot.betrieb import kapitalmassnahmen as km
     from tradingbot.daten.kapitalmassnahmen_historie import ereignistag_nahe
 
@@ -394,7 +410,7 @@ def kursreihe_mutter_pruefen(journal, kurse_laden, heute: date, toleranz: float,
         mutter_info = km.mutter_aus_beschreibung(k["beschreibung"])
         posten = journal.massnahme_posten(k["beleg_id"])
         mutter = next((p["ticker"] for p in posten if mutter_info and p["symbol"] == mutter_info[0] and p["ticker"]), None)
-        tochter = next((p["ticker"] for p in posten if p["ticker"] and p["ticker"] != mutter and (p["stueck"] or 0) > 0), None)
+        tochter = km.tochter_des_belegs(posten, mutter, k["beschreibung"])
         r = km.abspaltung_verhaeltnis(k["beschreibung"])
         kopf = f"Kursreihe der Mutter {mutter or '?'} (Abspaltung {k['beleg_id']} am {pd.Timestamp(k['tag']):%d.%m.%Y})"
         if not mutter:
@@ -410,21 +426,23 @@ def kursreihe_mutter_pruefen(journal, kurse_laden, heute: date, toleranz: float,
         if tag is None:
             if int(km_kurse.index.searchsorted(pd.Timestamp(k["tag"]))) >= len(km_kurse.index):
                 continue                                                  # Ex-Tag noch nicht in der Reihe
+            rf = ex_tag_aus_vorwarnung(vorwarnungen, mutter, k["tag"]) if vorwarnungen else None
             aus.append(f"{kopf}: ohne Yahoo-Ereignis bis 3 Handelstage um den Stichtag (APTV-Muster) – Buchwert, Marktwert und "
-                       "VaR mit Scheinverlust am Ex-Tag; keine Bereinigung (Festlegung 6)")
+                       "VaR mit Scheinverlust am Ex-Tag" + (f" {rf[0]:%d.%m.%Y} ({rf[1]})" if rf else "")
+                       + "; keine Bereinigung (Festlegung 6)")
             continue
         f = float(split.loc[tag])
         if r is None or not tochter:
             aus.append(f"{kopf}: Yahoo-Ereignis am {tag:%d.%m.%Y} Faktor {f:g}; Verhältnis oder Tochter nicht lesbar – nicht prüfbar")
             continue
         try:
-            gemeinsam = km.erster_gemeinsamer_tag(km_kurse["close"], kurse_laden(tochter, bis or heute, "aktie_usd")["close"], str(tag.date()))
+            gemeinsam, grund = km.ex_tag_kurse(km_kurse, kurse_laden(tochter, bis or heute, "aktie_usd"), k["tag"])
         except Exception as fe:  # noqa: BLE001
-            gemeinsam, _ = None, fe
+            gemeinsam, grund = None, type(fe).__name__
         if gemeinsam is None:
-            aus.append(f"{kopf}: Yahoo-Ereignis am {tag:%d.%m.%Y} Faktor {f:g}; keine gemeinsamen Schlusskurse mit {tochter} – nicht prüfbar")
+            aus.append(f"{kopf}: Yahoo-Ereignis am {tag:%d.%m.%Y} Faktor {f:g}; keine Schlusskurse am Ex-Tag ({grund}) – nicht prüfbar")
             continue
-        d, c_m, c_t = gemeinsam
+        d, c_m, c_t, _ = gemeinsam
         s = 1.0
         for sp in splits:
             if mutter in sp["titel"] and abs((pd.Timestamp(sp["tag"]) - pd.Timestamp(k["tag"])).days) <= 3:
@@ -433,6 +451,6 @@ def kursreihe_mutter_pruefen(journal, kurse_laden, heute: date, toleranz: float,
         abw = f / erwartet - 1
         if abs(abw) > toleranz:
             aus.append(f"{kopf}: Yahoo-Faktor {f:g} am {tag:%d.%m.%Y} unplausibel – erwartet {erwartet:.4g} aus Schlusskursen "
-                       f"{mutter} {c_m:.2f} und {tochter} {c_t:.2f} am {d:%d.%m.%Y}, r {r:g}" + (f", Split {s:g}" if s != 1 else "")
+                       f"{mutter} {c_m:.2f} und {tochter} {c_t:.2f} am Ex-Tag {d:%d.%m.%Y} (unbereinigt), r {r:g}" + (f", Split {s:g}" if s != 1 else "")
                        + f" (Abweichung {abw:+.1%}, Toleranz {toleranz:.0%}); keine Bereinigung (Festlegung 6)")
     return aus
