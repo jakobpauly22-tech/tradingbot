@@ -650,11 +650,11 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             if not stopp:                                  # Kapitalmaßnahmen erkennen und melden (A1, 12.11.2026)
                 kapitalmassnahmen.erkennen(journal, list(b["buecher"]), flex, erg.meldungen)
                 # Split, Reverse-Split, Tickerwechsel mit Flex-Beleg buchen, nur bei exakt passender Probe (A2, 12.11.2026)
-                def _schlusskurse(t, ab, _laden=kurse_laden):          # Einstandsaufteilung einer Abspaltung (A4)
-                    return _laden(t, nyse, "etf" if t.endswith(".DE") else "aktie_usd")["close"]
+                def _schlusskurse(t, ab, _laden=kurse_laden):          # Einstandsaufteilung einer Abspaltung (A4, S7: close + split)
+                    return _laden(t, nyse, "etf" if t.endswith(".DE") else "aktie_usd")
                 for bu in kapitalmassnahmen.buchen(journal, list(b["buecher"]), positionen, erg.meldungen, fx=fx, jetzt=jetzt,
                                                    technik_universum={e["ticker"] for e in kt["universum"]["etfs"]},
-                                                   schlusskurse=_schlusskurse):
+                                                   schlusskurse=_schlusskurse, flex=flex):
                     if bu.ok:
                         erg.sofort.append(bu.text)
             if stopp:

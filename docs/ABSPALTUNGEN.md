@@ -78,7 +78,7 @@ Der Betriebsteil muss vor dem Quartalsstichtag **04.01.2027** fertig sein.
 | S1 | Di 08.12.2026 | L3: Werkzeug (nur lesend) listet Betriebs-Ereignisse ab 2025 ohne geprüfte Einordnung mit SEC-Verhältnis und 8-K-Fundstelle; Jakob ordnet ein; Einträge mit `geprueft: true` und Quelle; TRESOR_BEKANNT | Jakobs Einordnung je Fall |
 | S4 | Mi 09.12.2026 | L1: Flex-Beleg SO (erkannt oder gebucht) als Abspaltung (s = 1) in `ereignisse_mit_flex`; Tests; Handrechnung Marktwert CMCSA am 15.01.2026 (Deckblatt 10-Q Okt. 2025: alt C·A·1,067, neu C·A) mit Historie-Eintrag und mit Flex-Beleg | Handrechnung, `bewertung_vergleich.py` versiegelt |
 | S5 + S6 | Do 10.12.2026 | S5: Vorwarnung Abspaltung (Teil von A5): wöchentlicher SEC-Abruf (Form 10-12B/10-12G der Tochter, 8-K der Mutter) für Bestand und Top 40, Meldung im Tageslauf; Regel 5. S6: Meldung „Kursreihe der Mutter ohne oder mit unplausiblem Yahoo-Ereignis“ nach gebuchter Abspaltung (APTV-/HON-Muster) | Tests (IP-Fall) |
-| S7 | Fr 11.12.2026 | Abnahme A4: Handrechnung CMCSA/VSNT (22 Stück, 1 VSNT je 25 CMCSA, Schlusskurse 05.01.2026, nachgestellter Flex-Beleg) gegen den Code; Probe auf einer Journal-Kopie ohne Fenster; versiegelter Vergleich, Quittungen nur wo einzeln erklärt | Handrechnung = Code |
+| S7 | Fr 11.12.2026 (erledigt 08.12.2026) | Abnahme A4: Handrechnung CMCSA/VSNT (22 Stück, 1 VSNT je 25 CMCSA, Schlusskurse 05.01.2026, nachgestellter Flex-Beleg) gegen den Code; Probe auf einer Journal-Kopie ohne Fenster; versiegelter Vergleich, Quittungen nur wo einzeln erklärt | Handrechnung = Code |
 | S2/S3 | KW 51 (14.–18.12.2026) | S2: Suche nach Festlegung 3, Bericht, Liste an Jakob, nichts korrigiert. S3 nur bei belegten Treffern mit Wirkung: Datenkorrektur (keine neue Variante), Vergleichslauf gegen die c3-Basis, Bericht, `daten/fundamental/varianten.csv` | Liste; Vergleich |
 | S8 | 28.–30.12.2026 | Vorlauf für den 04.01.2027: S5 einmal scharf, Liste ungeklärter Ereignisse der Top 40 (Festlegung 4), Puffer | Liste leer oder eingeordnet |
 
@@ -139,3 +139,28 @@ nicht belegt; deshalb Festlegung 5.
     Rückblicke); danach geschärft, je ein Test. Gegenprobe mit IP als Ziel: 8-K 23.11.2026 (0001628280-26-075360) erkannt,
     erwarteter Verteilungstag 07.12.2026.
   - *Abschnitt in `docs/BETRIEB.md`* „Vorwarnung Abspaltung und Kursreihe der Mutter“ (Jakob 07.12.2026).
+- **S7 (08.12.2026, Abnahme A4):**
+  - *Handrechnung* (Buch A, 22 CMCSA, Einstand 538,56 USD = 22 × 24,48, 483,23 € inkl. Gebühr): r = 1/25 = 0,04,
+    Tochter 22 × 0,04 = 0,88 → 0 ganze VSNT, Spitze 0,88 bar (angenommen 0,88 × 40,57 = 35,70 USD; der echte Betrag
+    steht im Beleg). Ex-Tag 05.01.2026 (Yahoo-Faktor 1,067), Schluss CMCSA 28,13, VSNT 40,57 USD:
+    Anteil Tochter = 0,04 · 40,57 / (0,04 · 40,57 + 28,13) = 1,6228 / 29,7528 = 5,454 %. Einstand auf die Tochter
+    29,37 USD (26,36 €), geht mit der verkauften Spitze ab; CMCSA danach 22 Stück, 509,19 USD (456,87 €); Kasse +35,70 USD.
+  - *Erster Abgleich mit dem Code:* abweichend. Der Code fand ohne Tochter-Zeile mit Stück keine Tochter („keine Tochter im
+    Beleg“), das Buch wäre gestoppt geblieben. Nebenbefund: Mit Stichtag 02.01. im Beleg hätte er die Kurse vom 02.01.
+    genommen (CMCSA rückwirkend um 1,067 bereinigt, VSNT nicht) und 6,31 % statt 5,454 % aufgeteilt.
+  - *Änderung (Jakob 08.12.2026):* (1) Keine ganze Tochter: Einstandsaufteilung und Barausgleich werden gebucht; Barbetrag
+    aus der Tochter-Zeile mit 0 Stück oder, ohne Tochter-Zeile, aus genau einer Flex-Bargeldtransaktion „cash in lieu“
+    (o. ä.) mit Bezug auf die Abspaltung im Fenster −3 bis +10 Kalendertage um den Stichtag (`barausgleich_aus_bargeld`,
+    Tochter aus der Beschreibung); fehlt beides, Abbruch wie bisher. (2) Einstandsaufteilung immer am Ex-Tag = Yahoo-Ereignis
+    der Mutter bis 3 Handelstage um den Stichtag (`ex_tag_kurse`, wie `ereignisse_mit_flex`), Kurse unbereinigt (`rohkurs`:
+    close mal spätere Faktoren). Ohne Yahoo-Ereignis (APTV-Muster) wartet die Buchung mit Meldung, Buch bleibt gestoppt
+    (Festlegung 5: keine Werte von Hand). Tageslauf reicht die Kursreihe mit `split` und die Flex-Abfrage durch.
+  - *Probe* (Journal-Kopie im Scratchpad, Kauf in der Kopie auf 30.12.2025 vorverlegt, Kurse aus der Probe-Schicht
+    `daten/betrieb/probe/abspaltungen_s7`, ohne Oberfläche): drei nachgestellte Belege (Tochter-Zeile 0 Stück mit
+    Barbetrag; nur Mutter-Zeile plus Bargeld „VSNT(US92536B1052) CASH IN LIEU OF FRACTIONAL SHARES“; Tochter-Zeile mit
+    Stichtag 02.01.) ergeben je: Kurstag 05.01.2026, Anteil 5,4543 %, CMCSA 22 Stück 509,19 USD / 456,87 €, Kasse +35,70 USD.
+    **Handrechnung = Code.**
+  - *Versiegelter Vergleich* vor und nach der Änderung: identisch, 397 Firmen, 2 quittierte Abweichungen (CLX, HON).
+  - *Tests:* beide Varianten des Barausgleichs, Abbruch ohne Zeile und ohne Barbuchung (auch außerhalb des Fensters),
+    zwei passende Barbuchungen, Stichtag 02.01. → 5,454 %, Rohkurs trotz späterem Split, ohne Yahoo-Ereignis wartet.
+    Offen bis zum ersten echten Beleg: wie IBKR den Fall ohne ganze Tochter im Flex zeigt (Annahme beider Formen).

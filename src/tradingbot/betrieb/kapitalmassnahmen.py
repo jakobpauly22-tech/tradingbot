@@ -532,14 +532,16 @@ def _cent_aufteilen(betraege: dict[str, float], summe: float) -> dict[str, float
 
 
 def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx: dict[str, float],
-           ticker_je_conid: dict[int, str] | None = None, technik_universum=frozenset(), jetzt=None, schlusskurse=None) -> list[Buchung]:
+           ticker_je_conid: dict[int, str] | None = None, technik_universum=frozenset(), jetzt=None, schlusskurse=None,
+           flex=None) -> list[Buchung]:
     """Split, Reverse-Split und Tickerwechsel mit Flex-Beleg je Buch buchen (A2). Nur bei exakt passender Probe:
     - Verhältnis r aus der Beschreibung (Split) bzw. aus den Stückzahlen (Tickerwechsel), gegen die Flex-Stückzahlen geprüft;
     - Bücher vor dem Stichtag · r: ganze Stück exakt laut Flex, eine Spitze nur mit Barausgleich (Kasse ± 0,05);
     - nach der Buchung Bücher = IBKR-Position, je Titel ganzzahlig exakt.
     Sonst nichts buchen: das Buch bleibt gestoppt (A1), Meldung. Im selben Schritt (eine Transaktion): Kurseinheiten ÷ r im
     Strategiezustand und in offenen Vorschlägen, Beleg an den Buchstopp hängen (Aufhebung, sobald der Abgleich sauber ist).
-    `schlusskurse(ticker, ab_tag)`: Schlusskurse ab dem Tag (pd.Series) für die Einstandsaufteilung einer Abspaltung (A4)."""
+    `schlusskurse(ticker, ab_tag)`: Kursreihe (DataFrame mit `close` und `split`, Yahoo) für die Einstandsaufteilung einer
+    Abspaltung am Ex-Tag (A4, S7); `flex`: Flex-Abfrage, deren `bargeld()` den Barausgleich ohne ganze Tochter liefert (S7)."""
     from tradingbot.betrieb import buchstopp
 
     tabelle = ticker_je_conid if ticker_je_conid is not None else _ticker_je_conid()
@@ -547,12 +549,19 @@ def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx:
     jetzt_text = (jetzt or datetime.now()).replace(tzinfo=None).isoformat(timespec="seconds")
     ergebnisse: list[Buchung] = []
     arten = (*BUCHBAR, *BESTAETIGUNG)
+    _bargeld_zeilen: list = []
+
+    def _bargeld() -> list[dict]:                                  # Flex-Bargeld höchstens einmal je Lauf abrufen (S7)
+        if not _bargeld_zeilen:
+            laden = getattr(flex, "bargeld", None) if flex is not None else None
+            _bargeld_zeilen.append(list(laden()[0]) if laden is not None else [])
+        return _bargeld_zeilen[0]
     for k in journal.massnahmen(f"buch=? AND art IN ({', '.join('?' * len(arten))}) AND status IN (?, ?)", (KONTO, *arten, *OFFEN)):
         if k["art"] in BESTAETIGUNG:                               # A3: erst nach Jakobs Bestätigung, im nächsten Tageslauf
             if k["status"] != "bestaetigt":
                 meldungen.append(f"{NAMEN[k['art']]} {k['beleg_id']}: wartet auf Bestätigung in der Oberfläche – Buch bleibt gestoppt")
                 continue
-            bu = (_buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse)
+            bu = (_buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse, _bargeld)
                   if k["art"] == "abspaltung" else _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen))
             if bu is not None:
                 ergebnisse.append(bu)
@@ -1139,7 +1148,9 @@ def _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
 # === A4 (Jakob 13.11.2026): Abspaltung (SO) nach Bestätigung ==================================================================
 #
 # Entscheidungen: (1) Bestätigungspflicht wie A3; gebucht im nächsten Tageslauf, nur bei exakt passender Probe; (2) Einstand
-# der Mutter aufgeteilt nach den Schlusskursen am ersten gemeinsamen Handelstag ab dem Stichtag:
+# der Mutter aufgeteilt nach den Schlusskursen am Ex-Tag (Abspaltungen S7, Jakob 08.12.2026: erster Handelstag der Mutter ex
+# = Ereignis der Yahoo-Kursreihe bis 3 Handelstage um den Stichtag des Belegs, nie ein früherer Stichtag aus dem Beleg; Kurse
+# unbereinigt, d. h. ohne spätere rückwirkende Yahoo-Faktoren):
 #     Anteil Tochter = r · C_Tochter / (r · C_Tochter + C_Mutter),   r = Tochter-Aktien je Mutter-Aktie;
 # (3) Anschaffungsdatum der Tochter = Datum der Mutterposten („zu prüfen“). Das Journal führt den Einstand als gleitenden
 # Durchschnitt mit dem Tag des ersten Kaufs; die Kaufposten der Mutter stehen im Buchungstext; (4) Form 8937 des
@@ -1148,6 +1159,10 @@ def _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
 # (6) Tochter ohne Conid in config/kontrakte.yaml: nur melden, Buch läuft weiter; steht ein Verkauf an, ist nur dieser Titel
 # gesperrt, mit täglicher Erinnerung bis zur Übernahme; (7) Fundamental hält die Tochter bis zum nächsten Stichtag, danach
 # nach der Regel (wie Fremdtitel in A3). Format der IBKR-Beschreibung am ersten echten Beleg prüfen.
+# S7 (Jakob 08.12.2026): Ergibt der Bestand keine ganze Tochter-Aktie (CMCSA 22 Stück, 1 VSNT je 25 → 0,88), wird nur die
+# Einstandsaufteilung der Mutter und der Barausgleich gebucht. Barausgleich aus dem Beleg (Tochter-Zeile mit 0 Stück und
+# proceeds) oder, ohne Tochter-Zeile, aus genau einer Flex-Bargeldtransaktion „cash in lieu“/„fraction“ mit Bezug auf Mutter
+# oder Tochter (Symbol, ISIN, Conid) und Datum −3 bis +10 Kalendertage um den Stichtag. Fehlt beides: Abbruch mit Meldung.
 
 POSTEN_ARTEN["einstand_aufteilung"] = "Einstandsaufteilung Abspaltung (Stück unverändert, zu prüfen)"
 ABSPALTUNGEN = "_abspaltungen"          # Zustandsschlüssel: gebuchte Aufteilung und Form 8937 je Beleg
@@ -1165,6 +1180,86 @@ def abspaltung_verhaeltnis(beschreibung: str | None) -> float | None:
     return float(m.group(1)) / float(m.group(2)) if m and float(m.group(2)) > 0 else None
 
 
+def tochter_aus_beschreibung(beschreibung: str | None) -> tuple[str, str | None] | None:
+    """„… SPINOFF 1 FOR 25 (VSNT, VERSANT MEDIA GROUP INC, US92536B1052)“ → („VSNT“, „US92536B1052“)."""
+    m = re.search(r"SPIN-?\s*OFF\s+[\d.]+\s+FOR\s+[\d.]+\s*\(([^)]*)\)", str(beschreibung or ""), re.IGNORECASE)
+    if not m:
+        return None
+    teile = [t.strip() for t in m.group(1).split(",") if t.strip()]
+    if not teile:
+        return None
+    isin = teile[-1] if len(teile) > 1 and re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", teile[-1]) else None
+    return teile[0], isin
+
+
+LIEU = re.compile(r"IN\s+LIEU|FRACTION", re.IGNORECASE)
+BARAUSGLEICH_FENSTER = (-3, 10)        # Kalendertage um den Stichtag des Belegs (S7)
+
+
+def barausgleich_aus_bargeld(zeilen: list[dict], *, symbole: set[str], isins: set[str], conids: set[int], tag: str,
+                             schon: set[str] = frozenset()) -> list[dict]:
+    """Flex-Bargeldtransaktionen „cash in lieu“ (o. ä.) zu einer Abspaltung (S7): Beschreibung mit „in lieu“ oder „fraction“,
+    keine Dividenden-Ersatzzahlung, Bezug über Symbol, ISIN oder Conid (Feld oder Wort in der Beschreibung), Datum im
+    Fenster −3 bis +10 Kalendertage um den Stichtag, Betrag > 0, nicht schon für einen anderen Beleg verwendet."""
+    von = (pd.Timestamp(tag) + pd.Timedelta(days=BARAUSGLEICH_FENSTER[0])).date().isoformat()
+    bis = (pd.Timestamp(tag) + pd.Timedelta(days=BARAUSGLEICH_FENSTER[1])).date().isoformat()
+    woerter = {w for w in symbole | isins if w}
+    aus = []
+    for z in zeilen:
+        if (z.get("levelOfDetail") or "DETAIL").upper() not in ("DETAIL", ""):
+            continue
+        text = (z.get("description") or "").upper()
+        if not LIEU.search(text) or "DIVIDEND" in text or "Dividend" in (z.get("type") or ""):
+            continue
+        cid = str(z.get("conid") or "").strip()
+        bezug = ((z.get("symbol") or "").strip() in woerter or (z.get("isin") or "").strip() in woerter
+                 or (cid.isdigit() and int(cid) in conids)
+                 or any(re.search(rf"(?<![A-Z0-9]){re.escape(w.upper())}(?![A-Z0-9])", text) for w in woerter))
+        d = _tag(z.get("dateTime")) or _tag(z.get("settleDate")) or _tag(z.get("reportDate"))
+        tid = str(z.get("transactionID") or "").strip() or f"{d}:{text[:40]}"
+        if not bezug or not d or not von <= d <= bis or _zahl(z.get("amount")) <= 0 or tid in schon:
+            continue
+        aus.append({"id": tid, "tag": d, "waehrung": (z.get("currency") or "").strip() or "USD", "betrag": _zahl(z.get("amount")),
+                    "text": (z.get("description") or "").strip()})
+    return aus
+
+
+def _als_rahmen(kurse) -> pd.DataFrame:
+    k = kurse.to_frame("close") if isinstance(kurse, pd.Series) else kurse
+    k = k.sort_index()
+    return k[k["close"].notna() & (k["close"] > 0)]
+
+
+def rohkurs(kurse, d) -> float:
+    """Unbereinigter Schlusskurs am Tag d (S7): Yahoo-`close` ist rückwirkend um spätere Ereignisse bereinigt, also
+    C_roh(d) = close(d) · Π f_e für alle Ereignisse e nach d (Spalte `split`, Faktor > 0). Das Ereignis am Tag d selbst
+    zählt nicht (an seinem Tag ist der Kurs schon ex)."""
+    k = _als_rahmen(kurse)
+    c = float(k.at[pd.Timestamp(d), "close"])
+    if "split" not in k.columns:
+        return c
+    split = k["split"].fillna(0)
+    spaeter = split[(split.index > pd.Timestamp(d)) & (split > 0)]
+    return c * float(spaeter.prod()) if len(spaeter) else c
+
+
+def ex_tag_kurse(mutter, tochter, tag: str):
+    """Ex-Tag und unbereinigte Schlusskurse für die Einstandsaufteilung (S7, Jakob 08.12.2026): Ex-Tag = Ereignis der
+    Kursreihe der Mutter bis 3 Handelstage um den Stichtag des Belegs (wie `ereignisse_mit_flex`), nie der Stichtag selbst.
+    Gibt ((Ex-Tag, C_Mutter, C_Tochter), "") oder (None, Grund) zurück."""
+    from tradingbot.daten.kapitalmassnahmen_historie import ereignistag_nahe
+
+    m, t = _als_rahmen(mutter), _als_rahmen(tochter)
+    split = m["split"].fillna(0) if "split" in m.columns else pd.Series(0.0, index=m.index)
+    ex = ereignistag_nahe(m, split, tag)
+    if ex is None:
+        return None, ("Ex-Tag nicht bestimmbar (kein Ereignis in der Kursreihe der Mutter bis 3 Handelstage um den Stichtag "
+                      f"{tag}, APTV-Muster)")
+    if ex not in t.index:
+        return None, f"kein Schlusskurs der Tochter am Ex-Tag {ex.date()}"
+    return (ex, rohkurs(m, ex), rohkurs(t, ex)), ""
+
+
 def erster_gemeinsamer_tag(mutter, tochter, ab: str):
     """Erster Handelstag ab `ab` mit Schlusskurs beider Titel: (Tag, Schluss Mutter, Schluss Tochter) oder None."""
     m, t = mutter.dropna(), tochter.dropna()
@@ -1176,8 +1271,9 @@ def erster_gemeinsamer_tag(mutter, tochter, ab: str):
     return d, float(m.loc[d]), float(t.loc[d])
 
 
-def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse) -> Buchung | None:
-    """Abspaltung je Buch: Mutter bleibt, Tochter = floor(Stück · r) laut Flex, Spitze bar; Einstand nach Kursverhältnis."""
+def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse, bargeld=None) -> Buchung | None:
+    """Abspaltung je Buch: Mutter bleibt, Tochter = floor(Stück · r) laut Flex, Spitze bar; Einstand nach Kursverhältnis am
+    Ex-Tag. `bargeld()`: Flex-Bargeldtransaktionen (nur für den Barausgleich ohne ganze Tochter, S7)."""
     beleg, art, tag = k["beleg_id"], k["art"], k["tag"]
     kopf = f"{NAMEN[art]} {beleg}"
     roh = [dict(p) for p in journal.massnahme_posten(beleg)]
@@ -1213,11 +1309,45 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
     if abs(stueck_je.get(mutter, 0.0)) > 1e-9:
         return nicht(f"Stückzahl von {mutter} ändert sich laut Flex ({stueck_je[mutter]:+g}) – keine reine Abspaltung, bitte prüfen")
     neue = sorted(t for t, s in stueck_je.items() if s > 0 and t != mutter)
-    if len(neue) != 1:
-        return nicht("keine Tochter im Beleg" if not neue else f"mehrere neue Titel im Beleg ({', '.join(neue)})")
-    tochter = neue[0]
+    if len(neue) > 1:
+        return nicht(f"mehrere neue Titel im Beleg ({', '.join(neue)})")
+    barbuchung = None
+    if neue:
+        tochter = neue[0]
+    else:                                                              # S7: keine ganze Tochter-Aktie im Beleg
+        r0 = abspaltung_verhaeltnis(k["beschreibung"])
+        if r0 is None or int(math.floor(sum(vorher.values()) * r0 + 1e-9)) != 0:
+            return nicht("keine Tochter im Beleg")
+        andere = sorted({p["ticker"] for p in roh if p["ticker"] and p["ticker"] != mutter})
+        if len(andere) > 1:
+            return nicht(f"mehrere andere Titel im Beleg ({', '.join(andere)}), keine mit Stück")
+        aus_text = tochter_aus_beschreibung(k["beschreibung"])
+        w_beleg = next((p["waehrung"] for p in roh if p["waehrung"]), "USD")
+        tochter = andere[0] if andere else (ticker_fuer(None, aus_text[0], w_beleg, tabelle) if aus_text else None)
+        if not tochter:
+            return nicht("keine Tochter im Beleg")
+        if not bar:                                                    # ohne Tochter-Zeile: Barbuchung „cash in lieu“ aus Flex
+            zeilen_bar = []
+            if bargeld is not None:
+                try:
+                    zeilen_bar = bargeld()
+                except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: warten, Buch bleibt gestoppt
+                    return nicht(f"Flex-Bargeld nicht abrufbar ({type(f).__name__}) – Buchung wartet")
+            schon = {str((e or {}).get("barbuchung") or "") for b_id, e in (journal.zustand(ABSPALTUNGEN) or {}).items() if b_id != beleg}
+            treffer = barausgleich_aus_bargeld(
+                zeilen_bar, symbole={mutter, tochter} | ({aus_text[0]} if aus_text else set()) | {p["symbol"] for p in roh if p["symbol"]},
+                isins={i for i in [mutter_info[1], aus_text[1] if aus_text else None, *(p["isin"] for p in roh)] if i},
+                conids={int(p["conid"]) for p in roh if p["conid"]}, tag=tag, schon=schon - {""})
+            if not treffer:
+                return nicht("keine Tochter im Beleg und keine Barbuchung „cash in lieu“ mit Bezug auf die Abspaltung im Fenster "
+                             f"{BARAUSGLEICH_FENSTER[0]:+d} bis {BARAUSGLEICH_FENSTER[1]:+d} Tage um {tag}")
+            if len(treffer) > 1:
+                return nicht("mehrere Barbuchungen „cash in lieu“ passen (" + ", ".join(f"{x['id']} {x['betrag']:,.2f} {x['waehrung']}"
+                                                                                         for x in treffer) + ")")
+            barbuchung = treffer[0]
+            bar = {barbuchung["waehrung"]: barbuchung["betrag"]}
     alt_konto = sum(vorher.values())
-    neu_konto = stueck_je[tochter]
+    neu_konto = stueck_je.get(tochter, 0.0)
     if abs(neu_konto - round(neu_konto)) > 1e-9:
         return nicht(f"Stückzahl der Tochter laut Flex nicht ganzzahlig ({neu_konto:g})")
     neu_konto = int(round(neu_konto))
@@ -1253,13 +1383,12 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
         return nicht("Probe gegen IBKR: " + "; ".join(f"{t} Bücher danach {nachher[t]:g}, IBKR {ist.get(t, 0.0):g}" for t in abweichend))
     if schlusskurse is None:
         return nicht("keine Schlusskurse für die Einstandsaufteilung – Buchung wartet")
-    fehler = "kein gemeinsamer Handelstag"
     try:
-        gemeinsam = erster_gemeinsamer_tag(schlusskurse(mutter, tag), schlusskurse(tochter, tag), tag)
+        gemeinsam, fehler = ex_tag_kurse(schlusskurse(mutter, tag), schlusskurse(tochter, tag), tag)
     except Exception as f:  # noqa: BLE001 – ohne Kurs keine Aufteilung: warten, Buch bleibt gestoppt
         gemeinsam, fehler = None, type(f).__name__
     if gemeinsam is None:
-        return nicht(f"Schlusskurse von {mutter} und {tochter} ab {tag}: {fehler} – Buchung wartet, Buch bleibt gestoppt")
+        return nicht(f"Schlusskurse von {mutter} und {tochter} am Ex-Tag: {fehler} – Buchung wartet, Buch bleibt gestoppt")
     tag_kurs, c_mutter, c_tochter = gemeinsam
     anteil = r * c_tochter / (r * c_tochter + c_mutter)
     zustand_abs = dict(journal.zustand(ABSPALTUNGEN) or {})
@@ -1295,20 +1424,21 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
         kaeufe = journal.db.execute("SELECT substr(zeit, 1, 10) AS d, SUM(stueck) AS s FROM ausfuehrungen WHERE buch=? AND ticker=? AND "
                                     "richtung=1 AND substr(zeit, 1, 10) < ? GROUP BY d ORDER BY d", (b, mutter, tag)).fetchall()
         text = (f"{kopf} gebucht ({b}): {mutter} {s:g} Stück bleiben, {tochter} +{ganz} Stück (r = {r:g}); Einstand {w_alt:,.2f} {w_ein} "
-                f"aufgeteilt nach Schlusskursen am {tag_kurs.date()} ({mutter} {c_mutter:,.2f}, {tochter} {c_tochter:,.2f}): "
+                f"aufgeteilt nach Schlusskursen am {tag_kurs.date()} (Ex-Tag, unbereinigt; {mutter} {c_mutter:,.2f}, {tochter} {c_tochter:,.2f}): "
                 f"Mutter {1 - anteil:.2%}, Tochter {anteil:.2%} → {tochter} {w_t:,.2f}, {mutter} {w_alt - w_ab:,.2f} {w_ein}; "
                 f"angeschafft {angeschafft or '–'} (Datum der Mutter, zu prüfen; Kaufposten der Mutter: "
                 + (", ".join(f"{z['d']} {z['s']:g} St." for z in kaeufe) or "–") + ")"
                 + (f"; Form 8937 ({f8937['quelle']}): Tochter {100 - float(f8937['anteil_mutter']):.2f} %" if f8937 else "; Form 8937 noch nicht eingetragen")
                 + (f", Spitze {f:+.4f} Stück nach größtem Rest, {POSTEN_ARTEN['spitzenausgleich']} {bar_je[b]:+,.2f} {bar_w}" if b in bar_je else "")
+                + (f"; Barausgleich aus Flex-Bargeld {barbuchung['id']} vom {barbuchung['tag']} („{barbuchung['text'][:80]}“)" if barbuchung else "")
                 + f"; Steuer {STEUER[art]}; Wert der Tochter am {tag_kurs.date()}: {ganz * c_tochter:,.2f} {p_t.get('waehrung') or w_ein}")
         ereignisse.append(("kapitalmassnahme_gebucht", text, b))
         zeilen.append(text)
-    if not p_t.get("conid") or p_t.get("conid") not in tabelle:
+    if neu_konto and (not p_t.get("conid") or p_t.get("conid") not in tabelle):
         zeilen.append(f"{kopf}: Tochter {tochter} (Conid {p_t.get('conid') or '?'}) steht noch nicht in config/kontrakte.yaml – Buch läuft "
                       "weiter; ein Verkauf der Tochter bleibt gesperrt, bis Jakob die Conid übernommen hat")
     eintrag.update({"mutter": mutter, "tochter": tochter, "r": r, "kurstag": str(tag_kurs.date()), "c_mutter": c_mutter, "c_tochter": c_tochter,
-                    "anteil_tochter": anteil, "gebucht": jetzt_text})
+                    "anteil_tochter": anteil, "gebucht": jetzt_text, **({"barbuchung": barbuchung["id"]} if barbuchung else {})})
     zustand_abs[beleg] = eintrag
     zustaende = {ABSPALTUNGEN: zustand_abs}
     return _abschliessen(journal, k, mutter, tochter, r, vorher, posten_je_buch, zustaende, ereignisse, zeilen, meldungen, jetzt_text,
