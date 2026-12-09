@@ -80,7 +80,7 @@ Der Betriebsteil muss vor dem Quartalsstichtag **04.01.2027** fertig sein.
 | S5 + S6 | Do 10.12.2026 | S5: Vorwarnung Abspaltung (Teil von A5): wöchentlicher SEC-Abruf (Form 10-12B/10-12G der Tochter, 8-K der Mutter) für Bestand und Top 40, Meldung im Tageslauf; Regel 5. S6: Meldung „Kursreihe der Mutter ohne oder mit unplausiblem Yahoo-Ereignis“ nach gebuchter Abspaltung (APTV-/HON-Muster) | Tests (IP-Fall) |
 | S7 | Fr 11.12.2026 (erledigt 08.12.2026) | Abnahme A4: Handrechnung CMCSA/VSNT (22 Stück, 1 VSNT je 25 CMCSA, Schlusskurse 05.01.2026, nachgestellter Flex-Beleg) gegen den Code; Probe auf einer Journal-Kopie ohne Fenster; versiegelter Vergleich, Quittungen nur wo einzeln erklärt | Handrechnung = Code |
 | S2/S3 | KW 51 (14.–18.12.2026) | S2: Suche nach Festlegung 3, Bericht, Liste an Jakob, nichts korrigiert. S3 nur bei belegten Treffern mit Wirkung: Datenkorrektur (keine neue Variante), Vergleichslauf gegen die c3-Basis, Bericht, `daten/fundamental/varianten.csv` | Liste; Vergleich |
-| S8 | 28.–30.12.2026 | Vorlauf für den 04.01.2027: S5 einmal scharf, Liste ungeklärter Ereignisse der Top 40 (Festlegung 4), Puffer | Liste leer oder eingeordnet |
+| S8 | 28.–30.12.2026 | Vorlauf für den 04.01.2027: S5 einmal scharf, Liste ungeklärter Ereignisse der Top 40 (Festlegung 4), Gegenprobe Ex-Tage der 16 Stufe-2-Firmen plus USB (Abschnitt 5), Puffer | Liste leer oder eingeordnet |
 
 ## 4. Akut (Stand 07.12.2026, Websuche, kein Nachweis)
 
@@ -196,3 +196,9 @@ nicht belegt; deshalb Festlegung 5.
     Abspaltung (z. B. RTX März 2020 Corona-Einbruch, Carrier/Otis ab 03.04.2020; WYN/WH Ex-Tag 01.06.2018; BWA/PHINIA
     Juli 2023); TGT (Mantelfirmen „AG Acquisition Group“, „W Technologies“) und NDAQ („California BanCorp“) sind Fehltreffer.
     Entscheidung über S3 bei Jakob.
+- **S3 entfällt (Jakob 09.12.2026):** In Stufe 2 liegt kein Treffer auf einem Ex-Tag. BWA, WYN und RTX sind Kursrutsche vor
+  der Abspaltung, TGT und NDAQ Fehltreffer. Keine Datenkorrektur, kein Vergleichslauf, kein Eintrag in `varianten.csv`.
+- **Für S8 vorgemerkt (Jakob 09.12.2026):** Gegenprobe von der anderen Seite. Für die 16 Firmen mit bestätigtem Form 10
+  (Stufe 2) den tatsächlichen Ex-Tag bestimmen (Verteilungstag aus Form 10/8-K) und prüfen, ob Yahoo dort ein Ereignis
+  führt. Fehlt eines, ist das ein echter L4-Fall. USB dabei nachholen (Form-10-Suche scheiterte am Backslash im SEC-Namen
+  „US BANCORP \DE\“).
