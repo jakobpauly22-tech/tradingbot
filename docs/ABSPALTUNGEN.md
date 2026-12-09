@@ -181,3 +181,18 @@ nicht belegt; deshalb Festlegung 5.
       APTV-Fall Meldung mit Ex-Tag 05.01.2026 laut Vorwarnung. Versiegelter Vergleich identisch (2 Quittungen).
     - Tests: APTV-Muster mit Vorwarnung, ohne bzw. mit unpassender Vorwarnung wartet, Yahoo vor Vorwarnung, S6 am Ex-Tag mit
       Rohkurs (späterer Split, Tochter mit Kurs vor dem Ex-Tag), S6-Meldung mit Ex-Tag der Vorwarnung.
+- **S2 (09.12.2026, gültiger Lauf, nichts korrigiert):** `tools/abspaltungen_s2_yahoo.py` (Werkzeug f0a2fa6, unverändert),
+  Bericht `docs/berichte/2026-12-09_abspaltungen_s2_yahoo.md` (Lauf 12:22).
+  - *Ergebnis nach Festlegung 3 (Obergrenze):* Schwelle verfehlt. Backtest A +13,75 Pp. (10,70 % → 24,45 %), Index-Nachbau
+    +8,46 Pp. (15,04 % → 23,51 %). 5.425 Treffertage (506 Firmen), davon 4.688 nur mit „distribution“, 722 mit
+    „spin-off“/„spinoff“, 34 mit Form 10; nur gezählt (−3 % bis −5 %): 11.820 Tage. Zur Information nur „spin-off“/Form 10:
+    A +2,35 Pp., Nachbau +1,05 Pp. Die Obergrenze ist wegen der Fonds- und Dividenden-„distribution“-8-Ks weit überzeichnet.
+  - *Vorfilter:* Stichprobe 150 8-K, 65 Regex-Treffer, alle von EFTS gefunden (verfehlt 0); die vier bekannten Abspaltungen
+    aus c1 gefunden. 2 Abruffehler: Form-10-Suche für „US BANCORP \DE\“ (HTTP 400 wegen des Backslashs im SEC-Namen); USB ist
+    Finanzwert (nur im Nachbau), Stufe 2 für USB damit ungeprüft.
+  - *Stufe 2 (Einordnung, Jakob 08.12.2026):* 34 Tage, 16 Firmen, Summe der Tageswerte A +0,86 Pp., Nachbau +0,64 Pp. (nicht
+    annualisiert); Wirkung auf A nur BWA 04.05.2023 (+0,33), TGT 23.05.2018 (+0,27), WYN 02.05.2018 (+0,26). Liste an Jakob.
+    Auffällig (Einordnung Claude, nicht geprüft): Die Tage liegen um die Einreichung des Form 10, nicht am Ex-Tag der
+    Abspaltung (z. B. RTX März 2020 Corona-Einbruch, Carrier/Otis ab 03.04.2020; WYN/WH Ex-Tag 01.06.2018; BWA/PHINIA
+    Juli 2023); TGT (Mantelfirmen „AG Acquisition Group“, „W Technologies“) und NDAQ („California BanCorp“) sind Fehltreffer.
+    Entscheidung über S3 bei Jakob.
