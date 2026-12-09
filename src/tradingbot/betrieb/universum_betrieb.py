@@ -199,10 +199,26 @@ def _pruefe_neu(neu: pd.DataFrame) -> list[dict]:
     return eintraege
 
 
-def kursstatus_betrieb(universum: pd.DataFrame, *, pruefen: bool = True) -> tuple[pd.DataFrame, list[str]]:
+ERNEUT_PRUEFEN_TAGE = 30
+_GRUENDE_ABDECKUNG = ("keine Kurse", "Kurse erst ab", "Kurse nur bis", "nur ")   # daten.kursquellen.pruefe_abdeckung
+
+
+def erneut_pruefen(eintrag, von, heute) -> bool:
+    """Ein neues Mitglied, das an der Abdeckung gescheitert ist, wird erneut geprüft, solange es weniger als
+    ERNEUT_PRUEFEN_TAGE Mitglied ist (Jakob 09.12.2026, Anlass SN/RKT: geprüft, bevor das Datenende den Eintritt
+    erreichte). Ein gescheiterter Namensabgleich wird nicht wiederholt."""
+    if str(eintrag.get("gueltig")).lower() == "true" or not von:
+        return False
+    grund = str(eintrag.get("grund") or "")
+    return grund.startswith(_GRUENDE_ABDECKUNG) and (pd.Timestamp(heute) - pd.Timestamp(von)).days < ERNEUT_PRUEFEN_TAGE
+
+
+def kursstatus_betrieb(universum: pd.DataFrame, *, pruefen: bool = True, heute=None) -> tuple[pd.DataFrame, list[str]]:
     """Kursstatus des Betriebs, Form wie daten.kursstatus.lade_kursstatus (Index = Zeile im Betriebsuniversum), plus
     Spalte `herkunft` (basis, uebernommen, neu). Gibt (Status, Meldungen) zurück. Neue Mitglieder werden einmal geprüft
-    und in kursstatus_neu.csv festgehalten; mit `pruefen=False` gelten ungeprüfte neue Mitglieder als ungültig."""
+    und in kursstatus_neu.csv festgehalten (an der Abdeckung gescheiterte in den ersten Tagen erneut, `erneut_pruefen`);
+    mit `pruefen=False` gelten ungeprüfte neue Mitglieder als ungültig."""
+    heute = pd.Timestamp(heute) if heute is not None else pd.Timestamp.today().normalize()
     from tradingbot.daten.universum import lade_eingefrorenen_stand
 
     eingefroren, _ = lade_eingefrorenen_stand()
@@ -218,9 +234,12 @@ def kursstatus_betrieb(universum: pd.DataFrame, *, pruefen: bool = True) -> tupl
     bekannt = pd.read_csv(lesen, dtype={"ticker": str}, keep_default_na=False) if lesen.exists() else pd.DataFrame()
     bekannt_schl = {(str(r["ticker"]), str(r["von"]), str(r["bis"])): r for _, r in bekannt.iterrows()} if len(bekannt) else {}
     s_neu = schluessel(neu)
-    offen = neu[[k not in bekannt_schl for k in s_neu]]
+    wiederholt = {k for k in s_neu if k in bekannt_schl and erneut_pruefen(bekannt_schl[k], k[1], heute)}
+    offen = neu[[k not in bekannt_schl or k in wiederholt for k in s_neu]]
     if len(offen) and pruefen:
         frisch = _pruefe_neu(offen)
+        if wiederholt and len(bekannt):                     # alte Zeile ersetzen, nicht doppelt führen
+            bekannt = bekannt[[(str(r["ticker"]), str(r["von"]), str(r["bis"])) not in wiederholt for _, r in bekannt.iterrows()]]
         alle = pd.concat([bekannt, pd.DataFrame(frisch)], ignore_index=True) if len(bekannt) else pd.DataFrame(frisch)
         datei = schreibpfad(datei)
         temporaer = datei.with_suffix(".tmp")

@@ -211,3 +211,37 @@ def test_kontraktpruefung_nutzt_den_betriebsstand():
     text = pfad.read_text(encoding="utf-8")
     assert 'lade_universum(stand="betrieb")' in text and "kursstatus_betrieb(universum, pruefen=False)" in text
     assert importlib.util.spec_from_file_location("k", pfad) is not None
+
+
+# --- Erneute Prüfung neuer Mitglieder (SN/RKT, Jakob 09.12.2026) -------------------------------------------------------
+def test_an_abdeckung_gescheitertes_neues_mitglied_wird_erneut_geprueft(betrieb_tmp, monkeypatch):
+    ordner, betrieb, aufrufe, pruefe = betrieb_tmp
+    betrieb.loc[2, ["ticker", "name", "von"]] = ["SN", "SharkNinja", pd.Timestamp("2026-12-02")]
+    erster = [True]
+
+    def pruefe_wechselnd(neu):
+        if erster[0]:
+            erster[0] = False
+            return [{**e, "gueltig": False, "grund": "nur 0% der Werktage mit Kurs"} for e in pruefe(neu)]
+        return pruefe(neu)
+
+    monkeypatch.setattr(ub, "_pruefe_neu", pruefe_wechselnd)
+    s, _ = ub.kursstatus_betrieb(betrieb, heute="2026-12-08")
+    assert not bool(s.loc[2, "gueltig"])
+    s, meldungen = ub.kursstatus_betrieb(betrieb, heute="2026-12-09")
+    assert bool(s.loc[2, "gueltig"]) and any("Neues Mitglied SN" in m and "gültig" in m for m in meldungen)
+    datei = pd.read_csv(ordner / ub.NEU_DATEI, dtype={"ticker": str}, keep_default_na=False)
+    assert list(datei["ticker"]) == ["SN"] and str(datei.loc[0, "gueltig"]) == "True"      # ersetzt, nicht doppelt
+    ub.kursstatus_betrieb(betrieb, heute="2026-12-10")
+    assert aufrufe == [["SN"], ["SN"]]                                                               # gültig: keine weitere Prüfung
+
+
+@pytest.mark.parametrize("grund, heute, erwartet", [
+    ("nur 0% der Werktage mit Kurs", "2026-12-08", True),
+    ("Kurse nur bis 2026-11-01, Mitgliedschaft bis 2026-12-01", "2026-12-31", True),
+    ("nur 0% der Werktage mit Kurs", "2027-01-01", False),                 # 30 Tage Mitglied: nicht mehr
+    ("Name „X“ passt nicht zu ['SharkNinja']", "2026-12-08", False),       # Namensabgleich wird nicht wiederholt
+])
+def test_erneut_pruefen_nur_bei_abdeckung_und_in_den_ersten_30_tagen(grund, heute, erwartet):
+    assert ub.erneut_pruefen({"gueltig": "False", "grund": grund}, "2026-12-02", heute) is erwartet
+    assert ub.erneut_pruefen({"gueltig": "True", "grund": ""}, "2026-12-02", heute) is False

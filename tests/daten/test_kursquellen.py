@@ -181,3 +181,30 @@ def test_gefundene_fehler_vom_03_11():
     # Gattungszusatz darf die Namensprüfung nicht kippen, ein anderer Firmenname aber weiterhin schon
     assert name_passt("Dish Network Corp - Class A", ["Dish Network", "DISH Network CORP"])
     assert not name_passt("Beam Therapeutics Inc - Class A", ["BEAM INC"])
+
+
+# --- Eintritt nach dem Datenende (SN/RKT, Jakob 09.12.2026) ------------------------------------------------------------
+def test_eintritt_nach_datenende_prueft_zwoelf_monate_davor():
+    """SN ab 02.12.2026, Prüfung am 08.12.2026 (Datenende 01.12.2026): früher leeres Fenster und „0 %“; jetzt Abdeckung
+    über die 12 Monate vor dem Eintritt. Kurszeitraum wie die echte Yahoo-Reihe (ab 31.07.2023), Kurse künstlich."""
+    from tradingbot.daten.kursquellen import pruefe_abdeckung, pruefe_kursreihe
+
+    von, ende = pd.Timestamp("2026-12-02"), "2026-12-01"
+    sn = pruefe_abdeckung(_reihe("2023-07-31", "2026-12-07"), von, pd.NaT, datenende=ende)
+    assert sn["ok"] and sn["abdeckung"] >= 0.9, sn["grund"]
+    rkt = pruefe_abdeckung(_reihe("2020-08-06", "2026-12-07"), pd.Timestamp("2026-12-04"), pd.NaT, datenende=ende)
+    assert rkt["ok"], rkt["grund"]
+    # Historie kürzer als 12 Monate vor dem Eintritt: abgelehnt
+    jung = pruefe_abdeckung(_reihe("2026-09-01", "2026-12-07"), von, pd.NaT, datenende=ende)
+    assert not jung["ok"] and "Kurse erst ab" in jung["grund"]
+    # Lücken in den 12 Monaten: gleiche Schwelle wie sonst
+    luecke = pruefe_abdeckung(_reihe("2023-07-31", "2026-12-07").iloc[::2], von, pd.NaT, datenende=ende)
+    assert not luecke["ok"] and "Werktage" in luecke["grund"]
+    # letzter Kurs mehr als 10 Tage vor dem Datenende: abgelehnt
+    alt = pruefe_abdeckung(_reihe("2023-07-31", "2026-11-10"), von, pd.NaT, datenende=ende)
+    assert not alt["ok"] and "Kurse nur bis" in alt["grund"]
+    # danach läuft der Namensabgleich wie bei OKTA
+    falsch = pruefe_kursreihe(_reihe("2023-07-31", "2026-12-07"), "Andere Firma Inc", ["SharkNinja"], von, pd.NaT, datenende=ende)
+    assert not falsch["ok"] and falsch["name_ok"] is False
+    richtig = pruefe_kursreihe(_reihe("2023-07-31", "2026-12-07"), "SharkNinja, Inc.", ["SharkNinja"], von, pd.NaT, datenende=ende)
+    assert richtig["ok"] and richtig["name_ok"] is True

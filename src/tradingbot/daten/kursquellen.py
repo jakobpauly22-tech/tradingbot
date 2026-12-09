@@ -111,12 +111,19 @@ def pruefe_abdeckung(kurse: pd.DataFrame, von, bis, *, datenende=None, toleranz_
     Erster Kurs höchstens `toleranz_tage` nach Beginn, letzter Kurs höchstens `toleranz_tage` vor Ende, dazwischen
     mindestens `min_abdeckung` der Werktage mit Kurs. Bei heutigen Mitgliedern ist das Ende `datenende`
     (Standard: heute vor 7 Tagen). Ergebnis: {ok, grund, kurs_von, kurs_bis, abdeckung}.
+
+    Eintritt nach dem Datenende (heutiges Mitglied, erst wenige Tage im Index, z. B. SN ab 02.12.2026 bei Datenende
+    01.12.2026; Jakob 09.12.2026): Das Fenster wäre leer. Geprüft wird dann die Abdeckung über die 12 Monate vor dem
+    Eintritt bis zum Datenende (gleiche Schwellen), denn die Bewertung braucht Historie; der letzte Kurs darf höchstens
+    `toleranz_tage` vor dem Datenende liegen.
     """
     beginn = max(pd.Timestamp(von), AB) if pd.notna(von) else AB
     if pd.notna(bis):
         ende = pd.Timestamp(bis) - pd.Timedelta(days=1)
     else:
         ende = pd.Timestamp(datenende) if datenende is not None else pd.Timestamp.today().normalize() - pd.Timedelta(days=7)
+        if ende < beginn:                                  # Eintritt nach dem Datenende: 12 Monate vor dem Eintritt
+            beginn = beginn - pd.DateOffset(months=12)
     if kurse is None or len(kurse) == 0:
         return {"ok": False, "grund": "keine Kurse", "kurs_von": pd.NaT, "kurs_bis": pd.NaT, "abdeckung": 0.0}
     kurs_von, kurs_bis = kurse.index.min(), kurse.index.max()
