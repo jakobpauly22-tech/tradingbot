@@ -1463,6 +1463,19 @@ echtes Geld.
   - P2 verletzt (andere Werte derselben accn, fehlender Beleg);
   - Rundreise zwischen Tabelle und Aufbau der companyfacts.
 
+**Stand Schritt 4 (09.12.2026): Abnahme C1 bestanden**
+
+- **Werkzeug** `tools/sec_ergaenzung_c1.py`, nur lesend: companyfacts und submissions aus dem SEC-Cache des Betriebs ohne
+  Netz; Instanzen über `index.json` (Sitzung lässt nur `www.sec.gov/Archives/` durch), Ablage nur in der Schicht
+  `daten/betrieb/probe/sec_c1`. Danach kein Ordner `instanzen` im Betriebs-Cache. Tests `tests/test_sec_ergaenzung_c1.py`.
+- **Auswahl:** 10-K mit Periode 31.12.2025 und 10-Q mit Periode 31.03.2026 (Originalformulare). Apple: 10-K GJ 2025
+  (27.09.2025) und 10-Q mit Quartalsende 28.03.2026.
+- **Ergebnis** (`docs/berichte/2026-12-09_sec_luecke_c1.md`): 13 Versorger, alle heute im Betriebsuniversum; 26 von 26
+  Einreichungen in beide Richtungen gleich (1.549 von 1.549 Zeilen, Wert, Einheit, Start, Ende). Kontrolle Abbott und
+  Apple: 4 von 4 (286 Zeilen). Keine Meldung des Lesers. Zu A10 (teilweise vorhandene Einreichungen): in C1 kein Fall,
+  jede accn ist vollständig in den companyfacts.
+- **Offen:** Handrechnung durch Jakob am HTML-Dokument (DTE 10-Q Q1 2026, Southern 10-K 2026; Werte und Links im Bericht).
+
 **Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
 
 - V2: „eigene companyfacts“ = alle CIKs der Firma (Präzisierung oben, ab Schritt 3).
