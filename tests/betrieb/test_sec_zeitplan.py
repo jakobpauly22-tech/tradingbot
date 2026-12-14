@@ -34,6 +34,7 @@ def pings(monkeypatch, tmp_path):
     monkeypatch.setattr(bn, "sec_melder_aus_env", lambda betrieb, umgebung=None: bn.Melder([], URL, oeffnen=oeffnen))
     monkeypatch.setattr(werkzeug, "PROTOKOLL", tmp_path / "sec_aktualisierung.log")
     monkeypatch.setattr(werkzeug, "load_dotenv", lambda *a, **k: None)   # nie die echte .env laden (Flex, Telegram)
+    monkeypatch.setattr(werkzeug, "vorwarnung_faellig_aus_stand", lambda: (False, "test"))   # nie den echten Betriebsstand lesen
     return gesendet
 
 
@@ -120,6 +121,38 @@ def test_wenn_faellig_fehlgeschlagener_lauf_bleibt_faellig(pings):
     alt = datetime.now(timezone.utc) - timedelta(days=8)
     assert werkzeug.main(["--wenn-faellig"], lauf=lambda probe: 1, letzter_erfolg=lambda: alt) == 1
     assert pings == [URL + "/fail"]
+
+
+def test_vorwarnung_faellig_nur_vorwarnung_ohne_ping(pings, capsys):
+    """Daten nicht fällig (2 Tage), Vorwarnung fällig: nur die Vorwarnung läuft, kein companyfacts-Lauf, kein Ping."""
+    jung = datetime.now(timezone.utc) - timedelta(days=2)
+    aufrufe = []
+    code = werkzeug.main(["--protokoll", "--wenn-faellig"], lauf=_nie_lauf, letzter_erfolg=lambda: jung,
+                         vorwarnung_faellig=lambda: (True, "letzter Abruf nicht erfolgreich"),
+                         vorwarnung_lauf=lambda probe: aufrufe.append(probe) or 0)
+    assert code == 0 and aufrufe == [False] and pings == []
+    text = werkzeug.PROTOKOLL.read_text(encoding="utf-8")
+    assert "Vorwarnung fällig" in text and "nur die Vorwarnung" in text and "=== Vorwarnung Abspaltung" in text
+
+
+def test_vorwarnung_nicht_faellig_und_daten_nicht_faellig_kein_lauf(pings):
+    jung = datetime.now(timezone.utc) - timedelta(days=2)
+    assert werkzeug.main(["--protokoll", "--wenn-faellig"], lauf=_nie_lauf, letzter_erfolg=lambda: jung,
+                         vorwarnung_faellig=lambda: (False, "ok"), vorwarnung_lauf=_nie_lauf) == 0
+    assert pings == []
+
+
+def test_daten_faellig_laeuft_voll_auch_wenn_vorwarnung_faellig(pings):
+    alt = datetime.now(timezone.utc) - timedelta(days=8)
+    assert werkzeug.main(["--wenn-faellig"], lauf=lambda probe: 0, letzter_erfolg=lambda: alt,
+                         vorwarnung_faellig=lambda: (True, "x"), vorwarnung_lauf=_nie_lauf) == 0
+    assert pings == [URL]                                    # voller Lauf (enthält die Vorwarnung) mit Ping
+
+
+def test_nur_vorwarnung_von_hand_kein_ping(pings):
+    aufrufe = []
+    assert werkzeug.main(["--nur-vorwarnung"], lauf=_nie_lauf, vorwarnung_lauf=lambda probe: aufrufe.append(probe) or 0) == 0
+    assert aufrufe == [False] and pings == []
 
 
 def test_ohne_wenn_faellig_laeuft_immer(pings):

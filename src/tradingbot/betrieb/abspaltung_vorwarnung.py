@@ -33,6 +33,7 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
+from tradingbot.daten.abruf import DatenFehler, VoruebergehenderFehler
 from tradingbot.daten.sec import SecGesperrt
 
 ZIELE = "abspaltung/ziele.json"
@@ -47,6 +48,9 @@ S6_TAGE = 30
 MELDEN_NACH_TERMIN_TAGE = 10
 MELDEN_OHNE_TERMIN_TAGE = 90
 VERALTET_TAGE = 8
+LUECKE_MAX_WERKTAGE = 2          # mehr fehlende Werktage am Stück: Meldung (Jakob 14.12.2026)
+INDEX_ALTER_MAX_WERKTAGE = 3     # jüngster vorhandener Index älter: Meldung
+MELDUNG = "MELDUNG: "
 
 ABSPALTUNG = re.compile(r"spin[- ]?off|spin-?co\b|separation and distribution|distribution of (?:all|\d+(?:\.\d+)?%) of the "
                         r"(?:issued and )?outstanding|pro rata (?:distribution|dividend) of|tax-free distribution", re.I)
@@ -192,18 +196,33 @@ def tagesliste(client, tag: date) -> list[dict]:
     return aus
 
 
-def form10_pruefen(client, ziele: dict[str, dict], seit: date, bis: date, fehler: list[str]) -> list[dict]:
+def form10_pruefen(client, ziele: dict[str, dict], seit: date, bis: date, fehler: list[str],
+                   tage: dict[date, bool] | None = None) -> list[dict]:
+    """Form-10-Einreichungen der Ziele. `tage` (optional) wird je geprüftem Werktag mit True (Indexdatei vorhanden) oder
+    False (fehlt) gefüllt. Ein 403 oder 404 auf einer daily-index-Datei zählt als fehlender Tag (die SEC antwortet auf nicht
+    vorhandene Objekte unter /Archives/ mit 403 AccessDenied, Befund 13.12.2026); ein 403 auf einem Dokument bleibt ein
+    harter Abbruch."""
     kerne = {s: name_kern(z.get("name")) for s, z in ziele.items() if z.get("name")}
     aus, d = [], seit
     while d < bis:                                    # heutige Liste erscheint erst abends; die Überlappung holt sie nach
         if d.weekday() < 5 and not sec_feiertag(d):
             try:
                 liste = tagesliste(client, d)
-            except SecGesperrt:
-                raise
+                vorhanden = True
+            except SecGesperrt:                       # 403 auf der Indexdatei: Tag fehlt
+                liste, vorhanden = [], False
+            except VoruebergehenderFehler as f:
+                fehler.append(f"Formularliste {d}: {type(f).__name__}")
+                liste, vorhanden = [], False
+            except DatenFehler as f:
+                if "HTTP 404" not in str(f):
+                    fehler.append(f"Formularliste {d}: {type(f).__name__}")
+                liste, vorhanden = [], False
             except Exception as f:  # noqa: BLE001
                 fehler.append(f"Formularliste {d}: {type(f).__name__}")
-                liste = []
+                liste, vorhanden = [], False
+            if tage is not None:
+                tage[d] = vorhanden
             for e in liste:
                 url = f"https://www.sec.gov/Archives/{e['datei']}"
                 try:
@@ -226,8 +245,37 @@ def form10_pruefen(client, ziele: dict[str, dict], seit: date, bis: date, fehler
     return aus
 
 
+def index_schutzgrenze(tage: dict[date, bool]) -> tuple[list[str], date | None]:
+    """Schutzgrenze (Jakob 14.12.2026): (Meldungen, erster Tag der Lücke). Meldung, wenn mehr als LUECKE_MAX_WERKTAGE Werktage am
+    Stück fehlen oder der jüngste vorhandene Index mehr als INDEX_ALTER_MAX_WERKTAGE Werktage zurückliegt (gezählt werden die
+    geprüften Werktage danach; der heutige Tag wird nicht geprüft). Die Meldung darf nie ausbleiben."""
+    if not tage:
+        return [], None
+    tage_sortiert = sorted(tage)
+    meldungen, ab, lauf, start = [], None, 0, None
+    for d in tage_sortiert:
+        if tage[d]:
+            lauf, start = 0, None
+            continue
+        lauf, start = lauf + 1, start or d
+        if lauf == LUECKE_MAX_WERKTAGE + 1:
+            ab = start if ab is None else min(ab, start)
+    vorhanden = [d for d in tage_sortiert if tage[d]]
+    juengster = vorhanden[-1] if vorhanden else None
+    rueckstand = sum(1 for d in tage_sortiert if juengster is None or d > juengster)
+    if ab is not None or rueckstand > INDEX_ALTER_MAX_WERKTAGE:
+        seit = ab or next(d for d in tage_sortiert if juengster is None or d > juengster)
+        ab = ab or seit
+        letzter = f"jüngster vorhandener Index {juengster:%d.%m.%Y}" if juengster else "kein Index im Fenster vorhanden"
+        meldungen.append(f"{MELDUNG}Vorwarnung Abspaltung: daily-index fehlt seit {seit:%d.%m.%Y} ({letzter}, "
+                         f"{rueckstand} Werktage ohne Index am Ende); Form-10-Prüfung lückenhaft, nächster Start versucht es erneut")
+    return meldungen, ab
+
+
 def abrufen(client, heute: date | None = None) -> tuple[dict, list[str]]:
-    """Ein Abruf im SEC-Lauf (Betriebsmodus; Probe: Schicht). Liest die Ziele, schreibt die Vorwarnungen. (Stand, Zeilen)."""
+    """Ein Abruf im SEC-Lauf (Betriebsmodus; Probe: Schicht). Liest die Ziele, schreibt die Vorwarnungen. (Stand, Zeilen).
+    Zeilen mit „MELDUNG: “ gehen per Telegram. `erfolgreich` im Stand steuert die eigene Fälligkeit (Jakob 14.12.2026): nach
+    Abbruch oder Schutzgrenze ist die Vorwarnung beim nächsten Start der Aufgabe wieder fällig."""
     heute = heute or date.today()
     ziele = lies(ZIELE) or {}
     alt = lies(VORWARNUNGEN) or {}
@@ -237,25 +285,61 @@ def abrufen(client, heute: date | None = None) -> tuple[dict, list[str]]:
     seit, bis = fenster(alt.get("bis"), heute)
     fehler: list[str] = []
     neu = []
+    tage: dict[date, bool] = {}
     try:
         for symbol, z in sorted(titel.items()):
             neu += acht_k_pruefen(client, z["cik"], symbol, seit, bis, fehler)
-        neu += form10_pruefen(client, titel, seit, bis, fehler)
-    except SecGesperrt as f:                         # HTTP 403: keine weiteren Anfragen, Fenster bleibt für den nächsten Lauf
-        return alt, [f"Vorwarnung Abspaltung abgebrochen: {f}"]
+        neu += form10_pruefen(client, titel, seit, bis, fehler, tage)
+    except SecGesperrt as f:                         # HTTP 403 auf Einreichungsliste oder Dokument: keine weiteren Anfragen
+        text = f"Vorwarnung Abspaltung abgebrochen: {f}"
+        schreibe(VORWARNUNGEN, {**alt, "stand": alt.get("stand") or datetime.now().isoformat(timespec="seconds"),
+                                "eintraege": alt.get("eintraege", []), "erfolgreich": False,
+                                "letzter_versuch": datetime.now().isoformat(timespec="seconds"), "abbruch": text})
+        return alt, [MELDUNG + text]
+    fehlend = sorted(d for d, v in tage.items() if not v)
+    schutz, luecke_ab = index_schutzgrenze(tage)
     grenze = (heute - timedelta(days=AUFBEWAHREN_TAGE)).isoformat()
     eintraege = {(e["schluessel"], e["symbol"]): e for e in alt.get("eintraege", []) if e["filed"] >= grenze}
     for e in neu:
         eintraege[(e["schluessel"], e["symbol"])] = e
-    stand = {"stand": datetime.now().isoformat(timespec="seconds"), "seit": seit.isoformat(), "bis": bis.isoformat(),
+    bis_stand = bis if luecke_ab is None else max(seit, luecke_ab) - timedelta(days=1)   # nächster Lauf beginnt vor der Lücke
+    jetzt = datetime.now().isoformat(timespec="seconds")
+    stand = {"stand": jetzt, "seit": seit.isoformat(), "bis": bis_stand.isoformat(),
              "ziele_stand": ziele.get("stand"), "anzahl_ziele": len(titel), "fehler": fehler,
+             "fehlende_indextage": [d.isoformat() for d in fehlend], "erfolgreich": not schutz, "letzter_versuch": jetzt,
+             "letzter_erfolg": jetzt if not schutz else alt.get("letzter_erfolg"),
              "eintraege": sorted(eintraege.values(), key=lambda e: (e["filed"], e["symbol"]))}
     schreibe(VORWARNUNGEN, stand)
     zeilen = [f"Vorwarnung Abspaltung: {len(titel)} Ziele (Stand {ziele.get('stand')}), Fenster {seit} bis {bis}, neu {len(neu)}, "
-              f"gespeichert {len(eintraege)}, Abruffehler {len(fehler)}"]
+              f"gespeichert {len(eintraege)}, Abruffehler {len(fehler)}, fehlende Indextage {len(fehlend)}"]
     zeilen += [f"  VORWARNUNG: {text_eintrag(e)}" for e in neu]
+    zeilen += [f"  Hinweis: daily-index fehlt für {d:%d.%m.%Y} (403/404), Tag übersprungen" for d in fehlend[:20]]
     zeilen += [f"  Abruffehler: {f}" for f in fehler[:20]]
+    zeilen += schutz
     return stand, zeilen
+
+
+def fehlschlag_vermerken(text: str) -> None:
+    """Unerwarteter Fehler im Abruf (Aufrufer fängt ihn): `erfolgreich` False, damit die Vorwarnung wieder fällig ist."""
+    alt = lies(VORWARNUNGEN) or {}
+    jetzt = datetime.now().isoformat(timespec="seconds")
+    schreibe(VORWARNUNGEN, {**alt, "stand": alt.get("stand") or jetzt, "eintraege": alt.get("eintraege", []),
+                            "erfolgreich": False, "letzter_versuch": jetzt, "abbruch": text})
+
+
+def ist_faellig(stand: dict | None) -> tuple[bool, str]:
+    """Eigene Fälligkeit der Vorwarnung: fällig, wenn es keinen Stand gibt oder der letzte Abruf nicht erfolgreich war.
+    Ein Stand aus der Zeit vor dem Feld `erfolgreich` gilt als erfolgreich."""
+    if not stand:
+        return True, "noch kein Abruf der Vorwarnung"
+    if stand.get("erfolgreich", True) is False:
+        return True, f"letzter Abruf nicht erfolgreich ({str(stand.get('letzter_versuch', '?'))[:16]})"
+    return False, "letzter Abruf erfolgreich"
+
+
+def meldungen_aus_zeilen(zeilen: list[str]) -> list[str]:
+    """Die Zeilen mit „MELDUNG: “ (ohne Präfix) – das geht per Telegram."""
+    return [z[len(MELDUNG):] for z in zeilen if z.startswith(MELDUNG)]
 
 
 # --- Ablage ---------------------------------------------------------------------------------------------------------------
@@ -355,9 +439,9 @@ def meldungen(stand: dict | None, ziele: dict | None, heute: date, quittiert: li
     if not stand:
         return ["Vorwarnung Abspaltung: noch kein Abruf im SEC-Lauf"]
     aus = []
-    alter = (heute - pd.Timestamp(stand["stand"]).date()).days
+    alter = (heute - pd.Timestamp(stand.get("letzter_erfolg") or stand["stand"]).date()).days
     if alter > VERALTET_TAGE:
-        aus.append(f"Vorwarnung Abspaltung veraltet: letzter Abruf {pd.Timestamp(stand['stand']):%d.%m.%Y} ({alter} Tage)")
+        aus.append(f"Vorwarnung Abspaltung veraltet: letzter Abruf {pd.Timestamp(stand.get('letzter_erfolg') or stand['stand']):%d.%m.%Y} ({alter} Tage)")
     q = {x["schluessel"] for x in quittiert or []}
     gruende = (ziele or {}).get("titel") or {}
     je = {}

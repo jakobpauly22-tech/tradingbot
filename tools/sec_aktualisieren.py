@@ -15,7 +15,10 @@ Abendlauf; nimmt die Laufsperre des Tageslaufs (Probe: die der Probe), läuft al
 
 Vorwarnung Abspaltung (Abspaltungen S5, Jakob 07.12.2026): nach der Aktualisierung im selben Lauf 8-K der Ziele und
 Form 10-12B/10-12G (daily-index) prüfen, Ergebnis im Betriebsbereich (betrieb/abspaltung_vorwarnung.py); ein Fehler
-darin wird nur gemeldet und ändert den Ausgang nicht.
+darin wird nur gemeldet (Telegram) und ändert den Ausgang nicht. Eigene Fälligkeit (Jakob 14.12.2026): War der letzte
+Abruf nicht erfolgreich (Abbruch, Schutzgrenze „daily-index fehlt“, Fehler), ist die Vorwarnung beim nächsten Start mit
+--wenn-faellig wieder fällig, auch wenn der Datenabruf noch nicht fällig ist; dann läuft nur die Vorwarnung (kein
+companyfacts-Abruf, kein Healthchecks-Ping). `--nur-vorwarnung` startet das von Hand.
 
 Healthchecks (Schritt 4, Jakob 23.11.2026): Nach jedem echten Lauf ein Ping an HEALTHCHECKS_SEC_PING_URL (.env): Erfolg
 = Ping, Fehlschlag (nicht erfolgreich: Abbruch, Fehlerschwelle, HTTP 403; Laufsperre; unerwarteter Fehler) = …/fail.
@@ -83,9 +86,23 @@ def faelligkeit(letzter_erfolg, jetzt=None) -> tuple[bool, str]:
     return True, f"fällig: letzter Erfolg {letzter_erfolg.astimezone():%d.%m.%Y %H:%M}" + (" (liegt in der Zukunft)" if alter < timedelta(0) else "")
 
 
-def main(argv=None, *, lauf=None, letzter_erfolg=None) -> int:
+def vorwarnung_faellig_aus_stand() -> tuple[bool, str]:
+    """Eigene Fälligkeit der Vorwarnung Abspaltung aus abspaltung/vorwarnungen.json (Betriebsbereich)."""
+    from tradingbot.backtest.tresor import betriebsmodus
+    from tradingbot.betrieb import abspaltung_vorwarnung as av
+
+    try:
+        with betriebsmodus("Vorwarnung Abspaltung: Fälligkeit prüfen"):
+            stand = av.lies(av.VORWARNUNGEN)
+    except (OSError, ValueError):
+        return True, "Stand der Vorwarnung nicht lesbar"
+    return av.ist_faellig(stand)
+
+
+def main(argv=None, *, lauf=None, letzter_erfolg=None, vorwarnung_faellig=None, vorwarnung_lauf=None) -> int:
     """Rahmen: Protokolldatei (`--protokoll`), Fälligkeit (`--wenn-faellig`), Lauf, danach Healthchecks-Ping (nur echter Lauf).
-    `lauf` und `letzter_erfolg` (Funktion ohne Argumente) austauschbar (Tests)."""
+    Nur die Vorwarnung (`--nur-vorwarnung` oder fällige Vorwarnung bei nicht fälligem Datenabruf): kein Ping.
+    `lauf`, `letzter_erfolg`, `vorwarnung_faellig` (Funktionen ohne Argumente) und `vorwarnung_lauf` austauschbar (Tests)."""
     import contextlib
     import traceback
 
@@ -95,6 +112,8 @@ def main(argv=None, *, lauf=None, letzter_erfolg=None) -> int:
     a.add_argument("--protokoll", action="store_true", help="Ausgabe an daten/betrieb/sec_aktualisierung.log anhängen (Zeitplan)")
     a.add_argument("--wenn-faellig", action="store_true",
                    help="ohne Abruf und ohne Ping beenden (Ausgang 0), wenn der letzte Erfolg jünger als 6 Tage ist")
+    a.add_argument("--nur-vorwarnung", action="store_true",
+                   help="nur die Vorwarnung Abspaltung, kein companyfacts-Abruf, kein Healthchecks-Ping")
     arg = a.parse_args(argv)
     with contextlib.ExitStack() as stapel:
         if arg.protokoll:
@@ -102,12 +121,28 @@ def main(argv=None, *, lauf=None, letzter_erfolg=None) -> int:
             datei = stapel.enter_context(PROTOKOLL.open("a", encoding="utf-8"))
             stapel.enter_context(contextlib.redirect_stdout(datei))
             stapel.enter_context(contextlib.redirect_stderr(datei))
-        if arg.wenn_faellig and not arg.probe:
+        nur_vorwarnung = arg.nur_vorwarnung
+        if arg.wenn_faellig and not arg.probe and not nur_vorwarnung:
             faellig, text = faelligkeit((letzter_erfolg or letzter_erfolg_aus_stand)())
             if not faellig:
-                print(f"{datetime.now():%d.%m.%Y %H:%M:%S} SEC-Aktualisierung --wenn-faellig: {text}", flush=True)
-                return 0
-            print(f"\n{datetime.now():%d.%m.%Y %H:%M:%S} SEC-Aktualisierung --wenn-faellig: {text}", flush=True)
+                vw_faellig, vw_text = (vorwarnung_faellig or vorwarnung_faellig_aus_stand)()
+                if not vw_faellig:
+                    print(f"{datetime.now():%d.%m.%Y %H:%M:%S} SEC-Aktualisierung --wenn-faellig: {text}", flush=True)
+                    return 0
+                print(f"\n{datetime.now():%d.%m.%Y %H:%M:%S} SEC-Aktualisierung --wenn-faellig: Daten {text}; "
+                      f"Vorwarnung fällig: {vw_text} – nur die Vorwarnung", flush=True)
+                nur_vorwarnung = True
+            else:
+                print(f"\n{datetime.now():%d.%m.%Y %H:%M:%S} SEC-Aktualisierung --wenn-faellig: {text}", flush=True)
+        if nur_vorwarnung:
+            print(f"\n=== Vorwarnung Abspaltung {datetime.now():%d.%m.%Y %H:%M:%S}" + (" (Probe)" if arg.probe else "") + " ===", flush=True)
+            try:
+                code = (vorwarnung_lauf or _lauf_vorwarnung)(arg.probe)
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+                code = 2
+            print(f"Ausgang {code}", flush=True)               # kein Healthchecks-Ping für einen reinen Vorwarnungslauf
+            return code
         print(f"\n=== SEC-Aktualisierung {datetime.now():%d.%m.%Y %H:%M:%S}" + (" (Probe)" if arg.probe else "") + " ===", flush=True)
         try:
             code = (lauf or _lauf)(arg.probe)
@@ -175,7 +210,12 @@ def _lauf(probe: bool) -> int:
                     from tradingbot.betrieb import abspaltung_vorwarnung
                     _, vorwarnung = abspaltung_vorwarnung.abrufen(SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(days=1)))
                 except Exception as f:  # noqa: BLE001 – die SEC-Aktualisierung bleibt gültig
-                    vorwarnung = [f"MELDUNG: Vorwarnung Abspaltung nicht abgerufen ({type(f).__name__}: {str(f)[:200]})"]
+                    text = f"Vorwarnung Abspaltung nicht abgerufen ({type(f).__name__}: {str(f)[:200]})"
+                    vorwarnung = ["MELDUNG: " + text]
+                    try:
+                        abspaltung_vorwarnung.fehlschlag_vermerken(text)
+                    except Exception:  # noqa: BLE001
+                        pass
         except LaufGesperrt as f:
             print(f"GESPERRT – {f}")
             return 3
@@ -200,11 +240,53 @@ def _lauf(probe: bool) -> int:
         print("MELDUNG:", m)
     for z in vorwarnung:
         print(z)
-    if erg.meldungen and not probe:
+    from tradingbot.betrieb.abspaltung_vorwarnung import meldungen_aus_zeilen
+
+    alle = list(erg.meldungen) + meldungen_aus_zeilen(vorwarnung)     # Ausfall der Vorwarnung nie still (Jakob 14.12.2026)
+    if alle and not probe:
         from tradingbot.betrieb.benachrichtigung import sec_melder_aus_env
 
-        print(sec_melder_aus_env(lade_konfiguration("betrieb")).melden("\n".join(erg.meldungen[:10])))
+        print(sec_melder_aus_env(lade_konfiguration("betrieb")).melden("\n".join(alle[:10])))
     return 0 if stand["erfolgreich"] else 1
+
+
+def _lauf_vorwarnung(probe: bool) -> int:
+    """Nur die Vorwarnung Abspaltung (kein companyfacts-Abruf): Laufsperre wie der Datenlauf, Meldungen per Telegram,
+    Ausgang immer 0 (ein Ausfall ist eine Meldung, kein Fehlschlag der SEC-Daten)."""
+    from tradingbot.backtest.tresor import betriebsmodus
+    from tradingbot.betrieb import abspaltung_vorwarnung
+    from tradingbot.betrieb.sperre import LaufGesperrt, laufsperre
+    from tradingbot.betrieb.speicher import betriebspfad
+    from tradingbot.daten.abruf import Drossel
+    from tradingbot.daten.schicht import probe_schicht
+    from tradingbot.daten.sec import SecClient
+
+    zweck = "Probe: Vorwarnung Abspaltung (nur Schicht)" if probe else "Vorwarnung Abspaltung"
+    with betriebsmodus(zweck):
+        sperre = betriebspfad("probe/tageslauf.sperre" if probe else "tageslauf.sperre")
+        try:
+            with laufsperre(sperre, zweck=zweck), (probe_schicht(leeren=True) if probe else nullcontext()):
+                drossel = Drossel(min_abstand_s=1.0 / float(lade_konfiguration("fundamental")["sec"]["max_anfragen_pro_sekunde"]))
+                try:
+                    _, zeilen = abspaltung_vorwarnung.abrufen(SecClient(drossel=drossel, max_alter=timedelta(days=1)))
+                except Exception as f:  # noqa: BLE001
+                    text = f"Vorwarnung Abspaltung nicht abgerufen ({type(f).__name__}: {str(f)[:200]})"
+                    zeilen = ["MELDUNG: " + text]
+                    try:
+                        abspaltung_vorwarnung.fehlschlag_vermerken(text)
+                    except Exception:  # noqa: BLE001
+                        pass
+        except LaufGesperrt as f:
+            print(f"GESPERRT – {f}")
+            return 3
+    for z in zeilen:
+        print(z)
+    meldungen = abspaltung_vorwarnung.meldungen_aus_zeilen(zeilen)
+    if meldungen and not probe:
+        from tradingbot.betrieb.benachrichtigung import sec_melder_aus_env
+
+        print(sec_melder_aus_env(lade_konfiguration("betrieb")).melden("\n".join(meldungen[:10])))
+    return 0
 
 
 if __name__ == "__main__":

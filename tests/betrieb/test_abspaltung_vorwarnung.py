@@ -220,3 +220,98 @@ def test_s6_aptv_muster_nennt_ex_tag_der_vorwarnung(j):  # noqa: F811
     assert len(msg) == 1 and "APTV-Muster" in msg[0] and "Ex-Tag 05.11.2026 (Vorwarnung X-1" in msg[0]
     assert av.ex_tag_aus_vorwarnung(stand, "CMCSA", "2026-11-05")[0] == date(2026, 11, 5)
     assert av.ex_tag_aus_vorwarnung(stand, "CMCSA", "2026-12-05") is None and av.ex_tag_aus_vorwarnung(stand, "IP", "2026-11-05") is None
+
+
+# --- Fehlende daily-index-Dateien, Schutzgrenze, Fälligkeit (Jakob 14.12.2026) ----------------------------------------------
+from tradingbot.daten.abruf import DatenFehler  # noqa: E402
+from tradingbot.daten.sec import SecGesperrt  # noqa: E402
+
+
+class SecOhneIndex(SecFake):
+    """Wie SecFake, aber die daily-index-Dateien der Tage in `fehlt` antworten 403 (SEC: AccessDenied für fehlende Objekte)."""
+
+    def __init__(self, fehlt=(), status=403, submissions_403=False):
+        super().__init__()
+        self.fehlt, self.status, self.submissions_403 = set(fehlt), status, submissions_403
+
+    def submissions(self, cik):
+        if self.submissions_403:
+            raise SecGesperrt("SEC HTTP 403 für submissions")
+        return super().submissions(cik)
+
+    def text_holen(self, url):
+        if "daily-index" in url and url[-12:-4] in self.fehlt:
+            if self.status == 403:
+                raise SecGesperrt(f"SEC HTTP 403 für {url}")
+            raise DatenFehler(f"SEC HTTP 404 für {url}")
+        return super().text_holen(url)
+
+
+def _ziele(ablage):
+    ablage[av.ZIELE] = av.ziele_bilden({"fundamental_a": {"IP": 50}}, {"A": ["CTVA", "IP"]}, {"IP": 51434, "CTVA": 1755672},
+                                       {51434: "International Paper", 1755672: "Corteva"}, "2026-11-30")
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_fehlender_einzeltag_wird_uebersprungen(ablage, status):
+    _ziele(ablage)
+    stand, zeilen = av.abrufen(SecOhneIndex({"20261117"}, status), heute=date(2026, 11, 30))
+    assert stand["fehlende_indextage"] == ["2026-11-17"] and stand["erfolgreich"] is True and stand["fehler"] == []
+    assert {x["symbol"] for x in stand["eintraege"]} == {"IP", "CTVA"}                  # andere Tage liefen weiter
+    assert any("daily-index fehlt für 17.11.2026" in z for z in zeilen) and av.meldungen_aus_zeilen(zeilen) == []
+    assert stand["bis"] == "2026-11-30"
+
+
+def test_schutzgrenze_mehr_als_zwei_werktage_am_stueck(ablage):
+    _ziele(ablage)
+    stand, zeilen = av.abrufen(SecOhneIndex({"20261119", "20261120", "20261123"}), heute=date(2026, 11, 30))
+    m = av.meldungen_aus_zeilen(zeilen)
+    assert len(m) == 1 and "daily-index fehlt seit 19.11.2026" in m[0]
+    assert stand["erfolgreich"] is False and av.ist_faellig(stand)[0] is True
+    assert stand["bis"] == "2026-11-18"                       # der nächste Lauf beginnt vor der Lücke (minus Überlappung)
+    assert stand["letzter_erfolg"] is None
+
+
+def test_schutzgrenze_zwei_fehlende_am_stueck_ohne_meldung(ablage):
+    _ziele(ablage)
+    stand, zeilen = av.abrufen(SecOhneIndex({"20261119", "20261120"}), heute=date(2026, 11, 30))
+    assert av.meldungen_aus_zeilen(zeilen) == [] and stand["erfolgreich"] is True
+
+
+def test_schutzgrenze_juengster_index_zu_alt():
+    d = date
+    tage = {d(2026, 12, 1): True, d(2026, 12, 2): True, d(2026, 12, 3): True, d(2026, 12, 4): True}
+    assert av.index_schutzgrenze(tage) == ([], None)
+    tage.update({d(2026, 12, 7): False, d(2026, 12, 8): False})
+    assert av.index_schutzgrenze(tage)[0] == []                         # 2 Werktage ohne Index: noch ok
+    tage[d(2026, 12, 9)] = False
+    meldung, ab = av.index_schutzgrenze(tage)
+    assert ab == d(2026, 12, 7) and "daily-index fehlt seit 07.12.2026" in meldung[0] and "04.12.2026" in meldung[0]
+    assert meldung[0].startswith(av.MELDUNG)
+
+
+def test_schutzgrenze_kein_index_im_fenster():
+    meldung, ab = av.index_schutzgrenze({date(2026, 12, 7): False, date(2026, 12, 8): False, date(2026, 12, 9): False})
+    assert ab == date(2026, 12, 7) and "kein Index im Fenster" in meldung[0]
+
+
+def test_403_auf_submissions_bleibt_abbruch_mit_meldung(ablage):
+    _ziele(ablage)
+    stand, zeilen = av.abrufen(SecOhneIndex(submissions_403=True), heute=date(2026, 11, 30))
+    assert av.meldungen_aus_zeilen(zeilen) and "abgebrochen" in zeilen[0] and zeilen[0].startswith(av.MELDUNG)
+    gespeichert = ablage[av.VORWARNUNGEN]
+    assert gespeichert["erfolgreich"] is False and av.ist_faellig(gespeichert)[0] is True and gespeichert["eintraege"] == []
+
+
+def test_ist_faellig():
+    assert av.ist_faellig(None)[0] is True
+    assert av.ist_faellig({"erfolgreich": False, "letzter_versuch": "2026-12-13T12:00:00"})[0] is True
+    assert av.ist_faellig({"erfolgreich": True})[0] is False
+    assert av.ist_faellig({"stand": "2026-12-07T10:00:00", "eintraege": []})[0] is False      # Stand aus der Zeit vor dem Feld
+
+
+def test_fehlschlag_vermerken_erhaelt_eintraege(ablage):
+    ablage[av.VORWARNUNGEN] = {"stand": "2026-12-01T10:00:00", "bis": "2026-12-01", "eintraege": [{"x": 1}], "erfolgreich": True}
+    av.fehlschlag_vermerken("kaputt")
+    s = ablage[av.VORWARNUNGEN]
+    assert s["erfolgreich"] is False and s["eintraege"] == [{"x": 1}] and s["bis"] == "2026-12-01" and s["abbruch"] == "kaputt"
