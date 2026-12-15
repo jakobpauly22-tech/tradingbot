@@ -166,6 +166,11 @@ def test_stand_lesen(tmp_path, monkeypatch):
     from tradingbot.daten import sec
 
     monkeypatch.setattr(sec, "sec_rohwurzel", lambda: tmp_path)
+    from functools import partial
+
+    from tradingbot.backtest import tresor
+    # Eintrag des Betriebsmodus nie ins echte Protokoll (Testsperre Betriebsbereich, Jakob 15.12.2026)
+    monkeypatch.setattr(tresor, "betriebsmodus", partial(tresor.betriebsmodus, protokoll=tmp_path / "freigaben.log"))
     assert werkzeug.letzter_erfolg_aus_stand() is None                       # Datei fehlt
     (tmp_path / "STAND.json").write_text("kaputt", encoding="utf-8")
     assert werkzeug.letzter_erfolg_aus_stand() is None

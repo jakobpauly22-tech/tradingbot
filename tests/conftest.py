@@ -1,6 +1,8 @@
-"""Testsperre für echte Zugänge (Jakob 24.11.2026): Umsetzung in tests/_testsperre.py, beim Import aktiv."""
+"""Testsperren: echte Zugänge (Jakob 24.11.2026, tests/_testsperre.py) und Schreiben im Betriebsbereich daten/betrieb/
+(Jakob 15.12.2026, tests/_betriebssperre.py); beide beim Import aktiv."""
 import pytest
 
+import _betriebssperre as betriebssperre
 import _testsperre as sperre
 
 
@@ -11,3 +13,17 @@ def _zugaenge_gesperrt(request):
     sperre.entfernen()
     yield
     sperre.entfernen()
+
+
+@pytest.fixture(autouse=True)
+def _betriebsbereich_gesperrt():
+    """Jeder Schreibversuch unter daten/betrieb/ bricht ab und lässt den Test fehlschlagen, auch wenn der Code die
+    Ausnahme abfängt (z. B. Schritte, die „nie werfen“). Tests schreiben in tmp_path oder geben protokoll= an."""
+    betriebssperre.VERSUCHE.clear()
+    betriebssperre._AKTIV["an"] = True
+    try:
+        yield
+    finally:
+        betriebssperre._AKTIV["an"] = False
+    if betriebssperre.VERSUCHE:
+        pytest.fail("Schreiben im Betriebsbereich daten/betrieb/ (gesperrt): " + "; ".join(betriebssperre.VERSUCHE[:5]))
