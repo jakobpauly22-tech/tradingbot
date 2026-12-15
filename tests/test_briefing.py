@@ -160,6 +160,96 @@ def test_nicht_lesbare_quelldatei_bricht_nicht_ab(tmp_path, monkeypatch):
     assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "nicht lesbar", "Platzhalter nicht geladen")]
 
 
+# --- Korrekturfassungen (15.12.2026) ------------------------------------------------------------------------------
+def _korrektur(titel="korrigiert", zeit="22:30:00"):
+    d = copy.deepcopy(GUELTIG)
+    d["nachrichten"][0]["titel"] = titel
+    d["erstellt_um"] = f"2026-11-10T{zeit}+01:00"
+    return d
+
+
+def _ungueltig():
+    d = copy.deepcopy(GUELTIG)
+    d["schema_version"] = "9"
+    return d
+
+
+def _ordner(tmp_path):
+    quelle, ablage = tmp_path / "drive", tmp_path / "ablage"
+    quelle.mkdir()
+    return quelle, ablage
+
+
+def _abgelegt(ablage):
+    assert [p.name for p in ablage.iterdir()] == ["2026-11-10.json"]
+    return json.loads((ablage / "2026-11-10.json").read_text(encoding="utf-8"))
+
+
+def test_nur_v1_gueltig_unveraendertes_verhalten(tmp_path):
+    quelle, ablage = _ordner(tmp_path)
+    _schreibe(quelle, GUELTIG)
+    assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "neu", "")]
+    assert _abgelegt(ablage) == GUELTIG
+
+
+def test_v1_ungueltig_v2_gueltig_v2_gilt_und_v1_wird_hinweis(tmp_path):
+    quelle, ablage = _ordner(tmp_path)
+    _schreibe(quelle, _ungueltig())
+    _schreibe(quelle, _korrektur(), "2026-11-10.v2.json")
+    assert uebernahme.uebernehmen(quelle, ablage) == [
+        ("2026-11-10.json", "ersetzt", "ungültig, ersetzt durch v2"), ("2026-11-10.json", "neu", "Herkunft v2")]
+    assert _abgelegt(ablage) == _korrektur()
+    assert anhang.pruefe_datei(ablage / "2026-11-10.json")[0] == "gültig"
+
+
+def test_v1_und_v2_ungueltig_v3_gueltig(tmp_path):
+    quelle, ablage = _ordner(tmp_path)
+    _schreibe(quelle, _ungueltig())
+    _schreibe(quelle, _ungueltig(), "2026-11-10.v2.json")
+    _schreibe(quelle, _korrektur("drei"), "2026-11-10.v3.json")
+    erg = uebernahme.uebernehmen(quelle, ablage)
+    assert ("2026-11-10.json", "neu", "Herkunft v3") in erg
+    assert sorted(e for e in erg if e[1] == "ersetzt") == [
+        ("2026-11-10.json", "ersetzt", "ungültig, ersetzt durch v3"),
+        ("2026-11-10.v2.json", "ersetzt", "ungültig, ersetzt durch v3")]
+    assert _abgelegt(ablage)["nachrichten"][0]["titel"] == "drei"
+
+
+def test_alle_versionen_ungueltig_hoechste_wird_wie_bisher_als_ungueltig_abgelegt(tmp_path, monkeypatch):
+    quelle, ablage = _ordner(tmp_path)
+    _schreibe(quelle, _ungueltig())
+    _schreibe(quelle, _ungueltig(), "2026-11-10.v2.json")
+    assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "neu", "Herkunft v2")]
+    assert anhang.pruefe_datei(ablage / "2026-11-10.json")[0] == "ungültig"
+    assert [p.name for p in ablage.iterdir()] == ["2026-11-10.json"]
+
+
+def test_v2_kommt_einen_tag_spaeter_wird_als_geaendert_protokolliert(tmp_path):
+    quelle, ablage = _ordner(tmp_path)
+    _schreibe(quelle, _ungueltig())
+    assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "neu", "")]
+    assert uebernahme.uebernehmen(quelle, ablage) == [("2026-11-10.json", "unverändert", "")]
+    _schreibe(quelle, _korrektur(), "2026-11-10.v2.json")
+    erg = uebernahme.uebernehmen(quelle, ablage)
+    assert ("2026-11-10.json", "ersetzt", "ungültig, ersetzt durch v2") in erg
+    (name, aktion, detail), = [e for e in erg if e[1] not in ("ersetzt", "überholt")]
+    assert aktion == "geändert" and detail.endswith("Herkunft v2") and "22:30:00" in detail
+    assert _abgelegt(ablage) == _korrektur()
+    assert ("2026-11-10.json", "unverändert", "Herkunft v2") in uebernahme.uebernehmen(quelle, ablage)
+
+
+def test_gueltige_v1_bleibt_wenn_v2_ungueltig_und_hoehere_gueltige_v2_ersetzt_sie(tmp_path):
+    quelle, ablage = _ordner(tmp_path)
+    _schreibe(quelle, GUELTIG)
+    _schreibe(quelle, _ungueltig(), "2026-11-10.v2.json")
+    assert ("2026-11-10.json", "neu", "") in uebernahme.uebernehmen(quelle, ablage)
+    assert _abgelegt(ablage) == GUELTIG
+    _schreibe(quelle, _korrektur(), "2026-11-10.v2.json")
+    erg = uebernahme.uebernehmen(quelle, ablage)
+    assert [e[1] for e in erg if e[1] not in ("ersetzt", "überholt")] == ["geändert"]
+    assert _abgelegt(ablage) == _korrektur()
+
+
 # --- Lücken -------------------------------------------------------------------------------------------------------
 def _tage(*iso):
     return [dt.date.fromisoformat(t) for t in iso]

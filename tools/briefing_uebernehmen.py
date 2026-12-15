@@ -10,6 +10,8 @@ Aufruf: python tools/briefing_uebernehmen.py [--ohne-kopie]
 - Doppelte item_keys im selben Block werden nur in der Kopie eindeutig gemacht (`eindeutig_machen`): das erste Vorkommen
   behält den Schlüssel, weitere bekommen -d1, -d2 …, der ursprüngliche steht in `item_key_original` (30.11.2026).
 - Bekannte ungültige Dateien stehen in config/briefing.yaml unter `quittiert`: Anzeige QUITTIERT, kein Code 1.
+- Korrekturfassungen `<datum>.v2.json`, `.v3.json` (15.12.2026): je Datum zählt die höchste gültige Version, abgelegt
+  als `<datum>.json`; ungültige niedrigere Versionen sind nur ein Hinweis (ERSETZT), die Herkunft steht im Protokoll.
 - `--ohne-kopie` prüft nur, was schon in der Ablage liegt (kein Zugriff auf Drive).
 - `--protokoll` hängt die Ausgabe an daten/betrieb/briefing_uebernahme.log an (Windows-Aufgabe, pythonw; docs/BETRIEB.md).
 Ist die Quelle nicht erreichbar, wird einmal nach 5 s erneut versucht, danach Code 2.
@@ -23,7 +25,9 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import sys
+import tempfile
 import time
 import traceback
 
@@ -82,28 +86,70 @@ def eindeutig_machen(inhalt: bytes) -> tuple[bytes, int]:
     return (text + ("\n" if inhalt.endswith(b"\n") else "")).encode("utf-8"), geaendert
 
 
+VERSION = re.compile(r"^(?P<stamm>.+)\.v(?P<nr>\d+)\.json$")
+
+
+def _quellgruppen(quelle: pathlib.Path) -> dict[str, list[tuple[int, pathlib.Path]]]:
+    """Gruppiert die Quelldateien je Datum: `<datum>.json` ist Version 1, `<datum>.v2.json`, `.v3.json` … Korrekturfassungen
+    (Export ab 15.12.2026, nie überschrieben). Andere Namen bilden eine eigene Gruppe mit Version 1. Je Gruppe absteigend."""
+    gruppen: dict[str, list[tuple[int, pathlib.Path]]] = {}
+    for datei in sorted(quelle.glob("*.json")):
+        m = VERSION.match(datei.name)
+        nr, stamm = (int(m["nr"]), m["stamm"]) if m and int(m["nr"]) >= 2 else (1, datei.name[:-5])
+        gruppen.setdefault(stamm, []).append((nr, datei))
+    return {k: sorted(v, key=lambda x: -x[0]) for k, v in gruppen.items()}
+
+
+def _status_der_bytes(inhalt: bytes, name: str) -> str:
+    """Prüfstatus (gültig/Warnung/ungültig) von Bytes, geprüft unter dem Zielnamen `name` (z. B. 2026-11-10.json)."""
+    with tempfile.TemporaryDirectory() as ordner:
+        pfad = pathlib.Path(ordner) / name
+        pfad.write_bytes(inhalt)
+        return anhang.pruefe_datei(pfad)[0]
+
+
 def uebernehmen(quelle: pathlib.Path, ablage: pathlib.Path) -> list[tuple[str, str, str]]:
     """Kopiert neue und geänderte JSON-Dateien von `quelle` nach `ablage`. Liefert (Dateiname, Aktion, Detail) mit
-    Aktion in neu, unverändert, geändert, nachgezogen, nicht lesbar. Die Quelle wird nur gelesen (read_bytes).
+    Aktion in neu, unverändert, geändert, nachgezogen, nicht lesbar, ersetzt. Die Quelle wird nur gelesen (read_bytes).
 
     Verglichen wird die Ablage mit der Quelle nach `eindeutig_machen`, damit ein zweiter Lauf nichts ändert.
     „nachgezogen“: Die Ablage ist noch die unveränderte Quelle (Kopie von vor dem 30.11.2026), nur die Schlüssel werden
-    angepasst, `erstellt_um` bleibt gleich. Das Detail nennt die Zahl der eindeutig gemachten Schlüssel."""
+    angepasst, `erstellt_um` bleibt gleich. Das Detail nennt die Zahl der eindeutig gemachten Schlüssel.
+
+    Korrekturfassungen (15.12.2026): Je Datum zählt die höchste Version (`<datum>.json`, `.v2.json`, `.v3.json`), die die
+    Prüfung besteht; sie wird unter `<datum>.json` abgelegt, die Herkunft („Herkunft v2“) steht im Detail und damit im
+    Protokoll. Ungültige niedrigere Versionen sind kein Fehler: Aktion „ersetzt“ (Name der Quelldatei, „durch vN“).
+    Ist keine Version gültig, wird die höchste lesbare wie bisher abgelegt und als ungültig gemeldet. Eine später
+    auftauchende höhere gültige Version ersetzt die Ablage über die Prüfsumme als „geändert“, nie stillschweigend."""
     ablage.mkdir(parents=True, exist_ok=True)
     ergebnis = []
-    for datei in sorted(quelle.glob("*.json")):
-        try:
-            roh = datei.read_bytes()   # bei Streaming lädt das Lesen den Platzhalter aus Drive
-        except OSError as e:
-            ergebnis.append((datei.name, "nicht lesbar", str(e)))
+    for stamm, versionen in _quellgruppen(quelle).items():
+        ziel_name = stamm + ".json"
+        lesbar = []   # (Version, Dateiname, roh, neu, Schlüsselzahl), absteigend
+        for nr, datei in versionen:
+            try:
+                roh = datei.read_bytes()   # bei Streaming lädt das Lesen den Platzhalter aus Drive
+            except OSError as e:
+                ergebnis.append((datei.name, "nicht lesbar", str(e)))
+                continue
+            neu, n_schluessel = eindeutig_machen(roh)
+            lesbar.append((nr, datei.name, roh, neu, n_schluessel))
+        if not lesbar:
             continue
-        neu, n_schluessel = eindeutig_machen(roh)
+        wahl = next((x for x in lesbar if _status_der_bytes(x[3], ziel_name) != "ungültig"), lesbar[0])
+        nr, _, roh, neu, n_schluessel = wahl
+        gueltig = _status_der_bytes(neu, ziel_name) != "ungültig"
+        for andere in lesbar:
+            if gueltig and andere[0] < nr:
+                ergebnis.append((andere[1], "ersetzt", f"ungültig, ersetzt durch v{nr}")
+                                if _status_der_bytes(andere[3], ziel_name) == "ungültig" else (andere[1], "überholt", f"durch v{nr}"))
+        herkunft = f"Herkunft v{nr}" if nr > 1 else ""
         hinweis = f"{n_schluessel} Schlüssel eindeutig gemacht" if n_schluessel else ""
-        ziel = ablage / datei.name
+        ziel = ablage / ziel_name
         if ziel.exists():
             alt = ziel.read_bytes()
             if pruefsumme(alt) == pruefsumme(neu):
-                ergebnis.append((datei.name, "unverändert", hinweis))
+                ergebnis.append((ziel_name, "unverändert", ", ".join(x for x in (hinweis, herkunft) if x)))
                 continue
             if n_schluessel and pruefsumme(alt) == pruefsumme(roh):
                 aktion, detail = "nachgezogen", hinweis
@@ -114,10 +160,12 @@ def uebernehmen(quelle: pathlib.Path, ablage: pathlib.Path) -> list[tuple[str, s
                 detail += f", {hinweis}" if hinweis else ""
         else:
             aktion, detail = "neu", hinweis
+        if herkunft:
+            detail = f"{detail}, {herkunft}" if detail else herkunft
         zwischen = ziel.with_name(ziel.name + ".tmp")
         zwischen.write_bytes(neu)
         os.replace(zwischen, ziel)
-        ergebnis.append((datei.name, aktion, detail))
+        ergebnis.append((ziel_name, aktion, detail))
     return ergebnis
 
 
@@ -211,7 +259,7 @@ def lauf(ohne_kopie: bool) -> int:
             return 2
         print(f"Übernahme aus {quelle}")
         for name, aktion, detail in uebernehmen(quelle, ablage):
-            if aktion in ("neu", "geändert", "nachgezogen", "nicht lesbar"):
+            if aktion in ("neu", "geändert", "nachgezogen", "nicht lesbar", "ersetzt"):
                 print(f"  {aktion.upper():<13} {name} {detail}".rstrip())
             if aktion == "nicht lesbar":
                 code = 1
