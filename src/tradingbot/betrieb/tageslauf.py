@@ -56,6 +56,7 @@ class Laufergebnis:
     dauer: dict[str, float] = field(default_factory=dict)             # Sekunden je Abschnitt (Zeitmessung, nur Anzeige, 17.11.2026)
     briefing: list[str] = field(default_factory=list)                 # Zeilen zum Briefing-Archiv (Kurzfassung, nie Sofortmeldung, 30.11.2026)
     risiko: list[str] = field(default_factory=list)                   # Risiko-Übersicht: nur Bericht, nie Kurzfassung/Telegram (Schritt 4)
+    prognose: list[str] = field(default_factory=list)                 # Prognose-Schnappschuss (Schritt S): Zeile für die Kurzfassung
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -546,7 +547,7 @@ def kontext(journal, buch: str, tag, wert: float, *, offene=(), fundamental=None
 # --- Tageslauf --------------------------------------------------------------------------------------------------------
 def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundamental_bewertung=None, risk: RiskManager | None = None,
               konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto",
-              briefing_stand="auto", risiko_uebersicht="auto", vorwarnung="auto") -> Laufergebnis:
+              briefing_stand="auto", risiko_uebersicht="auto", vorwarnung="auto", prognose_schnappschuss="auto") -> Laufergebnis:
     """Ein Tageslauf. `kurse_laden(ticker, bis, art) -> DataFrame` (EUR-Kurse) und `fundamental_bewertung(tag)` sind
     austauschbar (Tests); Standard sind Yahoo-Kurse und engines/fundamental/aktuell.py. `flex`: Beleg-Quelle für
     Ausführungen außerhalb des API-Zeitfensters („env“ = Flex-Abfrage aus .env, None = keine, sonst Funktion).
@@ -559,7 +560,10 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     Schritt nach Vorschlägen und Buchwerten, vor der Sicherung; „auto“ = im Betriebsmodus `risiko_uebersicht_betrieb`,
     sonst keine; None = keine. Ein Fehler darin wird nur gemeldet (erg.risiko), Lauf und Sicherung gehen weiter.
     `vorwarnung` (Abspaltungen S5, betrieb/abspaltung_vorwarnung.py): Ziele ablegen, Vorwarnungen melden, Regel 5;
-    „auto“ = nur im Betriebsmodus (Ablage im Betriebsbereich, Probe: Schicht), sonst False. S6 läuft immer."""
+    „auto“ = nur im Betriebsmodus (Ablage im Betriebsbereich, Probe: Schicht), sonst False. S6 läuft immer.
+    `prognose_schnappschuss` (Prognose-Engine Schritt S, docs/PROGNOSE.md 2.9, betrieb/prognose_schnappschuss.py):
+    „auto“ = im Betriebsmodus am ersten NYSE-Handelstag jedes Monats (Nachtrag 15.12.2026), „simulieren“ = nur in der Probe, aktuelle NYSE-Sitzung gilt als Stichtag
+    (nur für diesen Schritt), None = aus. Läuft auch bei gestopptem Abgleich; ein Fehler wird nur gemeldet."""
     from tradingbot.konfiguration import lade_konfiguration
 
     konfig = konfig or {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
@@ -577,6 +581,25 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         return e
     xetra, nyse = letzte_abgeschlossene_sitzung("xetra", jetzt), letzte_abgeschlossene_sitzung("nyse", jetzt)
     erg.xetra, erg.nyse = xetra, nyse
+    if prognose_schnappschuss == "auto":
+        from tradingbot.backtest.tresor import im_betriebsmodus
+        prognose_schnappschuss = "auto" if im_betriebsmodus() else None
+    bewertung_roh = None                                  # Rohtabelle der Fundamental-Bewertung, falls heute gerechnet
+
+    def _schnappschuss():
+        """Prognose-Schnappschuss (Schritt S); nutzt die Bewertung des Laufs oder rechnet sie selbst. Wirft nie."""
+        if prognose_schnappschuss is None:
+            return
+        uhr.abschnitt("Prognose-Schnappschuss")
+        from tradingbot.betrieb import prognose_schnappschuss as _ps
+
+        def _bewertung_fn(t):
+            if fundamental_bewertung is not None:
+                return fundamental_bewertung(t)
+            from tradingbot.betrieb import kapitalmassnahmen as km_s
+            return _fundamental_bewertung(t, km_s.flex_splits_je_symbol(journal), km_s.flex_abspaltungen_je_symbol(journal))
+        _ps.im_tageslauf(journal, erg, nyse, jetzt, betrieb=b, bewertung_roh=bewertung_roh, bewertung_fn=_bewertung_fn,
+                         simulieren=prognose_schnappschuss == "simulieren")
     if vorwarnung == "auto":
         from tradingbot.backtest.tresor import im_betriebsmodus
         vorwarnung = im_betriebsmodus()
@@ -663,6 +686,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                 erg.abgleich = "gestoppt"
                 journal.ereignis("abgleich", erg.gestoppt)
                 erg.meldungen.append(erg.gestoppt)
+                _schnappschuss()                        # Prognose-Schnappschuss auch bei gestopptem Abgleich
                 return mit_dauer(erg)
             # Titelabgleich je Buch (A1, Jakob 12.11.2026): nicht zuordenbar → Stopp für alles, sonst nur die betroffenen Bücher
             diff, je_buch = buchstopp.zuordnen(journal, list(b["buecher"]), positionen)
@@ -691,6 +715,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                 erg.abgleich = "gestoppt"
                 journal.ereignis("abgleich", erg.gestoppt)
                 erg.meldungen.append(erg.gestoppt)
+                _schnappschuss()                        # Prognose-Schnappschuss auch bei gestopptem Abgleich
                 return mit_dauer(erg)
             stopp_zeilen, stopp_sofort = buchstopp.aktualisieren(journal, je_buch, jetzt)
             erg.meldungen += stopp_zeilen
@@ -905,6 +930,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         uhr.abschnitt("Fundamental-Bewertung")
         try:
             bewertung, _, meldungen = (fundamental_bewertung or (lambda t: _fundamental_bewertung(t, splits_flex, abspaltungen_flex)))(pd.Timestamp(nyse))
+            bewertung_roh = bewertung                     # Rohtabelle für den Prognose-Schnappschuss
         except UniversumVerschoben as f:
             # Sperre (Jakob 17.11.2026): ohne stimmige Zuordnung keine Bewertung; nur die Fundamental-Bücher setzen aus
             text = (f"Fundamental-Bewertung gesperrt – {f}. {', '.join(braucht)} heute ohne Bewertung und ohne Vorschläge; "
@@ -962,6 +988,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             _vorwarnung_ziele_ablegen(journal, list(b["buecher"]), top_fb, bewertung if top_fb else None, nyse)
         except Exception as f:  # noqa: BLE001
             erg.meldungen.append(f"Vorwarnung Abspaltung: Ziele nicht abgelegt ({type(f).__name__}: {f})")
+
+    _schnappschuss()                                       # Prognose-Engine Schritt S (docs/PROGNOSE.md 2.9)
 
     # A4 (Jakob 13.11.2026): Tochter aus einer Abspaltung ohne Conid – nur melden; ein anstehender Verkauf bleibt gesperrt
     # (tägliche Erinnerung) und wird nachgeholt, sobald Jakob die Conid in config/kontrakte.yaml übernommen hat.

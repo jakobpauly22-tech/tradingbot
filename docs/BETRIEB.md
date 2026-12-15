@@ -1588,3 +1588,17 @@ meldet Lücken (Schema und Regeln: `docs/BOT_ANHANG.md`). Die Quelle wird nur ge
   im Protokoll): Das neueste Briefing in `daten/briefings` (Datum aus dem Dateinamen) ist mehr als 2 Kalendertage älter als der
   Tag des Laufs (`meldung_max_alter_tage` in `config/briefing.yaml`), der Ordner fehlt oder ist leer, oder eine ungültige,
   nicht quittierte Datei liegt dort („Briefing-Archiv: 2026-12-03.json ungültig“). Ist alles in Ordnung, entsteht keine Zeile.
+
+## Prognose-Schnappschuss (Prognose-Engine Schritt S, Jakob 15.12.2026)
+
+Regeln in `docs/PROGNOSE.md`, Abschnitt 2.9. Kurz für den Abend:
+
+- Am ersten NYSE-Handelstag jedes Monats ab 04.01.2027 legt der Tageslauf die Eingänge der Prognose-Engine unveränderlich
+  unter `daten/betrieb/prognose/eingaenge/<stichtag>/` ab. Fenster: vom NYSE-Schluss am Stichtag (22:00 Uhr) bis zum
+  NYSE-Schluss am nächsten Handelstag. Für den 04.01.2027 also Tageslauf am 04.01. nach 22:00 Uhr oder am 05.01. vor
+  22:00 Uhr.
+- Kurzfassung: „Prognose-Schnappschuss TT.MM.JJJJ (regulär|nachgeholt): …“. Bei einem Fehler Sofortmeldung; ein weiterer
+  Tageslauf im Fenster holt nach. Nach dem Fenster Sofortmeldung „entfallen“, nichts wird nachgebaut.
+- An Nicht-Quartalsmonaten rechnet der Schritt die Fundamental-Bewertung selbst (einige Minuten Laufzeit).
+- Probe: `.venv\Scripts\python tools\tageslauf.py --kopie --ohne-fenster --schnappschuss-simulieren` (Ablage nur in der
+  Schicht unter `daten/betrieb/probe/`).

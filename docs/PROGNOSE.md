@@ -167,23 +167,43 @@ protokolliert, ohne Handel und unabhängig vom Ausgang des Backtests**. Das ist 
 **Entkoppelt (Jakob 15.12.2026): Eingangs-Schnappschuss.** Bis zum 04.01.2027 ist nur der Schnappschuss nötig; die
 Prognosen dazu werden später aus genau diesem Schnappschuss gerechnet, sobald Phasen 1, 2 und 1b fertig sind.
 
-- **Wann:** an jedem Quartalsstichtag ab 04.01.2027, nach dem Schluss des Signaltags (Regel wie Buch A), im Tageslauf.
-- **Inhalt:** alle Eingänge der sechs Merkmale, so wie sie an diesem Abend vorlagen: Betriebsuniversum (Ticker, CIK,
-  SIC, Filterergebnis), Fundamentalbewertung der Bücher am Stichtag (Piotroski, Accruals, E/P, EBIT/EV, Gruppe,
-  Marktwert mit Herkunft), je Titel die Kursreihe (Eröffnung, Schluss, Dividende, Split) ab 01.01.2025 bis zum
-  Signaltag, mindestens aber 13 Monatsenden und 253 Schlusskurse zurück. Rohwerte wie abgerufen, nichts umgerechnet.
-- **Ablage:** `daten/betrieb/prognose/eingaenge/<stichtag>/` mit Manifest (Zeitstempel, Git-Commit, Datenquelle und
-  SHA-256 je Datei). Unveränderlich: einmal schreiben, nie überschreiben; ein zweiter Lauf am selben Stichtag bricht laut
-  ab. Ein Test prüft beim späteren Lesen die Prüfsummen.
+- **Wann (Nachtrag Jakob 15.12.2026: monatlich):** am ersten NYSE-Handelstag **jedes Monats** ab 04.01.2027, im
+  Tageslauf; maßgeblich ist die letzte abgeschlossene NYSE-Sitzung. Grund: Die Prognose stellt später mit der News-Engine
+  auf monatliche Stichtage um; dafür müssen die Eingänge von Anfang an lückenlos sein. **Modell-Version 1 bleibt
+  quartalsweise** und nutzt nur die Schnappschüsse mit `quartalsstichtag: true` (gleiche Regel wie das Rebalancing von
+  Buch A).
+- **Fenster und Ausfall (Plan freigegeben 15.12.2026):** vom NYSE-Schluss am Stichtag bis zum nächsten NYSE-Schluss.
+  Erster Lauf im Fenster „regulär“, jeder spätere erfolgreiche Lauf im Fenster „nachgeholt“; danach entfällt der
+  Stichtag (Sofortmeldung, Journal-Ereignis), nichts wird nachgebaut. Fehlt ein ganzer Block (Universum, Bewertung),
+  wird kein Teil-Schnappschuss geschrieben; einzelne Titel ohne Kurs stehen in der Fehlliste.
+- **Inhalt**, so wie er an diesem Abend vorlag, **hart auf den Stichtag abgeschnitten** (auch bei einem nachgeholten Lauf
+  am Folgetag):
+  - `universum.parquet`: Betriebsuniversum, Zusammensetzung zum Stichtag (`mitglieder_am`); ein Austritt nach dem
+    Stichtag ist geleert, weil er am Stichtag unbekannt war.
+  - `bewertung.parquet`: Rohtabelle von `bewertung_am` (Piotroski, Accruals, E/P, EBIT/EV, SIC, Filter, Marktwert mit
+    Herkunft, `bekannt_ab`), nur Zeilen mit `bekannt_ab` ≤ Stichtag und Kursdatum ≤ Stichtag. Am Quartalsstichtag die
+    Bewertung der Fundamental-Bücher; an den übrigen Monatsstichtagen rechnet der Schritt `bewertung_am(stichtag)` selbst.
+  - `kurse.parquet`: Rohkurse in USD (Eröffnung, Hoch, Tief, Schluss, Volumen, Dividende, Split) der bewerteten Titel,
+    **24 Monate** bis einschließlich Stichtag (≥ 13 Monatsenden, ≥ 253 Schlusskurse), nur Zeilen mit Datum ≤ Stichtag.
+- **Ablage:** `daten/betrieb/prognose/eingaenge/<stichtag>/` mit `manifest.json`: Stichtag, `quartalsstichtag`
+  (true/false), Abschneidepunkt mit Zählung des Entfernten, Zeitstempel (lokal, UTC), Git-Commit, Vermerk (regulär,
+  nachgeholt), SEC- und Universumsstand nur als Vermerk, Kursfenster, Fehlliste, SHA-256 je Datei. Unveränderlich:
+  Aufbau in einem Hilfsordner, dann Umbenennen, danach schreibgeschützt; liegt der Ordner vor, wird nichts geschrieben
+  (Meldung, Prüfsummen geprüft; beschädigt → Sofortmeldung). `prognose_schnappschuss.lesen` verweigert beschädigte.
+- **Meldung:** Erfolg eine Zeile in der Telegram-Kurzfassung; Fehler und Entfall als Sofortmeldung. Ein Fehler stoppt
+  den Tageslauf nie; der Schritt läuft auch bei gestopptem Abgleich.
+- **Probe:** `tools/tageslauf.py --kopie --ohne-fenster --schnappschuss-simulieren` behandelt die aktuelle NYSE-Sitzung nur
+  für diesen Schritt als Stichtag; Ablage nur in der Schicht unter `daten/betrieb/probe/`, ohne Schreibschutz.
 - **Später gerechnet:** Prognosen aus dem Schnappschuss mit dem eingefrorenen Modell; nur Daten aus dem Schnappschuss,
   kein erneuter Abruf. Fehlt ein Eingang im Schnappschuss, fehlt das Merkmal (Rang 0,5, gezählt), nichts wird nachgeladen.
-- **Verpasst:** Fehlt der Schnappschuss am Stichtag, laut melden; dieser Stichtag entfällt, nichts wird nachgebaut.
+- Code: `betrieb/prognose_schnappschuss.py`, Einstellungen `config/betrieb.yaml` (`prognose_schnappschuss`), Tests
+  `tests/betrieb/test_prognose_schnappschuss.py`.
 
 ## 3. Phasen
 
 | Phase | Inhalt | Aufwand |
 | --- | --- | --- |
-| S | Eingangs-Schnappschuss im Tageslauf (2.9), mit Tests für Unveränderlichkeit und Prüfsummen | 1 Sitzung, **vor dem 04.01.2027** |
+| S | Eingangs-Schnappschuss im Tageslauf (2.9), monatlich, mit Tests für Unveränderlichkeit und Prüfsummen | umgesetzt 15.12.2026 |
 | 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen |
 | 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen |
 | 1b | Vorwärtsprotokoll: Prognosen aus den Schnappschüssen ab 04.01.2027 rechnen und ablegen (2.9) | 1–2 Sitzungen |

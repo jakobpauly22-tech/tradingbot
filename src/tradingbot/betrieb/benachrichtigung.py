@@ -142,6 +142,7 @@ def kurzfassung(erg, journal, betrieb: dict, *, eurobetraege: bool = True, seit:
         zeilen.append(f"Datenprüfung: {b} ohne Vorschläge ({len(befunde)} Befund{'e' if len(befunde) != 1 else ''})")
 
     zeilen += getattr(erg, "briefing", None) or []   # Briefing-Archiv: veraltet oder ungültige Datei (nur Meldung)
+    zeilen += getattr(erg, "prognose", None) or []   # Prognose-Schnappschuss (Schritt S): nur am Stichtag oder bei Entfall
 
     if not erg.gestoppt:                             # Schattenbuch regime: nur am Bewertungstag, beim Start oder bei einem Problem
         from tradingbot.betrieb.regimebuch import kurzzeile

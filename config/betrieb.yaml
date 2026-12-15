@@ -163,6 +163,14 @@ bedienung:
   start: Tageslauf_neu.bat             # Doppelklick, ohne Terminal: Tageslauf und Freigabe in einem Fenster
   gateway_pruefen_vor_senden: true     # nicht verbunden → sauber abbrechen, Vorschläge bleiben bis 24 Uhr freigebbar
 
+prognose_schnappschuss:
+  # Prognose-Engine Schritt S (Plan Jakob 15.12.2026, docs/PROGNOSE.md 2.9): Eingangs-Schnappschuss monatlich am ersten
+  # NYSE-Handelstag (Nachtrag 15.12.2026; Manifest-Feld quartalsstichtag wie Buch A, Modell-Version 1 nutzt nur diese),
+  # unveränderlich unter daten/betrieb/prognose/eingaenge/<stichtag>/.
+  # Alle Inhalte hart auf den Stichtag abgeschnitten. Ausfall: nach dem nächsten NYSE-Schluss entfällt der Stichtag.
+  ab: 2027-01-04
+  kursfenster_monate: 24               # Kurse 24 Monate bis einschließlich Stichtag (≥ 13 Monatsenden, ≥ 253 Schlusskurse)
+
 sec_meldungen:                         # SEC-Aktualisierung Schritt 3 (Festlegung Jakob 23.11.2026, docs/BETRIEB.md); nur Meldung, nie Stopp
   stand_max_tage: 9                    # letzter_erfolg in STAND.json älter → Sofortmeldung (auch bei fehlender/unlesbarer Datei)
   meldung_max_alter_tage: 120          # neueste Erstmeldung einer Firma älter → Liste im Protokoll (Bewertungstag)

@@ -24,17 +24,31 @@ def werkzeug():
     (["--probe"], ("fenster", True, False)),                 # Probe-Journal, neues Fenster
     (["--kopie"], ("ohne_fenster", True, True)),
     (["--probe", "--ohne-fenster"], ("ohne_fenster", True, False)),
+    (["--kopie", "--ohne-fenster", "--schnappschuss-simulieren"], ("ohne_fenster", True, True, "simuliert")),   # Schritt S
 ])
 def test_aufrufe_waehlen_neue_oberflaeche(werkzeug, monkeypatch, argumente, erwartet):
     gesehen = []
     monkeypatch.setattr(werkzeug, "fenster", lambda probe=False, kopie=False: gesehen.append(("fenster", probe, kopie)) or 0)
-    monkeypatch.setattr(werkzeug, "ohne_fenster", lambda probe, kopie=False: gesehen.append(("ohne_fenster", probe, kopie)) or 0)
+    monkeypatch.setattr(werkzeug, "ohne_fenster", lambda probe, kopie=False, schnappschuss_simulieren=False: gesehen.append(
+        ("ohne_fenster", probe, kopie) + (("simuliert",) if schnappschuss_simulieren else ())) or 0)
     from tradingbot.daten import schicht
     monkeypatch.setattr(schicht.shutil, "rmtree", lambda p: None)  # die echte Probe-Schicht bleibt unberührt
     monkeypatch.setattr(werkzeug, "load_dotenv", lambda *a, **k: None)
     monkeypatch.setattr(sys, "argv", ["tageslauf.py", *argumente])
     assert werkzeug.main() == 0                                  # über die echte Argumentauswertung
     assert gesehen == [erwartet]
+
+
+@pytest.mark.parametrize("argumente", [
+    ["--schnappschuss-simulieren"], ["--kopie", "--schnappschuss-simulieren"], ["--probe", "--ohne-fenster", "--schnappschuss-simulieren"],
+    ["--neu", "--kopie", "--ohne-fenster", "--schnappschuss-simulieren"],
+])
+def test_schnappschuss_simulieren_nur_mit_kopie_ohne_fenster(werkzeug, monkeypatch, argumente):
+    """Prognose-Schnappschuss simulieren (Schritt S, Jakob 15.12.2026): nur `--kopie --ohne-fenster`, nie ein Fenster."""
+    monkeypatch.setattr(werkzeug, "load_dotenv", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", ["tageslauf.py", *argumente])
+    with pytest.raises(SystemExit):
+        werkzeug.main()
 
 
 def test_fenster_nutzt_nur_die_neue_oberflaeche(werkzeug):
