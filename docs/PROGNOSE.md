@@ -113,7 +113,8 @@ Erwartung offen gesagt: Bei guten Faktoren liegt der Rang-IC bei 0,02–0,05 und
 2. **Jede Engine einzeln:** logistische Regression mit nur ihrem Rang (Qualität, Bewertung, Gesamtscore A, Momentum,
    Crossover).
 3. **Gleichgewichtete Kombination:** k = (r₁ + r₂ + r₃ + r₄) / 4 aus Qualität, Bewertung, Momentum, Crossover
-   (Fundamental damit zur Hälfte, je Hälfte wie A). **Übersetzung in eine Wahrscheinlichkeit:** einfache Kalibrierung
+   (Fundamental damit zur Hälfte, je Hälfte wie A). **Eingefroren (Jakob 15.12.2026):** je ¼; ein Drittel-Schema
+   (A, Momentum, Crossover) würde den Trend übergewichten, weil Momentum und Crossover korreliert sind. **Übersetzung in eine Wahrscheinlichkeit:** einfache Kalibrierung
    auf denselben Trainingsquartalen wie das Modell (gleiches Fenster, gleiche Sperre), p = 1 / (1 + e^−(a + b·k)) mit a, b
    aus logistischer Regression (Platt-Skalierung). Dieselbe Übersetzung gilt für 2.
 4. **Vergleichsportfolio (Zwilling, Jakob 15.12.2026):** Top 20 nach der gleichgewichteten Kombination k, nach denselben
@@ -163,18 +164,32 @@ protokolliert, ohne Handel und unabhängig vom Ausgang des Backtests**. Das ist 
   Bewertung der Fundamental-Bücher am Stichtag).
 - Ablage im Betriebsbereich (`daten/betrieb/prognose/`), nur anhängen, nie überschreiben, mit Prüfsumme je Stichtag.
   Labels werden nach Ablauf des Quartals ergänzt.
-- Ist Phase 1b am 04.01.2027 nicht fertig: laut melden; nachrechnen nur aus Eingängen, die am Stichtag nachweislich
-  abgelegt waren, sonst Beginn am 01.04.2027.
+**Entkoppelt (Jakob 15.12.2026): Eingangs-Schnappschuss.** Bis zum 04.01.2027 ist nur der Schnappschuss nötig; die
+Prognosen dazu werden später aus genau diesem Schnappschuss gerechnet, sobald Phasen 1, 2 und 1b fertig sind.
+
+- **Wann:** an jedem Quartalsstichtag ab 04.01.2027, nach dem Schluss des Signaltags (Regel wie Buch A), im Tageslauf.
+- **Inhalt:** alle Eingänge der sechs Merkmale, so wie sie an diesem Abend vorlagen: Betriebsuniversum (Ticker, CIK,
+  SIC, Filterergebnis), Fundamentalbewertung der Bücher am Stichtag (Piotroski, Accruals, E/P, EBIT/EV, Gruppe,
+  Marktwert mit Herkunft), je Titel die Kursreihe (Eröffnung, Schluss, Dividende, Split) ab 01.01.2025 bis zum
+  Signaltag, mindestens aber 13 Monatsenden und 253 Schlusskurse zurück. Rohwerte wie abgerufen, nichts umgerechnet.
+- **Ablage:** `daten/betrieb/prognose/eingaenge/<stichtag>/` mit Manifest (Zeitstempel, Git-Commit, Datenquelle und
+  SHA-256 je Datei). Unveränderlich: einmal schreiben, nie überschreiben; ein zweiter Lauf am selben Stichtag bricht laut
+  ab. Ein Test prüft beim späteren Lesen die Prüfsummen.
+- **Später gerechnet:** Prognosen aus dem Schnappschuss mit dem eingefrorenen Modell; nur Daten aus dem Schnappschuss,
+  kein erneuter Abruf. Fehlt ein Eingang im Schnappschuss, fehlt das Merkmal (Rang 0,5, gezählt), nichts wird nachgeladen.
+- **Verpasst:** Fehlt der Schnappschuss am Stichtag, laut melden; dieser Stichtag entfällt, nichts wird nachgebaut.
 
 ## 3. Phasen
 
 | Phase | Inhalt | Aufwand |
 | --- | --- | --- |
+| S | Eingangs-Schnappschuss im Tageslauf (2.9), mit Tests für Unveränderlichkeit und Prüfsummen | 1 Sitzung, **vor dem 04.01.2027** |
 | 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen |
 | 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen |
-| 1b | Vorwärtsprotokoll im Tageslauf ab 04.01.2027 (2.9) | 1–2 Sitzungen, **vor dem 04.01.2027** |
+| 1b | Vorwärtsprotokoll: Prognosen aus den Schnappschüssen ab 04.01.2027 rechnen und ablegen (2.9) | 1–2 Sitzungen |
 | 3 | Ein gewerteter Walk-forward-Lauf, Bericht `docs/berichte/`, Urteil | 1 Sitzung |
 | 4 | Bei Bestehen: Schattenbuch „prognose“ (10.000 €) im Tageslauf | 2–3 Sitzungen |
 | 5 | Weitere Engines (News, Smart Money) und Anlageklassen über dieselbe Schnittstelle; Tresor nur auf Anweisung | offen |
 
-Reihenfolge: 1 → 2 → 1b → 3 → 4. Für den 04.01.2027 müssen 1, 2 und 1b fertig sein (4 bis 7 Sitzungen).
+Reihenfolge: S (vor dem 04.01.2027) → 1 → 2 → 1b → 3 → 4. Nur S hat einen Termin; 1, 2 und 1b laufen danach ohne
+Termindruck.
