@@ -1602,3 +1602,131 @@ Regeln in `docs/PROGNOSE.md`, Abschnitt 2.9. Kurz für den Abend:
 - An Nicht-Quartalsmonaten rechnet der Schritt die Fundamental-Bewertung selbst (einige Minuten Laufzeit).
 - Probe: `.venv\Scripts\python tools\tageslauf.py --kopie --ohne-fenster --schnappschuss-simulieren` (Ablage nur in der
   Schicht unter `daten/betrieb/probe/`).
+
+## Quartals-Review (Festlegungen, eingefroren am 15.12.2026, Jakob)
+
+**Eingefroren.** Inhalt, Kennzahlen, Formeln, Quellen, Benchmarks, Referenzläufe, Abschneideregel, Auslöser und Ausgabe
+stehen fest, bevor das erste Review gerechnet wird. Änderungen nur mit Jakobs Zustimmung, als datierter Nachtrag unter
+diesem Abschnitt; nichts wird nach Sicht eines Ergebnisses angepasst. Code folgt (Sitzung 1: Kern mit Tests). Anlass:
+`docs/ROADMAP.md`, Entwicklungsreihenfolge Punkt 5. Das Review **urteilt nicht**: keine Ampeln, keine Schwellen, keine
+Wirkung auf Vorschläge, Freigaben, Risk-Manager oder Journal.
+
+### Q1. Zeitraum, Abschneideregel und Auslöser
+
+- **Quartal:** Kalenderquartal. **Zeitraum je Buch:** vom späteren von Quartalsbeginn und Messbeginn (`buecher.messbeginn`)
+  bis zum **Stichtag S** = letzter Tag ≤ Quartalsende mit Buchwert des Buchs (`buchwerte`). Liegt der Messbeginn im
+  Quartal, heißt es **Rumpfquartal** (Q4/2026: alle Bücher). Für Q4/2026 ist S voraussichtlich der 30.12.2026 (Xetra am
+  31.12. geschlossen); fehlt der Buchwert am letzten Xetra-Handelstag, nennt das Review den tatsächlichen S.
+- **Abschneideregel:** Es zählt nur, was wirtschaftlich bis zum Quartalsende geschah. Maßgeblicher Tag: Ausführung →
+  Ausführungstag (`ausfuehrungen.zeit`), Tausch → `tausche.zeit`, Kassenbuchung → Zahltag (`zahltag`, sonst `gebucht`),
+  Kapitalmaßnahme → `tag`, Ereignis → `zeit`, Risiko-Übersicht → `tag`. Flex-Belege mit Tag im Quartal, die erst nach
+  dem Quartalsende gebucht wurden, zählen mit und werden als „nach Quartalsende gebucht“ markiert; noch offene
+  Vormerkungen (Dividende, Zinsen) stehen als „offen“ und gehen nicht in die Summen ein. Das Rebalancing am
+  Quartalsstichtag des Folgequartals und der Prognose-Schnappschuss liegen damit außerhalb.
+- **Rebalancing-Lauf:** der echte Tageslauf, in dem die Fundamental-Bücher den Quartalsstichtag des Folgequartals (erster
+  NYSE-Handelstag des Quartals) verarbeiten.
+- **Auslöser:** der erste echte Tageslauf (Betriebsmodus, nicht Probe, nicht gestoppt) an einem **späteren Kalendertag
+  als der Rebalancing-Lauf**, solange für das Quartal noch kein Review abgelegt ist. Für Q4/2026: Rebalancing-Lauf
+  04.01.2027, Review am 05.01.2027. Fällt ein Lauf aus oder wird er gestoppt, holt der nächste echte Lauf nach.
+- **Stelle im Tageslauf:** letzter Schritt, nach Risiko-Übersicht und Journal-Sicherung; nur lesend, in `try/except`;
+  ein Fehler ergibt nur eine Meldungszeile, Lauf und Sicherung bleiben unberührt. Ziel unter 10 s (eigener Abschnitt
+  in der Zeitmessung). Keine Netzabrufe, kein Gateway, kein Flex-Abruf.
+- **Werkzeug** `tools/quartalsreview.py --quartal 2026q4`: Nachholen oder Neuerzeugen aus denselben Quellen; überschreibt
+  nie, eine neue Fassung heißt `review.v2.md` usw. mit Grund im Manifest.
+
+### Q2. Kennzahlen je Buch (Formeln)
+
+Alle Beträge in EUR. V_t = Buchwert am Tag t (`buchwerte.wert`), E_t = Einzahlung am Tag t (Startkapital am Messbeginn;
+weitere, sobald das Journal sie führt), A_t = Auszahlung. Dividenden, Zinsen und Ersatzzahlungen sind Erträge im Buch,
+keine Zuflüsse. Alles **vor Steuern** (Paper Trading führt keine Steuer).
+
+| Kennzahl | Definition |
+| --- | --- |
+| TWR Zeitraum und seit Messbeginn | r_t = (V_t + A_t − E_t) / V_{t−1} − 1 über aufeinanderfolgende Tage mit Buchwert (Lücken durch ausgefallene Läufe werden überbrückt, ein r über die Lücke), Index = Π(1 + r_t); Startwert am Messbeginn = Startkapital, sonst V am Stichtag des Vorquartals. Rechenweg `kennzahlen.performance.zeitgewichtete_rendite` wie `betrieb/ansicht.rendite_seit_messbeginn`. Nicht annualisiert. |
+| Benchmark-TWR, Differenz | TWR des Benchmarks (Q3) mit denselben E_t; Differenz = TWR Buch − TWR Benchmark in Prozentpunkten. |
+| Mittlerer Buchwert V̄ | arithmetisches Mittel der V_t an den Tagen mit Buchwert im Zeitraum. |
+| Kosten | Σ `ausfuehrungen.gebuehr_eur` + Σ `tausche.gebuehr_eur` + Σ Quellensteuer (`kassenbuchungen`), je einzeln und gesamt, in EUR und in % von V̄. Angenommene, noch nicht mit Flex abgeglichene Gebühren werden gezählt und genannt. |
+| Umschlag | min(Σ Käufe, Σ Verkäufe) / V̄, Kurswert ohne Gebühren (Stück × `preis_eur`); Definition der Portfolio Turnover Rate nach SEC Form N-1A, Item 13 (dort Monatsmittel, hier Tagesmittel). Der Erstaufbau und Einzahlungen erhöhen den Umschlag so nicht. Dazu Σ Käufe, Σ Verkäufe und Zahl der Ausführungen getrennt. |
+| Orders | Vorschläge je Status (`vorschlaege.status`: ausgeführt, verfallen, abgelaufen, abgelehnt, Veto, ersetzt); Verfallquote = verfallen / (ausgeführt + verfallen). |
+| Maximaler Drawdown | min_t (Index_t / max_{s ≤ t} Index_s − 1) des TWR-Index im Zeitraum (`kennzahlen.performance.max_drawdown`). |
+| Volatilität | Standardabweichung der r_t × √252, nur ab 60 Tagesrenditen im Zeitraum, sonst „zu kurz“. |
+| VaR-Kontrolle | Zahl der Tage mit Verlust über dem VaR(1 Tag, 99 %) des Vortags und Zahl der ausgeschlossenen Tage, aus `risiko/uebersicht.parquet` (`kontrolle_*`). |
+| Klumpen am Stichtag | größte Position und Anteile je Dimension am Tag S aus `risiko/uebersicht.parquet`; Stress am Tag S aus `stress.parquet`. |
+| Limits | Satellite-Limits (−10 % Monat, −20 % vom Höchststand): Ereignisse `haette_gesperrt` und `buchstopp` im Zeitraum. |
+
+### Q3. Benchmarks je Buch
+
+| Buch | Benchmark | Rechenweg |
+| --- | --- | --- |
+| real, regime | SPYI.DE (MSCI ACWI IMI) | wie `ansicht.rendite_spyi`: Kauf zum Schluss am Messbeginn, jede Einzahlung kauft zum Schluss ihres Tages, Bruchstücke, ohne Kosten. |
+| fundamental_a, fundamental_b | SPYI.DE und IUSA.DE (S&P 500 in EUR), je eigene Zeile | wie oben; IUSA ist ausschüttend: Ausschüttung (`dividende` im Betriebs-Kurscache) wird zum Schluss des Ex-Tags wieder angelegt, ohne Quellensteuer. Der Vergleich mit dem S&P 500 ohne Finanzwerte entfällt im Betrieb (keine Reihe im Betriebs-Cache). |
+| crossover, momentum | Buy-and-Hold-Zwilling der 11 ETFs aus `config/technik.yaml` | gleiche Einzahlungen, Start zum Schluss am Messbeginn mit gleichen Gewichten, Rebalancing auf gleiche Gewichte zum Schluss des ersten Xetra-Handelstags jedes Quartals, Bruchstücke, Gebühr je Kauf und Verkauf nach dem Kostenmodell des Betriebs (`tageslauf.modellgebuehr_eur`), Ausschüttungen in die Kasse und beim nächsten Rebalancing angelegt (Lehre aus Phase 2: Technik am Zwilling). |
+
+Kurse nur aus dem Betriebs-Kurscache (`daten/betrieb/cache/kurse`). Fehlt ein Kurs, steht „fehlt (Grund)“; nichts wird
+geschätzt oder nachgeladen.
+
+### Q4. Abweichungen zum Backtest (nur ausweisen, Jakob 15.12.2026)
+
+- **Zählung je Art im Zeitraum:** verpasste Ausstiege (`ausstieg_verpasst`), Tagesorder über Limit
+  (`tagesorder_ueber_limit`), gebuchte Abspaltungen (`kapitalmassnahmen`, Art `abspaltung`), verfallene Orders,
+  Ausführungen außerhalb Xetra (`ausfuehrungen.boerse`), Ausführungspreis gegen Eröffnung des Ausführungstags in
+  Basispunkten (Mittel und Median, Käufe und Verkäufe getrennt, Handelswährung; ohne Eröffnung im Cache gezählt als
+  „ohne Vergleich“). Bezug: Tabelle „Abweichungen zum Backtest“ oben.
+- **Einordnung gegen den Referenzlauf:** Für TWR-Differenz zum Benchmark, Umschlag und Kostenquote das Perzentil des
+  Ist-Werts (Anteil der Backtest-Fenster mit Wert ≤ Ist). Fenster: alle Kalenderquartale im gewerteten Zeitraum des
+  Laufs; im Rumpfquartal Fenster gleicher Länge in Xetra-Handelstagen, je ab dem ersten Handelstag jedes Quartals.
+  Gleiche Formeln wie Q2, aus `werte.csv` bzw. `wertreihen.csv` und `trades.csv` des Laufs.
+- **Keine Ampel, keine Schwelle.** Die Schwelle für Go-Live-Kriterium 5 („starke Abweichung“) wird getrennt vor dem
+  Review Q2/2027 festgelegt.
+- **Referenzläufe** (fest, Entwicklungsdaten bis 31.12.2024; das Review liest nur deren abgelegte Dateien, startet nie
+  einen Backtest und berührt den Tresor nicht):
+
+| Buch | Referenzlauf (`daten/backtests/`) | Benchmark im Lauf | Hinweis |
+| --- | --- | --- | --- |
+| real | `20261116T100519_phase2_gesamtdepot` (`werte_realbuch.csv`) | SPYI.DE aus dem Entwicklungs-Kurscache, Tresor-begrenzt | 500 €, ganze Stücke |
+| fundamental_a | `20261202T105807_fundamental_schatten_c3` (`wertreihen.csv`, Spalte „Schattenportfolio nach Kosten, vor Steuern“) | Spalten „MSCI ACWI IMI (SPYI.DE)“ und „S&P 500 (SXR8.DE)“ | Lauf hat SXR8 (thesaurierend) statt IUSA |
+| fundamental_b | **keiner** | – | keine Variante „nur Qualität“ auf 2016–2024 (`docs/FUNDAMENTAL.md`, Entscheidung 3); nur Zählung |
+| crossover | `20261116T111112_technik_crossover` | `20261116T111254_technik_buy_and_hold` | Lauf mit 1.250 €, Betrieb 10.000 €: Kostenquote nur bedingt vergleichbar (Mindestgebühr) |
+| momentum | `20261116T111139_technik_momentum` | `20261116T111254_technik_buy_and_hold` | wie crossover |
+| regime | `20261116T100449_regime_V1` (`regime_V1/werte.csv`) | `benchmark_regime_V1` desselben Laufs | – |
+
+### Q5. Über alle Bücher
+
+- Übersicht Buch × Kennzahl (Q2 bis Q4), Sicht Core/Satellite nach `docs/RISIKO_UEBERSICHT.md`, Abschnitt 2.
+- **Stand der Go-Live-Kriterien** (nur Zahlen, kein Urteil): 1 Monate Paper Trading seit Messbeginn real; 3 Limits
+  (Ereignisse aus Q2); 4 TWR crossover und momentum gegen real seit Messbeginn, nach Kosten, **vor Steuern** (Steuer
+  fehlt im Paper Trading, ausdrücklich vermerkt); 5 Perzentile aus Q4.
+- **Betriebsqualität:** Xetra-Handelstage im Quartal, davon mit Buchwert des Buchs real; gestoppte Läufe und Buchstopps;
+  Sofortmeldungen (Ereignis `benachrichtigung`); offene Vormerkungen am Stichtag.
+
+### Q6. Datenquellen (je Wert eine maßgebliche Quelle)
+
+| Wert | Quelle |
+| --- | --- |
+| Buchwert, Kasse | `journal.sqlite`, Tabelle `buchwerte` |
+| Messbeginn, Startkapital | `buecher` |
+| Einzahlungen, Dividenden, Ersatzzahlungen, Quellensteuer, Zinsen | `kassenbuchungen` (Flex-belegt) |
+| Käufe, Verkäufe, Gebühren, Handelsplatz | `ausfuehrungen` (Gebühren mit Flex abgeglichen, angenommene markiert) |
+| Kosten Währungstausch | `tausche` |
+| Orders je Status | `vorschlaege` |
+| Abspaltungen und andere Kapitalmaßnahmen | `kapitalmassnahmen` |
+| Ereignisse (Abweichungen, Limits, Stopps, Meldungen) | `ereignisse` |
+| VaR-Kontrolle, Klumpen, Stress | `daten/betrieb/risiko/uebersicht.parquet`, `stress.parquet` |
+| Kurse für Benchmarks und Eröffnungen | `daten/betrieb/cache/kurse` |
+| Backtest-Einordnung | Referenzläufe aus Q4 |
+
+### Q7. Ausgabe
+
+- **Ablage** nur im Betriebsbereich (nicht in Git, nicht in `docs/berichte/`; Jakob 15.12.2026):
+  `daten/betrieb/review/<JJJJ>q<N>/` mit `review.md` (lesbar, Abschnitte Q2 bis Q5), `kennzahlen.csv` (Spalten buch,
+  kennzahl, wert, einheit, quelle, hinweis) und `manifest.json` (Quartal, Zeitraum und S je Buch, Erstellungszeit,
+  Git-Stand, SHA-256 aller gelesenen Dateien, Referenzläufe, Fassung und Grund). Unveränderlich; Backtest- und
+  Auswertungswerkzeuge lesen den Bereich nicht. In der Probe nur über `schreibpfad` in die Schicht.
+- **Kurzfassung und Telegram,** eine Zeile: „Quartals-Review Q4/2026 (Rumpf ab 03.11.): real +x,x % (SPYI +y,y %);
+  n Abweichungen; daten/betrieb/review/2026q4/review.md“. Bei Fehler: „Quartals-Review Q4/2026 nicht erstellt: <Grund>;
+  nächster echter Lauf versucht erneut“.
+- **Prüfung** (Umsetzung): Tests mit künstlichem Journal (TWR mit Einzahlung und Lücke, Abschneideregel, Umschlag,
+  „fehlt“ statt Schätzung, Ausnahme ohne Wirkung auf den Lauf, Betriebsdateien unverändert); Handrechnung Buch real (TWR,
+  SPYI) durch Jakob; Probe `tools/tageslauf.py --kopie --ohne-fenster --quartalsende-simulieren <tag>` nur in der Schicht.
+- **Tresor:** Das Review enthält Wertentwicklung aus dem Zeitraum ab 2025; Eintrag der Kategorie in
+  `docs/TRESOR_BEKANNT.md` (Nr. 27).
