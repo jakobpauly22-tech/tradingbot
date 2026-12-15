@@ -1,0 +1,180 @@
+# Prognose-Engine: Plan und Vorab-Festlegungen (Jakob 15.12.2026)
+
+Ziel: Die Engine-Scores je Titel zu **einer kalibrierten Wahrscheinlichkeit** zusammenführen (Roadmap,
+Entwicklungsreihenfolge Punkt 7 „Gesamt-Score“). Anlass c3: Keine Engine schlägt allein Vergleichsportfolio oder Index.
+Ziel des Bots: positives Alpha, schlimmstenfalls Marktrendite.
+
+Stand: Phase 0 (Planung) abgeschlossen. Freigegeben am 15.12.2026: Abschnitte 2.1, 2.7 (Stichtage), Modell (2.4) und
+Vorgehen bei Nichtbestehen (2.8); Merkmale (2.4) und Vergleichsportfolio (2.6) mit Jakobs Ergänzungen vom selben Tag.
+Alles in Abschnitt 2 gilt als Vorab-Festlegung; der Code dazu wird in Phase 2 mit Prüfsumme eingefroren.
+
+## 1. Bestandsaufnahme (Stand 15.12.2026, nur gelesen)
+
+| Engine | Was heute je Titel und Tag | Rückwirkend | Point-in-time | Universum |
+| --- | --- | --- | --- | --- |
+| fundamental_a | Gesamtscore 0–1 (½ Qualität + ½ Bewertung, Perzentilränge je SIC-Gruppe), Rangliste | **nur quartalsweise**: 33 Stichtage 03.10.2016–01.10.2024, Cache `fundamental/scores_eq_offer_marktwert_roh` (c3), ≈ 350 Firmen nach Filter | ja, durch Bau (SEC-Werte ab Handelstag nach `filed`, Erstmeldung); kein Feld `verfuegbar_ab` je Zeile | S&P 500 historisch ohne Finanzwerte, Schlüssel CIK |
+| fundamental_b | nur Qualitätshälfte (linear in a enthalten) | wie a | wie a | wie a |
+| momentum | Zeitreihen-Momentum 12−1 als Stärke; `technik.score()` zählt nur aktive Signale (0–4) | Kurse ab 2012 (gewertet ab 2013), aber **nur für die 11 Satellite-ETFs** | ja (Schlusskurs t, Test `test_indikatoren_ohne_blick_nach_vorn`) | 11 Xetra-ETFs |
+| crossover | Stärke SMA50/SMA200 − 1, sonst an/aus | wie momentum | ja | 11 Xetra-ETFs |
+| regime | ein Zustand **für den Markt** (Risiko an/aus), monatlich | 11/2012–12/2024 (`tools/backtest_regime.py`) | ja (ALFRED-Stände) | kein Titelbezug |
+
+Für eine einheitliche Schnittstelle fehlt:
+
+1. **Gemeinsames Format.** Fundamental liegt als Cache je Firma (CIK) und Stichtag vor, die Rangliste entsteht erst in
+   `backtest_fundamental.ranglisten_aus_scores`; Technik hat keine Ablage; Regime ist kein Titel-Score.
+2. **Technik, Größe und Volatilität für US-Aktien** wurden nie gerechnet; Definitionen jetzt in 2.4 festgelegt. Kurse
+   liegen vor (636 Reihen inklusive Tiingo-Delistings).
+3. **Fundamental nur quartalsweise.** Monatliche Werte bräuchten einen neuen Score-Lauf (entfällt, 2.7).
+4. **Felder `verfuegbar_ab` und `engine_version`** gibt es nirgends.
+5. **Betrieb:** Der Tageslauf speichert keine Score-Historie (Journal nur Vorschläge). Nötig für Phase 1b.
+6. **Zielgröße:** Total-Return mit Delisting-Rendite gibt es (`schatten.haltefaktor`), als Label-Tabelle noch nicht.
+
+## 2. Festlegungen
+
+### 2.1 Zielgröße (freigegeben)
+
+y = 1, wenn die Total-Return-Rendite des Titels von der Eröffnung des Ausführungstags bis zum Schluss vor dem nächsten
+Rebalancing-Stichtag (H ≈ 63 Handelstage) **über dem Median des Modell-Universums** am selben Stichtag liegt; sonst 0.
+Geschätzt wird p = P(y = 1 | Merkmale).
+
+- Gleicher Haltezeitraum wie die Fundamental-Bücher, keine überlappenden Labels, letztes Label endet am 31.12.2024.
+- **Grundrate etwa 0,5** (genau 0,5 bei gerader Titelzahl, knapp darunter bei ungerader). Die Grundrate als Prognose
+  ergibt Log-Loss ln 2 ≈ 0,693 und Brier 0,25.
+- Währungsneutral: der EUR/USD-Faktor ist für alle US-Titel gleich und ändert die Reihenfolge nicht.
+- Delisting: Faktor bis zum letzten Kurs mal (1 + Delisting-Rendite), wie im Fundamental-Backtest.
+- Index und Alpha werden nicht im Label gemessen, sondern im Portfolio-Test (2.6, 2.8).
+
+### 2.2 Universum
+
+Am Stichtag investierbares S&P-500-Universum ohne Finanzwerte **nach den Fundamental-Filtern** (≈ 350 Titel), wie Buch A.
+Spalte `anlageklasse` von Anfang an (`aktie_us`).
+
+**Kein Survivorship-Bias (geprüft 15.12.2026):** Je Stichtag gilt die **damalige** Zusammensetzung des S&P 500
+(`daten.universum.mitglieder_am`: von ≤ Stichtag < bis), rekonstruiert aus dem eingefrorenen Wikipedia-Stand (Revision
+29.10.2026, `config/universum_stand.yaml`, SHA-geprüft). Später ausgeschiedene und delistete Titel sind enthalten, Kurse
+über Tiingo, Delisting-Rendite nach Grund (Shumway 1997). SIC und Finanzwert-Ausschluss point-in-time. Restfehler, beide
+bekannt und gemessen: (1) Mitglieder ohne brauchbare Kursreihe fehlen; nach der 2-%-Regel unter 2 % des Gewichts an jedem
+Stichtag ab 10/2016. (2) Die Rekonstruktion selbst; Gegenprobe des Index-Nachbaus in c3 bestanden (Korrelation 0,9997).
+
+### 2.3 Score-Schnittstelle je Engine
+
+Eine Tabelle (Parquet) je Engine und Lauf, eine Zeile je Titel und Stichtag:
+
+| Feld | Inhalt |
+| --- | --- |
+| `datum` | Stichtag |
+| `ticker`, `firma` | Ticker und CIK (Schlüssel ist (firma, datum); Ticker ändern sich, Lehre aus Befund 19) |
+| `anlageklasse` | `aktie_us`, später `etf`, `etc` … |
+| `score` | Rohwert der Engine (z. B. 12−1-Rendite) |
+| `rang` | Rang 0–1 im Modell-Universum des Stichtags (2.4) |
+| `verfuegbar_ab` | frühester Zeitpunkt, ab dem der Wert bekannt war (Fundamental: Handelstag nach dem jüngsten `filed`; Kurse: Schluss des Signaltags) |
+| `engine_version` | Version plus Git-Commit des Engine-Codes und Prüfsumme der Konfiguration |
+
+Regel: Ein Merkmal darf am Stichtag nur genutzt werden, wenn `verfuegbar_ab` ≤ Signaltag (Test erzwingt das).
+`engine.score(stichtag, universum)` aus CLAUDE.md bleibt, liefert aber diese Zeilen statt einer nackten Series.
+
+### 2.4 Merkmale und Modell (Vorab-Festlegung 15.12.2026, keine Optimierung)
+
+**Zeitpunkt:** Signaltag und Ausführungstag wie Buch A (`schatten.signal_und_ausfuehrung`). Kursmerkmale nutzen
+Schlusskurse bis einschließlich Signaltag; ausgeführt wird zur Eröffnung des folgenden US-Handelstags.
+**Kurse:** splitbereinigte Schlusskurse aus dem Kurs-Cache (Yahoo, Tiingo für Delistings), wie die ETF-Engines.
+
+| Nr. | Merkmal | Definition | Fehlt, wenn |
+| --- | --- | --- | --- |
+| 1 | Qualität | `qualitaet` aus `gesamtscore()` (½ Rang Piotroski + ½ Rang −Accruals je SIC-Gruppe), Daten des c3-Caches | nicht im gefilterten Universum (dann gar nicht im Modell-Universum) |
+| 2 | Bewertung | `bewertung` aus `gesamtscore()` (½ Rang E/P + ½ Rang EBIT/EV je SIC-Gruppe) | wie 1 |
+| 3 | Momentum 12−1 | `indikatoren.momentum_12_1` mit Parametern der ETF-Engine (12 Monate, letzter Monat ausgelassen): C(Ende M−2) / C(Ende M−13) − 1, M = Monat des Signaltags; Monatsende = letzter Handelstag mit Kurs | weniger als 13 abgeschlossene Monatsenden |
+| 4 | Crossover-Abstand | SMA50 / SMA200 − 1 am Signaltag (`indikatoren.sma`, Parameter der ETF-Engine 50/200) | weniger als 200 Schlusskurse |
+| 5 | Größe | Marktwert des Eigenkapitals am Signaltag aus dem c3-Cache (Spalte `marktwert`, USD, Aktienzahl ab `filed`) | kein Marktwert im Cache |
+| 6 | Volatilität | Standardabweichung der täglichen Renditen des Total-Return-Index (`rendite.total_return_index`) über die letzten 252 Handelstage bis zum Signaltag (12 Monate wie der Momentum-Rückblick) | weniger als 200 Renditen im Fenster |
+
+- **Standardisierung:** Jedes Merkmal je Stichtag als Rang im Modell-Universum: r = (Rang − 1) / (N − 1) ∈ [0, 1],
+  aufsteigend mit dem Wert (höher = besser bei 1–4; größer bzw. schwankender bei 5–6), Gleichstand Durchschnittsrang,
+  N = Titel mit Wert. Fehlender Wert: r = 0,5 (neutral, wie im Gesamtscore); Anzahl je Merkmal und Stichtag im Bericht.
+- **Regime nicht als Merkmal:** gleicher Wert für alle Titel am Stichtag, ändert bei einem Median-Label die Reihenfolge
+  nicht. Diagnose (ungewertet): Rang-IC getrennt nach Regime an/aus.
+- **Modell (freigegeben):** logistische Regression ohne Regularisierung, logit(p) = β₀ + Σ βₖ rₖ (7 Parameter).
+
+### 2.5 Prüfmaße (alle außerhalb der Stichprobe)
+
+| Maß | Rolle |
+| --- | --- |
+| Brier-Score, Log-Loss | Güte der Wahrscheinlichkeit; Grundrate ≈ 0,25 bzw. ≈ 0,693 |
+| Kalibrierung | Zuverlässigkeitsdiagramm in 10 Klassen gleicher Besetzung, Abweichung beobachtet − prognostiziert je Klasse |
+| Rang-IC | Spearman je Stichtag zwischen p und Überrendite; Mittel, t-Wert, Anteil positiver Quartale |
+| Top-minus-Flop | Top- minus Flop-Quintil, gleich gewichtet, vor und nach geschätzten Kosten (nur Diagnose: Bot ist long-only) |
+| Top-20-Portfolio | Auswahlregel von Buch A (20 Titel, Puffer 30, Branchenobergrenze, Drift-Band) mit Rangliste nach p, Simulator nach Kosten und Steuern, 10.000 € |
+
+Erwartung offen gesagt: Bei guten Faktoren liegt der Rang-IC bei 0,02–0,05 und der Log-Loss nur knapp unter 0,693.
+
+### 2.6 Vergleichsmaßstäbe
+
+1. **Grundrate:** p = Anteil y = 1 in den Trainingsquartalen (≈ 0,5).
+2. **Jede Engine einzeln:** logistische Regression mit nur ihrem Rang (Qualität, Bewertung, Gesamtscore A, Momentum,
+   Crossover).
+3. **Gleichgewichtete Kombination:** k = (r₁ + r₂ + r₃ + r₄) / 4 aus Qualität, Bewertung, Momentum, Crossover
+   (Fundamental damit zur Hälfte, je Hälfte wie A). **Übersetzung in eine Wahrscheinlichkeit:** einfache Kalibrierung
+   auf denselben Trainingsquartalen wie das Modell (gleiches Fenster, gleiche Sperre), p = 1 / (1 + e^−(a + b·k)) mit a, b
+   aus logistischer Regression (Platt-Skalierung). Dieselbe Übersetzung gilt für 2.
+4. **Vergleichsportfolio (Zwilling, Jakob 15.12.2026):** Top 20 nach der gleichgewichteten Kombination k, nach denselben
+   Regeln von Buch A, gleiche Kosten und Steuern. Prüft, ob das geschätzte Modell mehr bringt als Gleichgewichtung.
+5. **Index:** S&P 500 ohne Finanzwerte in EUR. Zur Information: Kontrollportfolio von Buch A (gefiltertes Universum
+   gleich gewichtet), MSCI ACWI IMI.
+
+### 2.7 Zeiträume (freigegeben)
+
+- Daten: Stichtage 03.10.2016–01.10.2024 (33, quartalsweise aus dem c3-Cache, kein neuer Score-Lauf), Labels bis
+  31.12.2024. Davor keine gewertete Abdeckung (2-%-Regel).
+- **Walk-forward, expandierendes Fenster, quartalsweise neu geschätzt.** Erstes Training 8 Stichtage
+  (10/2016–07/2018). In das Training gehen nur Labels, deren Horizont vor dem Prognose-Stichtag endet.
+- Außerhalb der Stichprobe: 25 Stichtage 01.10.2018–01.10.2024, Hälften 10/2018–07/2021 (12) und 10/2021–10/2024 (13).
+- Keine Parametersuche, daher keine getrennte Validierung.
+- **Tresor bleibt zu.** Einmal öffnen erst auf ausdrückliche Anweisung, nachdem alles feststeht.
+- Vorbehalt: Engines und ihre Schwächen sind aus denselben Jahren bekannt (c3, Technik-Lauf). Der Walk-forward ist
+  daher nur halb sauber; der eigentliche Prüfdatensatz entsteht vorwärts (Phase 1b).
+
+### 2.8 Vorab-Festlegungen und Erfolg
+
+Vor dem ersten Lauf in einem Commit eingefroren (wie Regime b628678), Prüfsummen-Test auf dem Modellcode:
+Label, H, Universum, Stichtage, Merkmale (2.4), Modell, Kalibrierung der Vergleiche (2.6), Fensterregel, Hälften, Kosten
+wie Buch A, Kriterien, Datenstände (Score-Cache c3, Kurse) mit Prüfsumme. Eine gewertete Variante; Diagnosen gezählt in
+`daten/prognose/varianten.csv`. Nach dem Lauf wird nichts nachjustiert.
+
+**Erfolg (alle drei, außerhalb der Stichprobe):**
+
+- (a) Log-Loss der Prognose kleiner als Grundrate **und** kleiner als die kalibrierte gleichgewichtete Kombination, über
+  den ganzen Zeitraum; Kalibrierung: keine der 10 Klassen weicht mehr als 5 Pp. ab.
+- (b) Top-20-Portfolio nach Kosten, vor Steuern, schlägt das Vergleichsportfolio (2.6 Nr. 4) **in beiden Hälften**.
+- (c) Top-20-Portfolio nach Kosten, vor Steuern, erreicht mindestens den S&P 500 ohne Finanzwerte (EUR) über den
+  ganzen Zeitraum.
+
+Bestanden → Schattenbuch „prognose“ im Paper Trading. Nicht bestanden (freigegeben) → nur Bericht, kein Schattenbuch,
+kein Umbau auf denselben Daten. Phase 1b läuft in beiden Fällen.
+
+### 2.9 Vorwärtsprotokoll (Phase 1b, Jakob 15.12.2026)
+
+Ab dem Quartalsstichtag **04.01.2027** schreibt die Engine an jedem Quartalsstichtag ihre Prognosen mit, **nur
+protokolliert, ohne Handel und unabhängig vom Ausgang des Backtests**. Das ist der eigentliche Prüfdatensatz.
+
+- Modell: eingefroren aus Phase 2, geschätzt auf allen Entwicklungsquartalen (Labels bis 31.12.2024); kein Nachschätzen
+  mit Daten ab 2025 ohne Jakobs Entscheidung.
+- Je Titel: alle Merkmale mit `verfuegbar_ab` und `engine_version`, p, Rang; dazu Vergleiche aus 2.6 (Grundrate,
+  Einzel-Engines, Kombination). Universum und Fundamentaldaten aus dem Betrieb (`lade_universum(stand="betrieb")`,
+  Bewertung der Fundamental-Bücher am Stichtag).
+- Ablage im Betriebsbereich (`daten/betrieb/prognose/`), nur anhängen, nie überschreiben, mit Prüfsumme je Stichtag.
+  Labels werden nach Ablauf des Quartals ergänzt.
+- Ist Phase 1b am 04.01.2027 nicht fertig: laut melden; nachrechnen nur aus Eingängen, die am Stichtag nachweislich
+  abgelegt waren, sonst Beginn am 01.04.2027.
+
+## 3. Phasen
+
+| Phase | Inhalt | Aufwand |
+| --- | --- | --- |
+| 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen |
+| 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen |
+| 1b | Vorwärtsprotokoll im Tageslauf ab 04.01.2027 (2.9) | 1–2 Sitzungen, **vor dem 04.01.2027** |
+| 3 | Ein gewerteter Walk-forward-Lauf, Bericht `docs/berichte/`, Urteil | 1 Sitzung |
+| 4 | Bei Bestehen: Schattenbuch „prognose“ (10.000 €) im Tageslauf | 2–3 Sitzungen |
+| 5 | Weitere Engines (News, Smart Money) und Anlageklassen über dieselbe Schnittstelle; Tresor nur auf Anweisung | offen |
+
+Reihenfolge: 1 → 2 → 1b → 3 → 4. Für den 04.01.2027 müssen 1, 2 und 1b fertig sein (4 bis 7 Sitzungen).
