@@ -212,18 +212,53 @@ def test_werte_nach_quartalsende_ignoriert(aufbau):
 def test_fehlt_statt_schaetzung(aufbau):
     r = rechnen(aufbau)
     fb = r.buecher["fundamental_b"]
-    # IUSA hat am Messbeginn 04.11. einen Kurs, SPYI auch – aber am S (30.12.) fehlt nichts; Eröffnung von XYZ am 10.12.
-    # steht im Cache, am 05.11. auch: beide mit Vergleich. Ein Buch ohne Messbeginn bleibt „fehlt“.
     assert r.buecher["momentum"].fehlt == "kein Messbeginn"
-    # Kurs entfernen: SPYI ohne Schluss am S → Benchmark fehlt, nichts geschätzt (kein Rückgriff auf den 15.12.)
-    kurse_schreiben(aufbau.kurscache, "SPYI.DE", {"2026-11-03": 100.0, "2026-11-04": 101.0, "2026-12-15": 103.0})
+    assert fb.zeile("perzentil:umschlag").hinweis.startswith("fehlt (kein Referenzlauf")
+    # „fehlt“ nur, wenn es bis zum benötigten Tag gar keinen Kurs gibt (Nachtrag 16.12.2026): SPYI erst ab 10.11.
+    kurse_schreiben(aufbau.kurscache, "SPYI.DE", {"2026-11-10": 101.0, "2026-12-30": 104.0})
     real = rechnen(aufbau).buecher["real"]
     z = real.zeile("benchmark_twr:SPYI.DE")
-    assert z.wert is None and z.hinweis == "fehlt (kein Schlusskurs SPYI.DE am 30.12.2026 im Kurs-Cache)"
+    assert z.wert is None and z.hinweis == "fehlt (kein Schlusskurs SPYI.DE bis 03.11.2026 im Kurs-Cache)"
     assert real.zeile("differenz:SPYI.DE").wert is None
     assert real.wert("twr_zeitraum") == pytest.approx(0.04)                 # Buch selbst bleibt
-    assert "fehlt (kein Schlusskurs SPYI.DE am 30.12.2026" in qr.review_md(rechnen(aufbau))
-    assert fb.zeile("perzentil:umschlag").hinweis.startswith("fehlt (kein Referenzlauf")
+    assert "fehlt (kein Schlusskurs SPYI.DE bis 03.11.2026" in qr.review_md(rechnen(aufbau))
+
+
+def test_benchmark_letzter_schluss_bis_s_und_kurstag_im_manifest(aufbau, tmp_path):
+    """S = 31.12. (NYSE offen, Xetra zu): SPYI und IUSA mit dem Schluss vom 30.12., verwendeter Tag im Manifest."""
+    j = Journal(aufbau.journal)
+    j.buchwert_speichern("fundamental_b", "2026-12-31", 10200.0, 0.0)
+    j.schliessen()
+    r = rechnen(aufbau)
+    fb = r.buecher["fundamental_b"]
+    assert fb.stichtag == date(2026, 12, 31)
+    assert fb.wert("benchmark_twr:SPYI.DE") == pytest.approx(104 / 101 - 1)
+    assert fb.wert("benchmark_twr:IUSA.DE") == pytest.approx((1 + 0.5 / 48) * 52 / 50 - 1)
+    assert "31.12. mit Schluss vom 30.12." in fb.zeile("benchmark_twr:SPYI.DE").hinweis
+    m = qr.manifest(r)
+    assert m["benchmark_kurstage"]["fundamental_b"]["SPYI.DE"] == {"2026-11-04": "2026-11-04", "2026-12-31": "2026-12-30"}
+    assert m["benchmark_kurstage"]["real"]["SPYI.DE"]["2026-12-30"] == "2026-12-30"
+    assert m["flusszeitraum"]["fundamental_b"] == {"von": "2026-11-04", "bis": "2026-12-31"}
+
+
+def test_ein_schnitt_am_stichtag_rest_ins_naechste_quartal(aufbau):
+    """Nachtrag 16.12.2026: Flüsse bis einschließlich S; was zwischen S (30.12.) und Quartalsende liegt, zählt im Folgequartal."""
+    j = Journal(aufbau.journal)
+    j.ausfuehrung("e4", "real:v4", "SPYI.DE", 1, 1, 104.0, 1.25, "2026-12-31T16:00:00+01:00", boerse="GETTEX")
+    vorschlag(j, "v4", "real", "2026-12-31", "ausgefuehrt")
+    j.ereignis("ausstieg_verpasst", "am 31.12.", "crossover", jetzt=datetime(2026, 12, 31, 20))
+    j.schliessen()
+    r4 = rechnen(aufbau)
+    real, cross = r4.buecher["real"], r4.buecher["crossover"]
+    assert (real.fluss_von, real.fluss_bis) == (date(2026, 11, 3), date(2026, 12, 30))
+    assert real.wert("kosten_ausfuehrungen") == pytest.approx(2.5) and real.wert("orders:ausgefuehrt") == 2
+    assert cross.wert("abweichung:ausstieg_verpasst") == 1
+    r1 = rechnen(aufbau, "2027q1")
+    real1 = r1.buecher["real"]
+    assert (real1.fluss_von, real1.fluss_bis) == (date(2026, 12, 31), date(2027, 1, 4))
+    assert real1.wert("kosten_ausfuehrungen") == pytest.approx(1.25 + 3.0)         # 31.12. und 04.01.
+    assert real1.wert("orders:ausgefuehrt") == 2                                    # Signaltage 31.12. und 04.01.
+    assert real1.wert("var_ueberschreitungen") == 1                                 # 04.01.2027
 
 
 def test_fundamental_b_ohne_perzentil_aber_mit_zaehlung(aufbau):

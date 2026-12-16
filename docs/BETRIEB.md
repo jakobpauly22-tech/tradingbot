@@ -1730,3 +1730,30 @@ geschätzt oder nachgeladen.
   SPYI) durch Jakob; Probe `tools/tageslauf.py --kopie --ohne-fenster --quartalsende-simulieren <tag>` nur in der Schicht.
 - **Tresor:** Das Review enthält Wertentwicklung aus dem Zeitraum ab 2025; Eintrag der Kategorie in
   `docs/TRESOR_BEKANNT.md` (Nr. 27).
+
+### Nachtrag 16.12.2026 (Jakob, nach Sitzung 1, vor dem ersten Review)
+
+Entscheidungen zu Punkten, die Q1 bis Q7 offenließen; sie gelten vor dem ersten gerechneten Review (05.01.2027) und
+ändern Q1 bis Q7 nur, wo hier genannt.
+
+1. **Ein Schnitt für alles am Stichtag S** (ändert die Abschneideregel in Q1): TWR, Kosten, Umschlag, Orders, Ereignisse
+   (Limits, Abweichungen, Stopps, Meldungen) und VaR-Kontrolle zählen bis einschließlich S. Alles danach gehört ins
+   nächste Quartal; dessen Flüsse beginnen am Tag nach dem S des Vorquartals (Rumpfquartal: am Messbeginn). Flex-Belege
+   mit Tag bis S, die erst nach dem Quartalsende gebucht wurden, zählen weiter mit und bleiben markiert. Betriebsqualität
+   (Q5) über den Flusszeitraum des Buchs real.
+2. **Zuordnung:** Orders und Verfallquote nach Signaltag (`vorschlaege.signaltag`), mit dem Status zum Zeitpunkt des
+   Reviews; Kosten nach Ausführungstag.
+3. **Benchmark-Kurse** (ändert „Fehlt ein Kurs …“ in Q3): letzter Schlusskurs an der eigenen Börse bis einschließlich des
+   benötigten Tags, wie die Bewertung der Xetra-Positionen im Buchwert. Grund: S kann der 31.12. sein (NYSE offen, Xetra
+   geschlossen). Der verwendete Tag je Benchmark und Tag steht im Manifest (`benchmark_kurstage`) und im Hinweis der
+   Kennzahl. „fehlt (Grund)“ nur, wenn es bis zu diesem Tag gar keinen Kurs gibt. Gilt auch für den Zwilling (im Manifest
+   der früheste verwendete Schlusstag der ETFs) und für SPYI im Referenzlauf real.
+4. **Zwilling-Gebühren wie umgesetzt:** Gebühr aus dem Anteil des jeweiligen ETF bezahlt, berechnet auf den gehandelten
+   Betrag (Fixpunkt Ziel_i = (V − Σ Gebühr_j) / n, fünf Durchgänge); Startwert am Messbeginn = Startkapital vor Gebühren,
+   wie beim Buch.
+5. **Referenz fundamental_a** (ändert die Tabelle der Referenzläufe in Q4): Trades aus `trades_vor_steuern.csv` des Laufs
+   `20261202T105807_fundamental_schatten_c3` statt `fundamental_schatten_c3/trades.csv`, passend zur Wertreihe „vor Steuern“.
+
+Weitere Festlegung aus der Umsetzung (Sitzung 1, ohne Widerspruch): In der Einordnung zählen nur Quartale, deren erster
+Xetra-Handelstag im gewerteten Zeitraum des Laufs liegt und deren letzter Xetra-Handelstag nicht nach dessen Ende liegt
+(regime_V1 beginnt am 31.10.2012, Q4/2012 entfällt; Läufe bis 30.12.2024 behalten Q4/2024).
