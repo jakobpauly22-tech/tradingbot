@@ -386,3 +386,225 @@ def test_quartal_text():
     assert (q.beginn, q.ende, q.vorquartalsende, q.name) == (date(2026, 10, 1), date(2026, 12, 31), date(2026, 9, 30), "Q4/2026")
     with pytest.raises(ValueError):
         qr.Quartal.aus_text("2026-4")
+
+
+# --- Sitzung 2: Einbindung (Auslöser, Tageslauf, Werkzeug, Probe) -----------------------------------------------------
+KONFIG = {"betrieb": BETRIEB, "etfs": ETFS, "kosten": KOSTEN, "tresor_ab": None}
+
+
+def _lesbar_machen(ordner):
+    for p in ordner.rglob("*"):
+        if p.is_file():
+            os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+
+
+def _rebalancing_lauf(quellen, zeit=datetime(2027, 1, 4, 21, 0)):
+    j = Journal(quellen.journal)
+    j.ereignis("tageslauf", f"5 Vorschläge, Befunde in []; Xetra {zeit:%d.%m.%Y}, NYSE {zeit:%d.%m.%Y}", jetzt=zeit)
+    return j
+
+
+def _schritt(j, quellen, jetzt, ablage, **kw):
+    from tradingbot.betrieb.tageslauf import Laufergebnis
+
+    erg = Laufergebnis(jetzt)
+    for k, v in kw.items():
+        setattr(erg, k, v)
+    qr.im_tageslauf(j, erg, jetzt, ordner=ablage, quellen=quellen, konfig=KONFIG, git=GIT)
+    return erg
+
+
+def test_ausloeser_nicht_im_rebalancing_lauf_dann_einmal(aufbau, tmp_path):
+    j = _rebalancing_lauf(aufbau)
+    ablage = tmp_path / "review"
+    try:
+        assert _schritt(j, aufbau, datetime(2026, 12, 16, 21), ablage).quartalsreview == []      # Q3/2026 vor dem ersten Quartal
+        assert _schritt(j, aufbau, datetime(2027, 1, 4, 21, 30), ablage).quartalsreview == []    # der Rebalancing-Lauf selbst
+        assert not (ablage / "2026q4").exists()
+        assert _schritt(j, aufbau, datetime(2027, 1, 5, 21), ablage, gestoppt="Abgleich weicht ab").quartalsreview == []
+        e = _schritt(j, aufbau, datetime(2027, 1, 5, 21, 5), ablage)
+        assert len(e.quartalsreview) == 1 and e.quartalsreview == [m for m in e.meldungen if m.startswith("Quartals-Review")]
+        z = e.quartalsreview[0]
+        assert z.startswith("Quartals-Review Q4/2026 (Rumpf ab 03.11.): real +4,0 % (SPYI +4,0 %); ")
+        assert " Abweichungen; " in z and z.endswith("2026q4/review.md")
+        assert (ablage / "2026q4" / "review.md").exists()
+        assert _schritt(j, aufbau, datetime(2027, 1, 5, 22), ablage).quartalsreview == []        # nicht noch einmal
+        assert _schritt(j, aufbau, datetime(2027, 1, 6, 21), ablage).quartalsreview == []
+    finally:
+        j.schliessen()
+        _lesbar_machen(ablage)
+
+
+def test_ausloeser_nach_ausgefallenem_rebalancing_tag(aufbau, tmp_path):
+    """Fällt der Lauf am 04.01. aus, ist der Lauf am 05.01. der Rebalancing-Lauf; das Review kommt am 06.01."""
+    j = _rebalancing_lauf(aufbau, datetime(2027, 1, 5, 21, 0))
+    ablage = tmp_path / "review"
+    try:
+        assert _schritt(j, aufbau, datetime(2027, 1, 5, 21, 30), ablage).quartalsreview == []
+        assert _schritt(j, aufbau, datetime(2027, 1, 6, 21), ablage).quartalsreview[0].startswith("Quartals-Review Q4/2026")
+    finally:
+        j.schliessen()
+        _lesbar_machen(ablage)
+
+
+def test_fehler_ergibt_nur_eine_zeile_und_naechster_lauf_versucht_erneut(aufbau, tmp_path):
+    j = _rebalancing_lauf(aufbau)
+    ablage = tmp_path / "review"
+    kaputt = qr.Quellen(journal=tmp_path / "fehlt.sqlite", kurscache=aufbau.kurscache)
+    try:
+        from tradingbot.betrieb.tageslauf import Laufergebnis
+        erg = Laufergebnis(datetime(2027, 1, 5, 21))
+        qr.im_tageslauf(j, erg, erg.jetzt, ordner=ablage, quellen=kaputt, konfig=KONFIG, git=GIT)
+        assert erg.quartalsreview == ["Quartals-Review Q4/2026 nicht erstellt: Fehlt: Journal fehlt.sqlite nicht vorhanden; "
+                                      "nächster echter Lauf versucht erneut"]
+        assert not (ablage / "2026q4").exists()
+        assert _schritt(j, aufbau, datetime(2027, 1, 6, 21), ablage).quartalsreview[0].startswith("Quartals-Review Q4/2026 (Rumpf")
+    finally:
+        j.schliessen()
+        _lesbar_machen(ablage)
+
+
+def test_tageslauf_review_ist_letzter_schritt_und_stoppt_nichts(tmp_path, monkeypatch):
+    """Ausnahme im Review → nur eine Meldungszeile; Vorschläge und Sicherung bleiben, eigener Abschnitt in der Zeitmessung."""
+    from test_tageslauf import ABEND, KOSTEN as TL_KOSTEN, bewertung_attrappe, kurse_attrappe
+    from tradingbot.betrieb.tageslauf import tageslauf
+    from tradingbot.konfiguration import lade_konfiguration
+    from tradingbot.risiko.manager import RiskManager
+
+    monkeypatch.setenv("JOURNAL_BACKUP_DIR", str(tmp_path / "sicherung"))
+    j = Journal(tmp_path / "journal.sqlite")
+    rm = RiskManager(lade_konfiguration("risiko"), lade_konfiguration("betrieb"), TL_KOSTEN, tmp_path)
+    gesehen = []
+
+    def kaputt(journal, erg, jetzt):
+        gesehen.append(any(m.startswith("Journal gesichert") for m in erg.meldungen))
+        raise RuntimeError("absichtlich")
+    try:
+        e = tageslauf(ABEND, j, kurse_laden=kurse_attrappe(), fundamental_bewertung=bewertung_attrappe, risk=rm, sichern=True,
+                      quartalsreview=kaputt)
+    finally:
+        j.schliessen()
+    assert gesehen == [True]                                   # nach der Journal-Sicherung
+    assert e.quartalsreview == ["Quartals-Review nicht erstellt: RuntimeError: absichtlich; nächster echter Lauf versucht erneut"]
+    assert e.vorschlaege and not e.gestoppt and "Quartals-Review" in e.dauer
+    assert e.meldungen[-1].startswith("Dauer je Abschnitt") and "Quartals-Review" in e.meldungen[-1]
+
+
+def test_tageslauf_ohne_betriebsmodus_kein_review(tmp_path):
+    from test_tageslauf import ABEND, KOSTEN as TL_KOSTEN, bewertung_attrappe, kurse_attrappe
+    from tradingbot.betrieb.tageslauf import tageslauf
+    from tradingbot.konfiguration import lade_konfiguration
+    from tradingbot.risiko.manager import RiskManager
+
+    j = Journal(tmp_path / "journal.sqlite")
+    try:
+        e = tageslauf(ABEND, j, kurse_laden=kurse_attrappe(), fundamental_bewertung=bewertung_attrappe, sichern=False,
+                      risk=RiskManager(lade_konfiguration("risiko"), lade_konfiguration("betrieb"), TL_KOSTEN, tmp_path))
+    finally:
+        j.schliessen()
+    assert e.quartalsreview == [] and "Quartals-Review" not in e.dauer
+
+
+def test_kurzfassung_enthaelt_reviewzeile(aufbau):
+    from tradingbot.betrieb import benachrichtigung
+    from tradingbot.betrieb.tageslauf import Laufergebnis
+    from tradingbot.konfiguration import lade_konfiguration
+
+    erg = Laufergebnis(datetime(2027, 1, 5, 21))
+    erg.quartalsreview = ["Quartals-Review Q4/2026 (Rumpf ab 03.11.): real +4,0 % (SPYI +4,0 %); 3 Abweichungen; x/review.md"]
+    j = Journal(aufbau.journal)
+    try:
+        text = benachrichtigung.kurzfassung(erg, j, lade_konfiguration("betrieb"))
+    finally:
+        j.schliessen()
+    assert erg.quartalsreview[0] in text.splitlines()
+
+
+def test_werkzeug_nachholen_ueberschreibt_nie(aufbau, tmp_path):
+    ablage = tmp_path / "review" / "2026q4"
+    jetzt = datetime(2027, 1, 6, 10)
+    try:
+        r1, p1 = qr.nachholen("2026q4", aufbau.journal, jetzt, ordner=ablage, quellen=aufbau, konfig=KONFIG, git=GIT)
+        assert p1 == ablage / "review.md" and r1.fassung == 1
+        alt = {d: (ablage / d).read_bytes() for d in qr.DATEIEN}
+        with pytest.raises(ValueError, match="braucht einen Grund"):
+            qr.nachholen("2026q4", aufbau.journal, jetzt, ordner=ablage, quellen=aufbau, konfig=KONFIG, git=GIT)
+        r2, p2 = qr.nachholen("2026q4", aufbau.journal, jetzt, grund="Kursreihe korrigiert", ordner=ablage, quellen=aufbau,
+                              konfig=KONFIG, git=GIT)
+        assert p2 == ablage / "review.v2.md" and r2.fassung == 2
+        assert sorted(p.name for p in ablage.iterdir()) == sorted(qr.DATEIEN + qr.dateinamen(2))
+        assert {d: (ablage / d).read_bytes() for d in qr.DATEIEN} == alt
+        m2 = json.loads((ablage / "manifest.v2.json").read_text(encoding="utf-8"))
+        assert (m2["fassung"], m2["grund"]) == (2, "Kursreihe korrigiert")
+        assert "Fassung 2 (Kursreihe korrigiert)" in (ablage / "review.v2.md").read_text(encoding="utf-8")
+        with pytest.raises(ValueError, match="noch nicht abgeschlossen"):
+            qr.nachholen("2027q1", aufbau.journal, jetzt, ordner=tmp_path / "x", quellen=aufbau, konfig=KONFIG, git=GIT)
+        with pytest.raises(ValueError, match="vor dem ersten Review-Quartal"):
+            qr.nachholen("2026q3", aufbau.journal, jetzt, ordner=tmp_path / "y", quellen=aufbau, konfig=KONFIG, git=GIT)
+    finally:
+        _lesbar_machen(tmp_path / "review")
+
+
+def test_simuliertes_quartalsende_nur_in_der_schicht(aufbau, tmp_path):
+    from tradingbot.betrieb.tageslauf import Laufergebnis
+    from tradingbot.daten.schicht import probe_schicht
+    from tradingbot.konfiguration import PROJEKT_WURZEL
+
+    j = Journal(aufbau.journal)
+    echt = PROJEKT_WURZEL / "daten" / "betrieb" / "review"
+    try:
+        erg = Laufergebnis(datetime(2026, 12, 16, 12))
+        qr.im_tageslauf(j, erg, erg.jetzt, simulieren_bis=date(2026, 12, 11), ordner=echt, quellen=aufbau, konfig=KONFIG, git=GIT)
+        assert erg.quartalsreview[0].startswith("Quartals-Review (Quartal unbestimmt) nicht erstellt: RuntimeError: simuliertes "
+                                                "Quartalsende nur in der Probe")          # echter Modus: verweigert
+        with probe_schicht(tmp_path / "schicht"):
+            erg = Laufergebnis(datetime(2026, 12, 16, 12))
+            qr.im_tageslauf(j, erg, erg.jetzt, simulieren_bis=date(2026, 12, 11), ordner=echt, quellen=aufbau, konfig=KONFIG, git=GIT)
+        z = erg.quartalsreview[0]
+        assert z.startswith("Quartals-Review Q4/2026 (simuliert bis 11.12.2026) (Rumpf ab 03.11.): real +2,0 % (SPYI ")
+        datei = tmp_path / "schicht" / "betrieb" / "review" / "2026q4" / "review.md"
+        assert datei.exists() and not (echt / "2026q4").exists()
+        assert "| 04.11.2026 | 505,0000 | 06.11.2026 | 510,0000 |" in datei.read_text(encoding="utf-8")
+    finally:
+        j.schliessen()
+
+
+@pytest.fixture
+def werkzeug_tageslauf():
+    import importlib.util
+    from pathlib import Path
+
+    pfad = Path(__file__).parents[2] / "tools" / "tageslauf.py"
+    spec = importlib.util.spec_from_file_location("werkzeug_tageslauf_review", pfad)
+    w = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(w)
+    return w
+
+
+@pytest.mark.parametrize("argumente", [
+    ["--quartalsende-simulieren", "2026-12-11"], ["--kopie", "--quartalsende-simulieren", "2026-12-11"],
+    ["--probe", "--ohne-fenster", "--quartalsende-simulieren", "2026-12-11"],
+    ["--neu", "--kopie", "--ohne-fenster", "--quartalsende-simulieren", "2026-12-11"],
+    ["--ohne-fenster", "--quartalsende-simulieren", "2026-12-11"],
+])
+def test_quartalsende_simulieren_nur_mit_kopie_ohne_fenster(werkzeug_tageslauf, monkeypatch, argumente):
+    import sys
+
+    monkeypatch.setattr(werkzeug_tageslauf, "load_dotenv", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", ["tageslauf.py", *argumente])
+    with pytest.raises(SystemExit):
+        werkzeug_tageslauf.main()
+
+
+def test_quartalsende_simulieren_wird_weitergegeben(werkzeug_tageslauf, monkeypatch):
+    import sys
+    from tradingbot.daten import schicht
+
+    gesehen = []
+    monkeypatch.setattr(werkzeug_tageslauf, "ohne_fenster", lambda probe, kopie=False, schnappschuss_simulieren=False, **kw:
+                        gesehen.append((probe, kopie, kw)) or 0)
+    monkeypatch.setattr(schicht.shutil, "rmtree", lambda p: None)
+    monkeypatch.setattr(werkzeug_tageslauf, "load_dotenv", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", ["tageslauf.py", "--kopie", "--ohne-fenster", "--quartalsende-simulieren", "2026-12-11"])
+    assert werkzeug_tageslauf.main() == 0
+    assert gesehen == [(True, True, {"quartalsende_simulieren": date(2026, 12, 11)})]

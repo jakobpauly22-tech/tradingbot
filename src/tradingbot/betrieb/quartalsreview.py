@@ -92,6 +92,7 @@ class ReviewVorhanden(FileExistsError):
 class Quartal:
     jahr: int
     nr: int
+    bis: date | None = None                  # nur Probe (--quartalsende-simulieren): Quartal endet an diesem Tag
 
     @classmethod
     def aus_text(cls, text: str) -> "Quartal":
@@ -106,7 +107,24 @@ class Quartal:
 
     @property
     def ende(self) -> date:
+        return self.bis or (pd.Timestamp(self.beginn) + pd.offsets.QuarterEnd(0)).date()
+
+    @property
+    def kalenderende(self) -> date:
         return (pd.Timestamp(self.beginn) + pd.offsets.QuarterEnd(0)).date()
+
+    @classmethod
+    def von_tag(cls, tag: date) -> "Quartal":
+        return cls(tag.year, (tag.month - 1) // 3 + 1)
+
+    def folgequartal(self) -> "Quartal":
+        return Quartal(self.jahr + (self.nr == 4), self.nr % 4 + 1)
+
+    def vorquartal(self) -> "Quartal":
+        return Quartal(self.jahr - (self.nr == 1), (self.nr - 2) % 4 + 1)
+
+    def schluessel(self) -> tuple[int, int]:
+        return (self.jahr, self.nr)
 
     @property
     def vorquartalsende(self) -> date:
@@ -118,7 +136,7 @@ class Quartal:
 
     @property
     def name(self) -> str:
-        return f"Q{self.nr}/{self.jahr}"
+        return f"Q{self.nr}/{self.jahr}" + (f" (simuliert bis {self.bis:%d.%m.%Y})" if self.bis else "")
 
 
 def xetra_tage(von: date, bis: date) -> list[date]:
@@ -1120,19 +1138,26 @@ def manifest(r: Review) -> dict:
     }
 
 
+def dateinamen(fassung: int = 1) -> tuple[str, str, str]:
+    """Fassung 1: review.md, kennzahlen.csv, manifest.json; ab Fassung 2: review.v2.md, kennzahlen.v2.csv, manifest.v2.json."""
+    if fassung == 1:
+        return DATEIEN
+    return tuple(f"{Path(d).stem}.v{fassung}{Path(d).suffix}" for d in DATEIEN)
+
+
 def schreiben(r: Review, ordner: Path, *, schreibschutz: bool = True) -> Path:
-    """Schreibt review.md, kennzahlen.csv und manifest.json in `ordner` (Q7). Unveränderlich: Liegt dort schon eine der
-    Dateien, wird nichts geschrieben (ReviewVorhanden). Geschrieben wird in einen Hilfsordner, dann umbenannt; existiert
-    `ordner` schon (leer), werden die Dateien einzeln exklusiv angelegt. Neue Fassungen (review.v2.md) folgen mit dem
-    Werkzeug in Sitzung 2."""
+    """Schreibt review.md, kennzahlen.csv und manifest.json in `ordner` (Q7; ab Fassung 2 mit „.vN“). Unveränderlich:
+    Liegt dort schon eine der Dateien dieser Fassung, wird nichts geschrieben (ReviewVorhanden). Ohne Ordner wird in einen
+    Hilfsordner geschrieben und umbenannt; existiert `ordner` schon, werden die Dateien einzeln exklusiv angelegt."""
     from tradingbot.daten.schicht import schreibpfad
 
     ordner = schreibpfad(Path(ordner))                      # Probe: nur in die Schicht
-    vorhanden = [d for d in DATEIEN if (ordner / d).exists()]
+    namen = dateinamen(r.fassung)
+    vorhanden = [d for d in namen if (ordner / d).exists()]
     if vorhanden:
         raise ReviewVorhanden(f"Review {r.quartal.name} liegt bereits vor ({', '.join(vorhanden)} in {ordner})")
-    inhalt = {"review.md": review_md(r), "kennzahlen.csv": kennzahlen_csv(r),
-              "manifest.json": json.dumps(manifest(r), ensure_ascii=False, indent=1, default=str) + "\n"}
+    inhalt = dict(zip(namen, (review_md(r), kennzahlen_csv(r),
+                              json.dumps(manifest(r), ensure_ascii=False, indent=1, default=str) + "\n")))
     if ordner.exists():
         ziele = []
         try:
@@ -1157,6 +1182,173 @@ def schreiben(r: Review, ordner: Path, *, schreibschutz: bool = True) -> Path:
             shutil.rmtree(hilf, ignore_errors=True)
             raise
     if schreibschutz:
-        for name in DATEIEN:
+        for name in namen:
             os.chmod(ordner / name, stat.S_IREAD)
     return ordner
+
+
+# --- Betrieb: Pfade, Auslöser, Tageslauf, Nachholen (Sitzung 2, Jakob 18.12.2026) ----------------------------------------
+ERSTES_QUARTAL = Quartal(2026, 4)            # Messbeginn aller Bücher im November 2026; davor gibt es nichts zu prüfen
+ABLAGE = "review"
+
+
+def ablageordner(q: Quartal) -> Path:
+    """daten/betrieb/review/<JJJJqN>/ (Q7). Ordner werden erst beim Schreiben angelegt (Probe: nur in der Schicht)."""
+    from tradingbot.betrieb.speicher import betriebspfad
+
+    return betriebspfad() / ABLAGE / q.kurz
+
+
+def betriebsquellen(journal_datei: Path) -> Quellen:
+    """Quellen im Betrieb (Q6): Journal des Laufs, Kurs-Cache und Risiko-Übersicht des Betriebs, Referenzläufe und
+    Entwicklungs-Cache (nur SPYI.DE für den Referenzlauf real, vor der Tresorgrenze)."""
+    from tradingbot.betrieb.speicher import betriebspfad
+    from tradingbot.daten.cache import standard_cache
+    from tradingbot.konfiguration import PROJEKT_WURZEL
+
+    basis = betriebspfad()
+    return Quellen(journal=Path(journal_datei), kurscache=basis / "cache", risiko_ordner=basis / "risiko",
+                   referenzlaeufe=PROJEKT_WURZEL / "daten" / "backtests", entwicklung_kurscache=standard_cache().wurzel)
+
+
+def konfiguration() -> dict:
+    """Betrieb, ETF-Liste des Zwillings (config/technik.yaml), Kostenmodell und Tresorgrenze (config/backtest.yaml)."""
+    from tradingbot.backtest.kosten import Kostenmodell
+    from tradingbot.konfiguration import lade_konfiguration
+
+    backtest = lade_konfiguration("backtest")
+    return {"betrieb": lade_konfiguration("betrieb"), "etfs": [e["ticker"] for e in lade_konfiguration("technik")["universum"]["etfs"]],
+            "kosten": Kostenmodell.aus_konfig(backtest), "tresor_ab": pd.Timestamp(str(backtest["tresor"]["gesperrt_ab"])).date()}
+
+
+def erster_nyse_tag(q: Quartal) -> date:
+    d = q.beginn
+    while not ist_handelstag("nyse", d):
+        d += timedelta(days=1)
+    return d
+
+
+def rebalancing_lauf_tag(db, stichtag: date) -> date | None:
+    """Kalendertag des Rebalancing-Laufs (Q1): erster echter, nicht gestoppter Tageslauf (Ereignis „tageslauf“, das nur ein
+    vollständig durchgelaufener Lauf schreibt), dessen NYSE-Signaltag auf oder nach dem Quartalsstichtag liegt."""
+    for zeit, text in db.execute("SELECT zeit, text FROM ereignisse WHERE art='tageslauf' AND zeit >= ? ORDER BY zeit",
+                                 (stichtag.isoformat(),)):
+        m = re.search(r"NYSE (\d{2})\.(\d{2})\.(\d{4})", str(text))
+        if m and date(int(m.group(3)), int(m.group(2)), int(m.group(1))) >= stichtag:
+            return _tag_iso(zeit)
+    return None
+
+
+def faellig(db, heute: date, ordner_vorhanden) -> Quartal | None:
+    """Auslöser (Q1): das zuletzt beendete Quartal, wenn heute ein späterer Kalendertag als der Rebalancing-Lauf ist und
+    für das Quartal noch kein Review abgelegt ist; sonst None. Kostet an allen anderen Tagen nur eine Ordnerprüfung und
+    höchstens eine kleine Abfrage."""
+    q = Quartal.von_tag(heute).vorquartal()
+    if q.schluessel() < ERSTES_QUARTAL.schluessel() or ordner_vorhanden(q):
+        return None
+    lauf = rebalancing_lauf_tag(db, erster_nyse_tag(q.folgequartal()))
+    return q if lauf is not None and lauf < heute else None
+
+
+def _prozent(x: float | None) -> str:
+    return "fehlt" if x is None else f"{x * 100:+.1f} %".replace(".", ",")
+
+
+ABWEICHUNGEN = ("abweichung:ausstieg_verpasst", "abweichung:tagesorder_ueber_limit", "abweichung:abspaltung",
+                "abweichung:verfallen", "abweichung:ausserhalb_xetra")
+
+
+def kurzzeile(r: Review, pfad: str) -> str:
+    """Kurzfassung und Telegram (Q7): „Quartals-Review Q4/2026 (Rumpf ab 03.11.): real +x,x % (SPYI +y,y %);
+    n Abweichungen; daten/betrieb/review/2026q4/review.md“."""
+    real = r.buecher.get("real")
+    rumpf = f" (Rumpf ab {real.messbeginn:%d.%m.})" if real and real.rumpf and real.messbeginn else ""
+    twr = real.wert("twr_zeitraum") if real else None
+    spyi = real.wert("benchmark_twr:SPYI.DE") if real else None
+    n = int(sum((b.wert(k) or 0) for b in r.buecher.values() for k in ABWEICHUNGEN))
+    return f"Quartals-Review {r.quartal.name}{rumpf}: real {_prozent(twr)} (SPYI {_prozent(spyi)}); {n} Abweichungen; {pfad}"
+
+
+def _anzeigepfad(pfad: Path) -> str:
+    from tradingbot.konfiguration import PROJEKT_WURZEL
+
+    try:
+        return Path(pfad).resolve().relative_to(PROJEKT_WURZEL.resolve()).as_posix()
+    except ValueError:
+        return Path(pfad).as_posix()
+
+
+def erstellen(q: Quartal, journal_datei: Path, jetzt: datetime, *, fassung: int = 1, grund: str = ERSTE_FASSUNG,
+              ordner: Path | None = None, quellen: Quellen | None = None, konfig: dict | None = None,
+              git: dict | None = None) -> tuple[Review, Path]:
+    """Rechnen und ablegen; gibt Review und den Pfad der review.md (dieser Fassung) zurück."""
+    from tradingbot.betrieb.prognose_schnappschuss import git_stand
+    from tradingbot.daten.schicht import aktive_schicht
+    from tradingbot.konfiguration import PROJEKT_WURZEL
+
+    k = konfig or konfiguration()
+    r = berechnen(q, quellen or betriebsquellen(journal_datei), betrieb=k["betrieb"], etfs=k["etfs"], kosten=k["kosten"],
+                  jetzt=jetzt, git=git if git is not None else git_stand(PROJEKT_WURZEL), tresor_ab=k["tresor_ab"])
+    r.fassung, r.grund = fassung, grund
+    ziel = schreiben(r, ordner or ablageordner(q), schreibschutz=aktive_schicht() is None)
+    return r, ziel / dateinamen(fassung)[0]
+
+
+def im_tageslauf(journal, erg, jetzt: datetime, *, simulieren_bis: date | None = None, ordner: Path | None = None,
+                 quellen: Quellen | None = None, konfig: dict | None = None, git: dict | None = None) -> None:
+    """Letzter Schritt des Tageslaufs (Q1), nach der Journal-Sicherung; nur lesend außer der Ablage. Wirft nie: ein Fehler
+    ergibt nur die Zeile „… nicht erstellt: <Grund>; nächster echter Lauf versucht erneut“ in Kurzfassung und Protokoll.
+    `simulieren_bis` (nur Probe mit aktiver Schicht, --quartalsende-simulieren): das laufende Quartal endet an diesem Tag;
+    der Auslöser entfällt, abgelegt wird nur in der Schicht."""
+    from tradingbot.daten.schicht import aktive_schicht, lesepfad
+
+    heute = (jetzt.replace(tzinfo=None) if jetzt.tzinfo else jetzt).date()
+    q = None
+    try:
+        if simulieren_bis is not None:
+            if aktive_schicht() is None:
+                raise RuntimeError("simuliertes Quartalsende nur in der Probe (Schicht aktiv)")
+            q = Quartal(*Quartal.von_tag(simulieren_bis).schluessel(), bis=simulieren_bis)
+        else:
+            if getattr(erg, "gestoppt", None):
+                return
+            ziel = (lambda x: Path(ordner) / x.kurz) if ordner is not None else ablageordner
+            q = faellig(journal.db, heute, lambda x: lesepfad(ziel(x)).exists())
+            if q is None:
+                return
+        r, pfad = erstellen(q, journal.datei, jetzt, ordner=(Path(ordner) / q.kurz) if ordner is not None else None,
+                            quellen=quellen, konfig=konfig, git=git)
+        zeile = kurzzeile(r, _anzeigepfad(pfad))
+    except Exception as f:  # noqa: BLE001 – das Review darf den Lauf nie stoppen
+        name = q.name if q is not None else "(Quartal unbestimmt)"
+        zeile = f"Quartals-Review {name} nicht erstellt: {type(f).__name__}: {f}; nächster echter Lauf versucht erneut"
+    erg.meldungen.append(zeile)
+    erg.quartalsreview.append(zeile)
+
+
+def naechste_fassung(ordner: Path) -> int:
+    from tradingbot.daten.schicht import lesepfad
+
+    n = 1
+    while any(lesepfad(Path(ordner) / d).exists() for d in dateinamen(n)):
+        n += 1
+    return n
+
+
+def nachholen(quartal: str | Quartal, journal_datei: Path, jetzt: datetime, *, grund: str | None = None,
+              ordner: Path | None = None, quellen: Quellen | None = None, konfig: dict | None = None,
+              git: dict | None = None) -> tuple[Review, Path]:
+    """Werkzeug tools/quartalsreview.py (Q1): Nachholen oder Neuerzeugen aus denselben Quellen. Überschreibt nie: liegt
+    schon ein Review vor, entsteht die nächste Fassung (review.v2.md usw.), dann ist ein Grund Pflicht (Manifest)."""
+    q = quartal if isinstance(quartal, Quartal) else Quartal.aus_text(quartal)
+    heute = (jetzt.replace(tzinfo=None) if jetzt.tzinfo else jetzt).date()
+    if q.schluessel() < ERSTES_QUARTAL.schluessel():
+        raise ValueError(f"{q.name} liegt vor dem ersten Review-Quartal {ERSTES_QUARTAL.name}")
+    if q.kalenderende >= heute:
+        raise ValueError(f"{q.name} ist noch nicht abgeschlossen (Quartalsende {q.kalenderende:%d.%m.%Y})")
+    ziel = Path(ordner) if ordner is not None else ablageordner(q)
+    fassung = naechste_fassung(ziel)
+    if fassung > 1 and not (grund or "").strip():
+        raise ValueError(f"Review {q.name} liegt bereits vor; eine neue Fassung (v{fassung}) braucht einen Grund (--grund)")
+    return erstellen(q, journal_datei, jetzt, fassung=fassung, grund=(grund or "").strip() or "nachgeholt (Werkzeug)",
+                     ordner=ziel, quellen=quellen, konfig=konfig, git=git)

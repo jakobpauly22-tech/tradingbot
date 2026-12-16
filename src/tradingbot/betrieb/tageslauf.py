@@ -57,6 +57,7 @@ class Laufergebnis:
     briefing: list[str] = field(default_factory=list)                 # Zeilen zum Briefing-Archiv (Kurzfassung, nie Sofortmeldung, 30.11.2026)
     risiko: list[str] = field(default_factory=list)                   # Risiko-Übersicht: nur Bericht, nie Kurzfassung/Telegram (Schritt 4)
     prognose: list[str] = field(default_factory=list)                 # Prognose-Schnappschuss (Schritt S): Zeile für die Kurzfassung
+    quartalsreview: list[str] = field(default_factory=list)           # Quartals-Review (Q7): Zeile für Kurzfassung und Telegram
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -547,7 +548,8 @@ def kontext(journal, buch: str, tag, wert: float, *, offene=(), fundamental=None
 # --- Tageslauf --------------------------------------------------------------------------------------------------------
 def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundamental_bewertung=None, risk: RiskManager | None = None,
               konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto",
-              briefing_stand="auto", risiko_uebersicht="auto", vorwarnung="auto", prognose_schnappschuss="auto") -> Laufergebnis:
+              briefing_stand="auto", risiko_uebersicht="auto", vorwarnung="auto", prognose_schnappschuss="auto",
+              quartalsreview="auto") -> Laufergebnis:
     """Ein Tageslauf. `kurse_laden(ticker, bis, art) -> DataFrame` (EUR-Kurse) und `fundamental_bewertung(tag)` sind
     austauschbar (Tests); Standard sind Yahoo-Kurse und engines/fundamental/aktuell.py. `flex`: Beleg-Quelle für
     Ausführungen außerhalb des API-Zeitfensters („env“ = Flex-Abfrage aus .env, None = keine, sonst Funktion).
@@ -563,7 +565,11 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     „auto“ = nur im Betriebsmodus (Ablage im Betriebsbereich, Probe: Schicht), sonst False. S6 läuft immer.
     `prognose_schnappschuss` (Prognose-Engine Schritt S, docs/PROGNOSE.md 2.9, betrieb/prognose_schnappschuss.py):
     „auto“ = im Betriebsmodus am ersten NYSE-Handelstag jedes Monats (Nachtrag 15.12.2026), „simulieren“ = nur in der Probe, aktuelle NYSE-Sitzung gilt als Stichtag
-    (nur für diesen Schritt), None = aus. Läuft auch bei gestopptem Abgleich; ein Fehler wird nur gemeldet."""
+    (nur für diesen Schritt), None = aus. Läuft auch bei gestopptem Abgleich; ein Fehler wird nur gemeldet.
+    `quartalsreview` (docs/BETRIEB.md, Quartals-Review Q1/Q7, betrieb/quartalsreview.py): letzter Schritt nach der
+    Journal-Sicherung; „auto“ = im Betriebsmodus mit Auslöser (erster echter Lauf nach dem Rebalancing-Lauf, solange das
+    Review fehlt), ein Datum = simuliertes Quartalsende (nur Probe), eine Funktion `(journal, erg, jetzt)` (Tests), None = aus.
+    Läuft nicht bei gestopptem Lauf; ein Fehler ergibt nur eine Meldungszeile."""
     from tradingbot.konfiguration import lade_konfiguration
 
     konfig = konfig or {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
@@ -1040,7 +1046,28 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         uhr.abschnitt("Sicherung")
         ziel = journal.sichern(None, jetzt=jetzt)
         erg.meldungen.append(f"Journal gesichert: {ziel.name}" if ziel else "Journal NICHT gesichert: JOURNAL_BACKUP_DIR fehlt in .env")
+    _quartalsreview(quartalsreview, journal, erg, jetzt, uhr)
     return mit_dauer(erg)
+
+
+def _quartalsreview(quartalsreview, journal, erg: Laufergebnis, jetzt, uhr) -> None:
+    """Quartals-Review (Q1): letzter Schritt, nur lesend außer der eigenen Ablage; jede Ausnahme wird nur gemeldet."""
+    if quartalsreview == "auto":
+        from tradingbot.backtest.tresor import im_betriebsmodus
+        quartalsreview = "auto" if im_betriebsmodus() else None
+    if quartalsreview is None:
+        return
+    uhr.abschnitt("Quartals-Review")
+    try:
+        if callable(quartalsreview):
+            quartalsreview(journal, erg, jetzt)
+        else:
+            from tradingbot.betrieb import quartalsreview as qr
+            qr.im_tageslauf(journal, erg, jetzt, simulieren_bis=None if quartalsreview == "auto" else pd.Timestamp(quartalsreview).date())
+    except Exception as f:  # noqa: BLE001 – das Review darf den Lauf nie stoppen
+        zeile = f"Quartals-Review nicht erstellt: {type(f).__name__}: {f}; nächster echter Lauf versucht erneut"
+        erg.meldungen.append(zeile)
+        erg.quartalsreview.append(zeile)
 
 
 def _vorwarnung_ziele_ablegen(journal, buecher: list[str], top_fb: dict[str, list[str]], bewertung, tag) -> None:

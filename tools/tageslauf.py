@@ -18,12 +18,15 @@ Aufrufe:
   .venv\Scripts\python tools\tageslauf.py --kopie --ohne-fenster --schnappschuss-simulieren
                                 wie --kopie; zusätzlich gilt die aktuelle NYSE-Sitzung nur für den Prognose-Schnappschuss als
                                 Quartalsstichtag (docs/PROGNOSE.md 2.9); Ablage nur in der Schicht unter daten/betrieb/probe/
+  .venv\Scripts\python tools\tageslauf.py --kopie --ohne-fenster --quartalsende-simulieren 2026-12-11
+                                wie --kopie; das laufende Quartal endet für das Quartals-Review an diesem Tag (ohne
+                                Auslöser); Ablage nur in der Schicht (docs/BETRIEB.md, Quartals-Review Q7)
 """
 import argparse
 import logging
 import sys
 import traceback
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -130,7 +133,7 @@ def _kasse_eur(journal, buch: str, erg) -> float:
         return journal.kasse(buch)
 
 
-def rechnen(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False):
+def rechnen(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None):
     meldungen = []
     with betriebsmodus("Probelauf (Kopie des echten Journals)" if kopie else "Probelauf" if probe else "Tageslauf"):
         if kopie:                                     # nur lesend: echtes Journal kopieren, Gateway readonly (09.11.2026)
@@ -150,25 +153,26 @@ def rechnen(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = F
         meldungen.append(seccache.protokollzeile(seccache.sicherstellen()))
         broker = broker_oder_none(meldungen, nur_lesen=probe or kopie)
         erg = tageslauf(datetime.now(BERLIN), journal, broker=broker, sichern=not probe,
-                        prognose_schnappschuss="simulieren" if schnappschuss_simulieren else "auto")
+                        prognose_schnappschuss="simulieren" if schnappschuss_simulieren else "auto",
+                        quartalsreview=quartalsende_simulieren or "auto")
         gateway = getattr(broker, "gateway_meldungen", [])
         erg.meldungen = meldungen + erg.meldungen + [f"(kein Abbruch) {m}" for m in gateway]
         return erg, journal, broker
 
 
-def ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False) -> int:
+def ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None) -> int:
     try:
         with laufsperre(sperrdatei(probe), zweck="Probelauf" if probe else "Tageslauf"):
-            return _ohne_fenster(probe, kopie, schnappschuss_simulieren)
+            return _ohne_fenster(probe, kopie, schnappschuss_simulieren, quartalsende_simulieren)
     except LaufGesperrt as f:
         print(f"ABGEBROCHEN: {f}")
         return 2
 
 
-def _ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False) -> int:
+def _ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None) -> int:
     betrieb = lade_konfiguration("betrieb")
     try:
-        erg, journal, broker = rechnen(probe, kopie, schnappschuss_simulieren)
+        erg, journal, broker = rechnen(probe, kopie, schnappschuss_simulieren, quartalsende_simulieren)
     except Exception as f:
         fehler_melden("Tageslauf", f, betrieb, probe or kopie)
         raise
@@ -258,9 +262,13 @@ def main() -> int:
                    "bleibt für Tageslauf_neu.bat und Tageslauf_Probe_neu.bat; mit --kopie als Probe-Fenster auf einer Kopie")
     a.add_argument("--schnappschuss-simulieren", action="store_true",
                    help="nur mit --kopie --ohne-fenster: aktuelle NYSE-Sitzung gilt für den Prognose-Schnappschuss als Stichtag")
+    a.add_argument("--quartalsende-simulieren", metavar="JJJJ-MM-TT", type=date.fromisoformat,
+                   help="nur mit --kopie --ohne-fenster: Quartals-Review mit diesem Tag als Quartalsende, Ablage nur in der Schicht")
     arg = a.parse_args()
     if arg.schnappschuss_simulieren and not (arg.kopie and arg.ohne_fenster and not arg.neu and not arg.probe):
         a.error("--schnappschuss-simulieren nur zusammen mit --kopie --ohne-fenster (Probe auf einer Kopie, kein Fenster)")
+    if arg.quartalsende_simulieren and not (arg.kopie and arg.ohne_fenster and not arg.neu and not arg.probe):
+        a.error("--quartalsende-simulieren nur zusammen mit --kopie --ohne-fenster (Probe auf einer Kopie, kein Fenster)")
     logging.basicConfig(level=logging.WARNING)
     if arg.probe or arg.kopie:
         # Befund 20 (Jakob 17.11.2026): eine Probe verändert keinerlei Betriebsdaten. Der ganze Probe-Prozess (Lauf,
@@ -277,7 +285,8 @@ def _starten(arg) -> int:
     if arg.neu:                                       # Tageslauf_neu.bat und Tageslauf_Probe_neu.bat (unverändert)
         return fenster(probe=arg.probe or arg.kopie, kopie=arg.kopie)
     if arg.kopie:
-        return ohne_fenster(True, kopie=True, schnappschuss_simulieren=arg.schnappschuss_simulieren)
+        kw = {"quartalsende_simulieren": arg.quartalsende_simulieren} if arg.quartalsende_simulieren else {}
+        return ohne_fenster(True, kopie=True, schnappschuss_simulieren=arg.schnappschuss_simulieren, **kw)
     if arg.ohne_fenster:
         return ohne_fenster(arg.probe)
     return fenster(probe=arg.probe)
