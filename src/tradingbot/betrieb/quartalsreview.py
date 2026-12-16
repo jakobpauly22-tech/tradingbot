@@ -1,0 +1,1134 @@
+"""Quartals-Review je Buch und über alle Bücher (docs/BETRIEB.md, Abschnitt „Quartals-Review“, Q1 bis Q7, eingefroren am
+15.12.2026 in Commit f7789e0; Sitzung 1: Kern mit Tests, noch ohne Tageslauf, Werkzeug und Telegram).
+
+Das Review **urteilt nicht**: keine Ampeln, keine Schwellen, keine Wirkung auf Vorschläge, Freigaben, Risk-Manager oder
+Journal. Es liest nur:
+- das Journal (`journal.sqlite`, nur lesend über SQLite `mode=ro`, nie über `Journal`, das beim Öffnen Spalten ergänzt),
+- `risiko/uebersicht.parquet` und `stress.parquet`,
+- den Kurs-Cache des Betriebs (`daten/betrieb/cache/kurse`, ohne Übernahme, ohne Nachladen),
+- die fest benannten Referenzläufe unter `daten/backtests/` (Q4) und für den Referenzlauf des Buchs real SPYI.DE aus dem
+  Entwicklungs-Kurscache, hart begrenzt auf den Tag vor der Tresorgrenze (Q4, Tabelle der Referenzläufe).
+
+Abschneideregel (Q1): alles hart auf das Quartalsende; maßgeblicher Tag je Quelle wie in Q1. Fehlt ein Wert, steht
+„fehlt (Grund)“; nichts wird geschätzt, aufgefüllt oder nachgeladen.
+
+Konventionen, die Q1 bis Q7 offenlassen (im Bericht genannt, für Jakob zur Prüfung):
+- Flüsse (Kosten, Umschlag, Orders, Ereignisse) zählen vom Beginn des Zeitraums bis zum Quartalsende, die TWR bis S.
+- Orders werden über den Signaltag (`vorschlaege.signaltag`) dem Quartal zugeordnet, mit dem Status beim Lauf.
+- Schlusskurse für Benchmarks müssen genau am benötigten Tag im Cache stehen (kein Rückgriff auf einen früheren Tag).
+- Zwilling: Gebühr wird aus dem Anteil des jeweiligen ETF bezahlt (Kasse nach dem Kauf null), Rebalancing löst die
+  Gebühr je Kauf und Verkauf nach dem Kostenmodell des Betriebs aus (Fixpunkt über fünf Durchgänge).
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import sqlite3
+import stat
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from tradingbot.betrieb.kalender import ist_handelstag
+from tradingbot.kennzahlen.performance import HANDELSTAGE, max_drawdown, zeitgewichtete_rendite
+
+ERSTE_FASSUNG = "erste Fassung"
+DATEIEN = ("review.md", "kennzahlen.csv", "manifest.json")
+XETRA_PLAETZE = ("IBIS", "IBIS2")            # broker/ibkr.py: XETRA_AKTIE, XETRA_ETF
+MIN_RENDITEN_VOLA = 60
+STATUS = ("ausgefuehrt", "verfallen", "abgelaufen", "abgelehnt", "veto", "ersetzt")
+
+# Q3: Benchmarks je Buch
+BENCHMARKS = {
+    "real": ["SPYI.DE"], "regime": ["SPYI.DE"],
+    "fundamental_a": ["SPYI.DE", "IUSA.DE"], "fundamental_b": ["SPYI.DE", "IUSA.DE"],
+    "crossover": ["zwilling"], "momentum": ["zwilling"],
+}
+AUSSCHUETTEND = {"IUSA.DE"}                  # Ausschüttung am Ex-Tag zum Schluss wieder angelegt (Q3)
+
+# Q4: Referenzläufe (fest, nur abgelegte Dateien)
+REFERENZLAEUFE = {
+    "real": {"lauf": "20261116T100519_phase2_gesamtdepot", "werte": "werte_realbuch.csv", "trades": "trades_realbuch.csv",
+             "benchmarks": {"SPYI.DE": {"entwicklung": "SPYI.DE"}}},
+    "fundamental_a": {"lauf": "20261202T105807_fundamental_schatten_c3", "wertreihen": "wertreihen.csv",
+                      "spalte": "Schattenportfolio nach Kosten, vor Steuern", "trades": "fundamental_schatten_c3/trades.csv",
+                      "benchmarks": {"SPYI.DE": {"spalte": "MSCI ACWI IMI (SPYI.DE)"},
+                                     "IUSA.DE": {"spalte": "S&P 500 (SXR8.DE)",
+                                                 "hinweis": "Lauf hat SXR8 (thesaurierend) statt IUSA"}}},
+    "crossover": {"lauf": "20261116T111112_technik_crossover", "werte": "technik_crossover/werte.csv",
+                  "trades": "technik_crossover/trades.csv",
+                  "benchmarks": {"zwilling": {"lauf": "20261116T111254_technik_buy_and_hold", "werte": "buy_and_hold/werte.csv"}},
+                  "hinweis": "Lauf mit 1.250 €, Betrieb 10.000 €: Kostenquote nur bedingt vergleichbar (Mindestgebühr)"},
+    "momentum": {"lauf": "20261116T111139_technik_momentum", "werte": "technik_momentum/werte.csv",
+                 "trades": "technik_momentum/trades.csv",
+                 "benchmarks": {"zwilling": {"lauf": "20261116T111254_technik_buy_and_hold", "werte": "buy_and_hold/werte.csv"}},
+                 "hinweis": "Lauf mit 1.250 €, Betrieb 10.000 €: Kostenquote nur bedingt vergleichbar (Mindestgebühr)"},
+    "regime": {"lauf": "20261116T100449_regime_V1", "werte": "regime_V1/werte.csv", "trades": "regime_V1/trades.csv",
+               "benchmarks": {"SPYI.DE": {"werte": "benchmark_regime_V1/werte.csv"}}},
+}
+OHNE_REFERENZ = {"fundamental_b": "kein Referenzlauf (keine Variante „nur Qualität“ auf 2016–2024, docs/FUNDAMENTAL.md, "
+                                  "Entscheidung 3); nur Zählung"}
+
+
+class Fehlt(Exception):
+    """Ein Wert lässt sich nicht aus den Quellen bestimmen; `grund` steht im Bericht als „fehlt (Grund)“."""
+
+
+class ReviewVorhanden(FileExistsError):
+    """Für das Quartal liegt im Zielordner schon ein Review; es wird nie überschrieben."""
+
+
+# --- Quartal ------------------------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Quartal:
+    jahr: int
+    nr: int
+
+    @classmethod
+    def aus_text(cls, text: str) -> "Quartal":
+        m = re.fullmatch(r"(\d{4})q([1-4])", str(text).strip().lower())
+        if not m:
+            raise ValueError(f"Quartal „{text}“ nicht lesbar (Form JJJJqN, z. B. 2026q4)")
+        return cls(int(m.group(1)), int(m.group(2)))
+
+    @property
+    def beginn(self) -> date:
+        return date(self.jahr, 3 * self.nr - 2, 1)
+
+    @property
+    def ende(self) -> date:
+        return (pd.Timestamp(self.beginn) + pd.offsets.QuarterEnd(0)).date()
+
+    @property
+    def vorquartalsende(self) -> date:
+        return self.beginn - timedelta(days=1)
+
+    @property
+    def kurz(self) -> str:
+        return f"{self.jahr}q{self.nr}"
+
+    @property
+    def name(self) -> str:
+        return f"Q{self.nr}/{self.jahr}"
+
+
+def xetra_tage(von: date, bis: date) -> list[date]:
+    """Xetra-Handelstage von `von` bis `bis` einschließlich (betrieb/kalender.py)."""
+    tage, d = [], von
+    while d <= bis:
+        if ist_handelstag("xetra", d):
+            tage.append(d)
+        d += timedelta(days=1)
+    return tage
+
+
+def erster_xetra_tag(jahr: int, quartal: int) -> date:
+    d = date(jahr, 3 * quartal - 2, 1)
+    while not ist_handelstag("xetra", d):
+        d += timedelta(days=1)
+    return d
+
+
+# --- Quellen und Lesen ----------------------------------------------------------------------------------------------
+@dataclass
+class Quellen:
+    """Pfade der gelesenen Quellen (Q6). Sitzung 2 setzt sie im Tageslauf auf den Betriebsbereich."""
+    journal: Path
+    kurscache: Path                          # Wurzel des Betriebs-Kurscaches (darunter Bereich „kurse“)
+    risiko_ordner: Path | None = None        # enthält uebersicht.parquet und stress.parquet
+    referenzlaeufe: Path | None = None       # daten/backtests
+    entwicklung_kurscache: Path | None = None   # Wurzel des Entwicklungs-Caches (nur SPYI.DE, Referenzlauf real)
+
+
+def sha256(pfad: Path) -> str:
+    from tradingbot.betrieb.prognose_schnappschuss import sha256 as _sha
+
+    return _sha(pfad)
+
+
+class _Leser:
+    """Liest Quellen nur und merkt sich die SHA-256 jeder gelesenen Datei (Manifest, Q7)."""
+
+    def __init__(self, quellen: Quellen, bis: date, tresor_ab: date | None):
+        self.q, self.bis, self.tresor_ab = quellen, pd.Timestamp(bis), tresor_ab
+        self.gelesen: dict[str, str] = {}
+        self._kurse: dict[tuple[str, str], pd.DataFrame | None] = {}
+
+    def merke(self, pfad: Path):
+        pfad = Path(pfad)
+        if pfad.exists() and str(pfad) not in self.gelesen:
+            self.gelesen[str(pfad)] = sha256(pfad)
+
+    def journal(self) -> dict[str, pd.DataFrame]:
+        datei = Path(self.q.journal)
+        if not datei.exists():
+            raise Fehlt(f"Journal {datei.name} nicht vorhanden")
+        self.merke(datei)
+        con = sqlite3.connect(datei.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            tabellen = {}
+            for t in ("buecher", "buchwerte", "ausfuehrungen", "tausche", "kassenbuchungen", "vorschlaege", "kapitalmassnahmen",
+                      "ereignisse", "zustand"):
+                try:
+                    tabellen[t] = pd.read_sql_query(f"SELECT * FROM {t}", con)
+                except Exception:  # noqa: BLE001 – ältere Journale ohne die Tabelle
+                    tabellen[t] = pd.DataFrame()
+            return tabellen
+        finally:
+            con.close()
+
+    def _parquet(self, wurzel: Path, ticker: str) -> pd.DataFrame | None:
+        from tradingbot.daten.cache import ParquetCache
+        from tradingbot.daten.schicht import lesepfad
+
+        cache = ParquetCache(wurzel)
+        pfad = lesepfad(cache.pfad("kurse", ticker))
+        if not pfad.exists():
+            return None
+        df, _ = cache.lesen("kurse", ticker)
+        if df is None:
+            return None
+        self.merke(pfad)
+        if "datum" in df.columns:
+            df = df.set_index("datum")
+        idx = pd.to_datetime(df.index)
+        df.index = (idx.tz_convert(None) if idx.tz is not None else idx).normalize()
+        return df.sort_index()
+
+    def kurse(self, ticker: str) -> pd.DataFrame | None:
+        """Kursreihe aus dem Betriebs-Kurscache, hart auf das Quartalsende abgeschnitten (Q1, Q3)."""
+        schluessel = ("betrieb", ticker)
+        if schluessel not in self._kurse:
+            df = self._parquet(Path(self.q.kurscache), ticker)
+            self._kurse[schluessel] = None if df is None else df[df.index <= self.bis]
+        return self._kurse[schluessel]
+
+    def kurse_entwicklung(self, ticker: str) -> pd.DataFrame | None:
+        """Entwicklungs-Kurscache, hart bis zum Tag vor der Tresorgrenze (Referenzlauf real, Q4)."""
+        if self.q.entwicklung_kurscache is None or self.tresor_ab is None:
+            return None
+        schluessel = ("entwicklung", ticker)
+        if schluessel not in self._kurse:
+            df = self._parquet(Path(self.q.entwicklung_kurscache), ticker)
+            self._kurse[schluessel] = None if df is None else df[df.index < pd.Timestamp(self.tresor_ab)]
+        return self._kurse[schluessel]
+
+    def risiko(self, name: str) -> pd.DataFrame | None:
+        from tradingbot.daten.schicht import lesepfad
+
+        if self.q.risiko_ordner is None:
+            return None
+        pfad = lesepfad(Path(self.q.risiko_ordner) / name)
+        if not pfad.exists():
+            return None
+        self.merke(pfad)
+        df = pd.read_parquet(pfad)
+        return df[pd.to_datetime(df["tag"]) <= self.bis]
+
+    def csv(self, pfad: Path) -> pd.DataFrame:
+        if not pfad.exists():
+            raise Fehlt(f"Datei {pfad.parent.name}/{pfad.name} des Referenzlaufs fehlt")
+        self.merke(pfad)
+        return pd.read_csv(pfad)
+
+    def json(self, pfad: Path) -> dict:
+        if not pfad.exists():
+            raise Fehlt(f"Datei {pfad.parent.name}/{pfad.name} des Referenzlaufs fehlt")
+        self.merke(pfad)
+        return json.loads(pfad.read_text(encoding="utf-8"))
+
+
+# --- Ergebnisse ---------------------------------------------------------------------------------------------------
+@dataclass
+class Zeile:
+    buch: str
+    kennzahl: str
+    wert: float | None
+    einheit: str
+    quelle: str
+    hinweis: str = ""
+
+
+@dataclass
+class BuchErgebnis:
+    buch: str
+    rolle: str
+    art: str
+    messbeginn: date | None = None
+    startkapital: float | None = None
+    beginn: date | None = None               # Beginn des Zeitraums: späterer von Quartalsbeginn und Messbeginn
+    stichtag: date | None = None             # S: letzter Tag ≤ Quartalsende mit Buchwert
+    rumpf: bool = False
+    fehlt: str | None = None                 # Buch ohne Zeitraum (kein Messbeginn, Messbeginn nach Quartalsende)
+    zeilen: list[Zeile] = field(default_factory=list)
+    teilperioden: pd.DataFrame | None = None
+    hinweise: list[str] = field(default_factory=list)
+
+    def add(self, kennzahl: str, wert, einheit: str, quelle: str, hinweis: str = ""):
+        w = None if wert is None or (isinstance(wert, float) and not math.isfinite(wert)) else float(wert)
+        self.zeilen.append(Zeile(self.buch, kennzahl, w, einheit, quelle, hinweis))
+
+    def fehlt_zeile(self, kennzahl: str, einheit: str, quelle: str, grund: str):
+        self.zeilen.append(Zeile(self.buch, kennzahl, None, einheit, quelle, f"fehlt ({grund})"))
+
+    def wert(self, kennzahl: str) -> float | None:
+        for z in self.zeilen:
+            if z.kennzahl == kennzahl:
+                return z.wert
+        return None
+
+    def zeile(self, kennzahl: str) -> Zeile | None:
+        return next((z for z in self.zeilen if z.kennzahl == kennzahl), None)
+
+
+@dataclass
+class Review:
+    quartal: Quartal
+    erstellt: datetime
+    buecher: dict[str, BuchErgebnis]
+    gesamt: list[Zeile]
+    gelesen: dict[str, str]
+    git: dict
+    fassung: int = 1
+    grund: str = ERSTE_FASSUNG
+    hinweise: list[str] = field(default_factory=list)
+
+
+# --- Tage aus den Quellen (Q1) ----------------------------------------------------------------------------------------
+def _ausfuehrungstag(zeit, ticker: str) -> date:
+    from tradingbot.betrieb.tageslauf import _ausfuehrungstag as tag
+
+    return tag(zeit, ticker)
+
+
+def _tag_iso(text) -> date | None:
+    if text is None or (isinstance(text, float) and math.isnan(text)) or str(text).strip() == "":
+        return None
+    return pd.Timestamp(str(text)[:10]).date()
+
+
+def _im(tag: date | None, von: date, bis: date) -> bool:
+    return tag is not None and von <= tag <= bis
+
+
+# --- Zeitgewichtete Rendite (Q2) ----------------------------------------------------------------------------------
+def einzahlungen(buecher: pd.DataFrame, buch: str) -> pd.Series:
+    """E_t: Startkapital am Messbeginn; weitere, sobald das Journal sie führt (wie `betrieb/ansicht.einzahlungen`)."""
+    z = buecher[buecher["buch"] == buch]
+    if z.empty or not z.iloc[0]["messbeginn"]:
+        return pd.Series(dtype=float)
+    return pd.Series({pd.Timestamp(z.iloc[0]["messbeginn"]): float(z.iloc[0]["startkapital"])}, dtype=float)
+
+
+def twr_reihe(werte: pd.Series, anker_tag, anker_wert: float, bis, einz: pd.Series,
+              aus: pd.Series | None = None) -> tuple[pd.Series, pd.Series]:
+    """Wertreihe ab dem Anker und TWR-Index (kennzahlen.performance.zeitgewichtete_rendite, Rechenweg wie
+    `betrieb/ansicht.rendite_seit_messbeginn`).
+
+    Formel: r_t = (V_t + A_t − E_t) / V_{t−1} − 1 über aufeinanderfolgende Tage mit Buchwert (eine Lücke ergibt ein r),
+    Index_t = Π (1 + r_s). Anker: Startkapital am Messbeginn oder V am Stichtag des Vorquartals; Buchwerte danach bis
+    einschließlich `bis`. Die Einzahlung am Ankertag ist der Startwert und zählt nicht als Zufluss.
+    Quelle: docs/BETRIEB.md, Quartals-Review Q2; wissen/02 (Rendite und Risiko)."""
+    a, b = pd.Timestamp(anker_tag), pd.Timestamp(bis)
+    w = werte[(werte.index > a) & (werte.index <= b)]
+    reihe = pd.concat([pd.Series({a: float(anker_wert)}), w.astype(float)]).sort_index()
+    e = einz[(einz.index > a) & (einz.index <= b)] if len(einz) else pd.Series(dtype=float)
+    au = aus[(aus.index > a) & (aus.index <= b)] if aus is not None and len(aus) else None
+    return reihe, zeitgewichtete_rendite(reihe, e, au)
+
+
+def teilperioden(reihe: pd.Series, index: pd.Series, einz: pd.Series) -> pd.DataFrame:
+    """Zwischenwerte für die Handrechnung (Jakob): je Teilperiode von, V_von, bis, V_bis, E, A, r, Index und die Zahl der
+    überbrückten Xetra-Handelstage ohne Buchwert."""
+    zeilen = []
+    for i in range(1, len(reihe)):
+        von, bis = reihe.index[i - 1], reihe.index[i]
+        e = float(einz.get(bis, 0.0)) if len(einz) else 0.0
+        r = (float(reihe.iloc[i]) - e) / float(reihe.iloc[i - 1]) - 1
+        luecke = len(xetra_tage(von.date() + timedelta(days=1), bis.date() - timedelta(days=1))) if bis > von else 0
+        zeilen.append({"von": von.date(), "v_von": float(reihe.iloc[i - 1]), "bis": bis.date(), "v_bis": float(reihe.iloc[i]),
+                       "e": e, "a": 0.0, "r": r, "index": float(index.iloc[i]), "luecke_handelstage": luecke})
+    return pd.DataFrame(zeilen, columns=["von", "v_von", "bis", "v_bis", "e", "a", "r", "index", "luecke_handelstage"])
+
+
+# --- Benchmarks (Q3) ----------------------------------------------------------------------------------------------
+def _schluss(kurse: pd.DataFrame | None, ticker: str, tag) -> float:
+    t = pd.Timestamp(tag)
+    if kurse is None or not len(kurse):
+        raise Fehlt(f"keine Kurse für {ticker} im Kurs-Cache")
+    if t not in kurse.index or not np.isfinite(float(kurse.loc[t, "close"])) or float(kurse.loc[t, "close"]) <= 0:
+        raise Fehlt(f"kein Schlusskurs {ticker} am {t:%d.%m.%Y} im Kurs-Cache")
+    return float(kurse.loc[t, "close"])
+
+
+def kauf_und_halten(kurse: pd.DataFrame | None, ticker: str, tage, einz: pd.Series, *, wiederanlage: bool,
+                    nur_vorhandene: bool = False) -> pd.Series:
+    """Benchmark Kauf und Halten wie `ansicht.rendite_spyi` (Q3): Kauf zum Schluss am Messbeginn, jede Einzahlung kauft zum
+    Schluss ihres Tages, Bruchstücke, ohne Kosten. `wiederanlage` (ausschüttend, IUSA): Ausschüttung je Anteil am Ex-Tag
+    (`dividende`) zum Schluss des Ex-Tags wieder angelegt, ohne Quellensteuer: n ← n · (1 + D / Schluss).
+    Gibt den Wert an den Tagen `tage` und den Einzahlungstagen zurück. Fehlt ein Schlusskurs: Fehlt. `nur_vorhandene`
+    (nur Referenzlauf): Bewertungstage ohne Schlusskurs werden ausgelassen statt Fehlt; Fenster mit so einem Endpunkt
+    entfallen in der Einordnung (gezählt über die Zahl der Fenster)."""
+    if not len(einz):
+        raise Fehlt("kein Messbeginn")
+    start = einz.index.min()
+    tage = sorted({pd.Timestamp(t) for t in tage} | set(einz.index))
+    ende = max(tage)
+    ex: set[pd.Timestamp] = set()
+    if wiederanlage and kurse is not None and "dividende" in kurse.columns:
+        d = kurse[(kurse.index > start) & (kurse.index <= ende)]
+        ex = set(d.index[d["dividende"].fillna(0.0) > 0])
+    stueck, werte = 0.0, {}
+    pflicht = set(einz.index) | ex
+    for t in sorted(set(tage) | ex):
+        if nur_vorhandene and t not in pflicht:
+            try:
+                c = _schluss(kurse, ticker, t)
+            except Fehlt:
+                continue
+        else:
+            c = _schluss(kurse, ticker, t)
+        if t in ex:
+            stueck += stueck * float(kurse.loc[t, "dividende"]) / c
+        stueck += float(einz.get(t, 0.0)) / c
+        if t in tage:
+            werte[t] = stueck * c
+    return pd.Series(werte).sort_index()
+
+
+def zwilling(kurse: dict[str, pd.DataFrame | None], tage, einz: pd.Series, kosten) -> tuple[pd.Series, dict]:
+    """Buy-and-Hold-Zwilling der ETFs aus config/technik.yaml (Q3, Lehre aus Phase 2: Technik am Zwilling).
+
+    Start zum Schluss am Messbeginn mit gleichen Gewichten, Rebalancing auf gleiche Gewichte zum Schluss des ersten
+    Xetra-Handelstags jedes Quartals, Bruchstücke. Gebühr je Kauf und Verkauf nach dem Kostenmodell des Betriebs
+    (`tageslauf.modellgebuehr_eur`); sie wird aus dem jeweiligen Anteil bezahlt: Ziel_i = (V − Σ Gebühr_j) / n, Gebühren
+    aus |Ziel_i − Bestand_i| (Fixpunkt, fünf Durchgänge). Ausschüttungen (`dividende` am Ex-Tag) in die Kasse und beim
+    nächsten Rebalancing angelegt. Weitere Einzahlungen sind noch nicht abgebildet (das Journal führt keine)."""
+    from tradingbot.betrieb.tageslauf import modellgebuehr_eur
+
+    if not len(einz):
+        raise Fehlt("kein Messbeginn")
+    if len(einz) > 1:
+        raise Fehlt("weitere Einzahlungen im Zwilling noch nicht abgebildet")
+    if not kurse:
+        raise Fehlt("ETF-Liste des Zwillings leer")
+    start, kapital = einz.index.min(), float(einz.iloc[0])
+    tage = sorted({pd.Timestamp(t) for t in tage})
+    ende = max(tage)
+    rebal, q = [], pd.Period(start, "Q") + 1
+    while True:
+        d = pd.Timestamp(erster_xetra_tag(q.year, q.quarter))
+        if d > ende:
+            break
+        rebal.append(d)
+        q += 1
+    ex: dict[pd.Timestamp, list[str]] = {}
+    for t, k in kurse.items():
+        if k is not None and "dividende" in k.columns:
+            d = k[(k.index > start) & (k.index <= ende)]
+            for x in d.index[d["dividende"].fillna(0.0) > 0]:
+                ex.setdefault(x, []).append(t)
+    n = len(kurse)
+    stueck = {t: 0.0 for t in kurse}
+    kasse, gebuehren, werte = kapital, 0.0, {}
+
+    def umschichten(schluss: dict[str, float]):
+        nonlocal kasse, gebuehren
+        brutto = kasse + sum(stueck[t] * schluss[t] for t in kurse)
+        ziel = {t: brutto / n for t in kurse}
+        geb = {t: 0.0 for t in kurse}
+        for _ in range(5):
+            geb = {}
+            for t in kurse:
+                handel = abs(ziel[t] - stueck[t] * schluss[t])
+                geb[t] = modellgebuehr_eur(kosten, t, "EUR", handel / schluss[t], handel, {}) if handel > 0.005 else 0.0
+            ziel = {t: (brutto - sum(geb.values())) / n for t in kurse}
+        for t in kurse:
+            stueck[t] = ziel[t] / schluss[t]
+        gebuehren += sum(geb.values())
+        kasse = 0.0
+
+    for t in sorted({start, *rebal, *tage, *ex}):
+        for etf in ex.get(t, []):
+            kasse += stueck[etf] * float(kurse[etf].loc[t, "dividende"])
+        if t == start or t in rebal or t in tage:
+            schluss = {e: _schluss(kurse[e], e, t) for e in kurse}
+            if t == start and t in tage:
+                werte[t] = kapital               # Startwert vor Gebühren wie beim Buch: Startkapital am Messbeginn
+                umschichten(schluss)
+                continue
+            if t == start or t in rebal:
+                umschichten(schluss)
+            if t in tage:
+                werte[t] = kasse + sum(stueck[e] * schluss[e] for e in kurse)
+    return pd.Series(werte).sort_index(), {"rebalancings": len(rebal), "gebuehren_eur": gebuehren}
+
+
+# --- Referenzläufe (Q4) -------------------------------------------------------------------------------------------
+@dataclass
+class Referenz:
+    werte: pd.Series
+    einz: pd.Series
+    aus: pd.Series
+    trades: pd.DataFrame
+    benchmarks: dict[str, tuple[pd.Series, pd.Series, pd.Series]]   # Name → (Werte, Einzahlungen, Auszahlungen)
+    von: pd.Timestamp
+    bis: pd.Timestamp
+    hinweise: list[str] = field(default_factory=list)
+
+
+def _werte_csv(df: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+    idx = pd.to_datetime(df["datum"])
+    werte = pd.Series(df["wert"].to_numpy(dtype=float), index=idx)
+    einz = pd.Series(df["einzahlung"].to_numpy(dtype=float), index=idx) if "einzahlung" in df else pd.Series(0.0, index=idx)
+    aus = pd.Series(df["steuer"].to_numpy(dtype=float), index=idx) if "steuer" in df else pd.Series(0.0, index=idx)
+    return werte, einz, aus          # A_t = Steuerabfluss: TWR vor Steuern (kennzahlen.performance.zeitgewichtete_rendite)
+
+
+def referenz_laden(leser: _Leser, buch: str) -> Referenz:
+    if buch in OHNE_REFERENZ:
+        raise Fehlt(OHNE_REFERENZ[buch])
+    if buch not in REFERENZLAEUFE:
+        raise Fehlt("kein Referenzlauf festgelegt")
+    if leser.q.referenzlaeufe is None:
+        raise Fehlt("Ordner der Referenzläufe nicht angegeben")
+    r = REFERENZLAEUFE[buch]
+    lauf = Path(leser.q.referenzlaeufe) / r["lauf"]
+    if not lauf.exists():
+        raise Fehlt(f"Referenzlauf {r['lauf']} nicht vorhanden")
+    hinweise = [r["hinweis"]] if r.get("hinweis") else []
+    if "wertreihen" in r:
+        df = leser.csv(lauf / r["wertreihen"])
+        idx = pd.to_datetime(df["datum"])
+        werte = pd.Series(df[r["spalte"]].to_numpy(dtype=float), index=idx)
+        einz, aus = pd.Series(0.0, index=idx), pd.Series(0.0, index=idx)
+    else:
+        werte, einz, aus = _werte_csv(leser.csv(lauf / r["werte"]))
+    trades = leser.csv(lauf / r["trades"])
+    trades["datum"] = pd.to_datetime(trades["datum"])
+    if (lauf / "meta.json").exists():
+        von, bis = (pd.Timestamp(x) for x in leser.json(lauf / "meta.json")["zeitraum"])
+    else:
+        k = leser.json(lauf / "konfig.json")
+        von, bis = pd.Timestamp(k["von"]), pd.Timestamp(k["bis"])
+    benchmarks = {}
+    for name, b in r["benchmarks"].items():
+        try:
+            if "spalte" in b:
+                df = leser.csv(lauf / r["wertreihen"])
+                s = pd.Series(df[b["spalte"]].to_numpy(dtype=float), index=pd.to_datetime(df["datum"]))
+                benchmarks[name] = (s, pd.Series(0.0, index=s.index), pd.Series(0.0, index=s.index))
+            elif "entwicklung" in b:
+                kurse = leser.kurse_entwicklung(b["entwicklung"])
+                tage = [t for t in werte.index]
+                ez = einz[einz > 0]
+                ez = pd.concat([pd.Series({werte.index[0]: float(werte.iloc[0])}), ez[ez.index > werte.index[0]]])
+                s = kauf_und_halten(kurse, b["entwicklung"], tage, ez, wiederanlage=False, nur_vorhandene=True)
+                benchmarks[name] = (s, ez.reindex(s.index).fillna(0.0), pd.Series(0.0, index=s.index))
+            else:
+                b_lauf = Path(leser.q.referenzlaeufe) / b.get("lauf", r["lauf"])
+                benchmarks[name] = _werte_csv(leser.csv(b_lauf / b["werte"]))
+        except Fehlt as f:
+            hinweise.append(f"Benchmark {name} im Referenzlauf: fehlt ({f})")
+        if b.get("hinweis"):
+            hinweise.append(b["hinweis"])
+    return Referenz(werte, einz, aus, trades, benchmarks, von, bis, hinweise)
+
+
+def _fenster(ref: Referenz, *, rumpf_tage: int | None) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Fenster der Einordnung (Q4): alle Kalenderquartale im gewerteten Zeitraum des Laufs (Anker = letzter Tag des
+    Vorquartals, im ersten Quartal der Starttag des Laufs); im Rumpfquartal Fenster mit `rumpf_tage` Xetra-Handelstagen
+    (Tagen des Laufs), je ab dem ersten Handelstag jedes Quartals."""
+    tage = ref.werte.index[(ref.werte.index >= ref.von) & (ref.werte.index <= ref.bis)]
+    if not len(tage):
+        return []
+    fenster = []
+    for q in pd.period_range(tage[0], tage[-1], freq="Q"):
+        qb, qe = q.start_time.normalize(), q.end_time.normalize()
+        im_q = tage[(tage >= qb) & (tage <= qe)]
+        if not len(im_q) or pd.Timestamp(erster_xetra_tag(q.year, q.quarter)) < ref.von:
+            continue                                         # Lauf beginnt erst im Quartal: kein volles Fenster
+        if rumpf_tage is None:
+            if pd.Timestamp(xetra_tage(qb.date(), qe.date())[-1]) > ref.bis:   # Quartal im Lauf nicht vollständig
+                continue
+            vor = tage[tage < qb]
+            fenster.append((vor[-1] if len(vor) else im_q[0], im_q[-1]))
+        else:
+            i0 = tage.get_loc(im_q[0])
+            if i0 + rumpf_tage - 1 < len(tage):
+                fenster.append((tage[i0], tage[i0 + rumpf_tage - 1]))
+    return fenster
+
+
+def _twr_zwischen(werte: pd.Series, einz: pd.Series, aus: pd.Series, d0, d1) -> float:
+    s = werte[(werte.index >= d0) & (werte.index <= d1)]
+    if len(s) < 2 or s.index[0] != d0 or s.index[-1] != d1:
+        return float("nan")
+    return float(zeitgewichtete_rendite(s, einz.reindex(s.index).fillna(0.0), aus.reindex(s.index).fillna(0.0)).iloc[-1] - 1)
+
+
+def fensterwerte(ref: Referenz, fenster, *, rumpf: bool) -> pd.DataFrame:
+    """Je Fenster dieselben Formeln wie Q2: TWR-Differenz zum Benchmark (pp), Umschlag = min(Σ Käufe, Σ Verkäufe) / V̄
+    (Kurswert ohne Gebühren), Kostenquote = Σ Gebühren / V̄. Trades im Fenster (d0, d1]; V̄ über die Tage im Zeitraum
+    (Rumpf: [d0, d1] wie Messbeginn bis S; volles Quartal: (d0, d1])."""
+    zeilen = []
+    for d0, d1 in fenster:
+        twr = _twr_zwischen(ref.werte, ref.einz, ref.aus, d0, d1)
+        w = ref.werte[((ref.werte.index >= d0) if rumpf else (ref.werte.index > d0)) & (ref.werte.index <= d1)]
+        vq = float(w.mean()) if len(w) else float("nan")
+        t = ref.trades[(ref.trades["datum"] > d0) & (ref.trades["datum"] <= d1)]
+        kauf = float(t.loc[t["richtung"] > 0, "kurswert"].sum())
+        verkauf = float(t.loc[t["richtung"] < 0, "kurswert"].sum())
+        z = {"von": d0, "bis": d1, "twr": twr, "umschlag": min(kauf, verkauf) / vq if vq > 0 else float("nan"),
+             "kostenquote": float(t["gebuehr"].sum()) / vq if vq > 0 else float("nan")}
+        for name, (bw, be, ba) in ref.benchmarks.items():
+            z[f"diff:{name}"] = (twr - _twr_zwischen(bw, be, ba, d0, d1)) * 100
+        zeilen.append(z)
+    return pd.DataFrame(zeilen)
+
+
+def perzentil(werte: pd.Series, ist: float) -> tuple[float, int]:
+    """Anteil der Fenster mit Wert ≤ Ist (Q4); Fenster ohne Wert zählen nicht."""
+    w = pd.Series(werte, dtype=float).dropna()
+    return (float((w <= ist).mean()) if len(w) else float("nan")), int(len(w))
+
+
+# --- Je Buch ------------------------------------------------------------------------------------------------------
+QUELLE_BW, QUELLE_A, QUELLE_T, QUELLE_K = "buchwerte", "ausfuehrungen", "tausche", "kassenbuchungen"
+
+
+def _buch_review(buch: str, bk: dict, q: Quartal, j: dict[str, pd.DataFrame], leser: _Leser, *, kosten, etfs: list[str],
+                 risiko: pd.DataFrame | None, stress: pd.DataFrame | None, mit_teilperioden: bool) -> BuchErgebnis:
+    erg = BuchErgebnis(buch, str(bk.get("rolle") or "Rolle unbekannt"), str(bk.get("art") or ""))
+    zb = j["buecher"][j["buecher"]["buch"] == buch] if len(j["buecher"]) else pd.DataFrame()
+    if zb.empty:
+        erg.fehlt = "Buch nicht im Journal"
+        return erg
+    erg.startkapital = float(zb.iloc[0]["startkapital"])
+    mb = _tag_iso(zb.iloc[0]["messbeginn"])
+    if mb is None:
+        erg.fehlt = "kein Messbeginn"
+        return erg
+    erg.messbeginn = mb
+    if mb > q.ende:
+        erg.fehlt = f"Messbeginn {mb:%d.%m.%Y} nach dem Quartalsende"
+        return erg
+    erg.rumpf = mb >= q.beginn
+    erg.beginn = max(mb, q.beginn)
+    qe = q.ende
+
+    bw = j["buchwerte"]
+    bw = bw[bw["buch"] == buch] if len(bw) else bw
+    werte_alle = pd.Series(bw["wert"].to_numpy(dtype=float), index=pd.to_datetime(bw["tag"])).sort_index() if len(bw) \
+        else pd.Series(dtype=float)
+    nach = werte_alle[werte_alle.index > pd.Timestamp(qe)]
+    if len(nach):
+        erg.hinweise.append(f"{len(nach)} Buchwerte nach dem Quartalsende nicht berücksichtigt")
+    werte = werte_alle[werte_alle.index <= pd.Timestamp(qe)]
+    im_zeitraum = werte[werte.index >= pd.Timestamp(erg.beginn)]
+    erg.stichtag = im_zeitraum.index.max().date() if len(im_zeitraum) else None
+    einz = einzahlungen(j["buecher"], buch)
+
+    # TWR Zeitraum und seit Messbeginn, Drawdown, Volatilität, V̄
+    index = None
+    try:
+        if erg.stichtag is None:
+            raise Fehlt("kein Buchwert im Zeitraum")
+        if erg.rumpf:
+            anker_tag, anker_wert = pd.Timestamp(mb), erg.startkapital
+        else:
+            vor = werte[werte.index <= pd.Timestamp(q.vorquartalsende)]
+            if not len(vor):
+                raise Fehlt(f"kein Buchwert am Stichtag des Vorquartals (bis {q.vorquartalsende:%d.%m.%Y})")
+            anker_tag, anker_wert = vor.index.max(), float(vor.iloc[-1])
+        reihe, index = twr_reihe(werte, anker_tag, anker_wert, erg.stichtag, einz)
+        erg.add("twr_zeitraum", float(index.iloc[-1] - 1), "Anteil", QUELLE_BW,
+                f"{anker_tag:%d.%m.%Y} bis {erg.stichtag:%d.%m.%Y}, {len(reihe) - 1} Teilperioden, nicht annualisiert")
+        if mit_teilperioden:
+            erg.teilperioden = teilperioden(reihe, index, einz[(einz.index > anker_tag)] if len(einz) else einz)
+        _, idx_mb = twr_reihe(werte, pd.Timestamp(mb), erg.startkapital, erg.stichtag, einz)
+        erg.add("twr_seit_messbeginn", float(idx_mb.iloc[-1] - 1), "Anteil", QUELLE_BW,
+                f"{mb:%d.%m.%Y} bis {erg.stichtag:%d.%m.%Y}, nicht annualisiert")
+        erg.add("max_drawdown", max_drawdown(index)["max_drawdown"], "Anteil", QUELLE_BW, "TWR-Index im Zeitraum")
+        r = index.pct_change().dropna()
+        if len(r) >= MIN_RENDITEN_VOLA:
+            erg.add("volatilitaet", float(r.std(ddof=1) * math.sqrt(HANDELSTAGE)), "Anteil", QUELLE_BW, f"{len(r)} Tagesrenditen, × √252")
+        else:
+            erg.add("volatilitaet", None, "Anteil", QUELLE_BW, f"zu kurz ({len(r)} Tagesrenditen, ab {MIN_RENDITEN_VOLA})")
+    except Fehlt as f:
+        for k in ("twr_zeitraum", "twr_seit_messbeginn", "max_drawdown", "volatilitaet"):
+            erg.fehlt_zeile(k, "Anteil", QUELLE_BW, str(f))
+    vq = float(im_zeitraum[im_zeitraum.index <= pd.Timestamp(erg.stichtag)].mean()) if erg.stichtag else None
+    if vq:
+        erg.add("mittlerer_buchwert", vq, "EUR", QUELLE_BW, f"Mittel über {len(im_zeitraum)} Tage mit Buchwert")
+    else:
+        erg.fehlt_zeile("mittlerer_buchwert", "EUR", QUELLE_BW, "kein Buchwert im Zeitraum")
+
+    # Benchmarks (Q3)
+    for bm in BENCHMARKS.get(buch, []):
+        name = "Zwilling (11 ETFs)" if bm == "zwilling" else bm
+        try:
+            if index is None:
+                raise Fehlt("TWR des Buchs fehlt")
+            tage = [anker_tag, pd.Timestamp(erg.stichtag)]
+            if bm == "zwilling":
+                s, info = zwilling({e: leser.kurse(e) for e in etfs}, tage, einz, kosten)
+                quelle = "Betriebs-Kurscache, config/technik.yaml, Kostenmodell"
+                zusatz = f", {info['rebalancings']} Rebalancings, Gebühren {info['gebuehren_eur']:.2f} €"
+            else:
+                s = kauf_und_halten(leser.kurse(bm), bm, tage, einz, wiederanlage=bm in AUSSCHUETTEND)
+                quelle = "Betriebs-Kurscache"
+                zusatz = ", Ausschüttungen wieder angelegt" if bm in AUSSCHUETTEND else ""
+            s = s[(s.index >= anker_tag) & (s.index <= pd.Timestamp(erg.stichtag))]
+            e = einz[(einz.index > anker_tag) & (einz.index <= pd.Timestamp(erg.stichtag))]
+            twr_b = float(zeitgewichtete_rendite(s, e).iloc[-1] - 1)
+            erg.add(f"benchmark_twr:{bm}", twr_b, "Anteil", quelle, f"{name}{zusatz}")
+            erg.add(f"differenz:{bm}", (erg.wert("twr_zeitraum") - twr_b) * 100, "pp", quelle, f"TWR Buch − TWR {name}")
+        except Fehlt as f:
+            erg.fehlt_zeile(f"benchmark_twr:{bm}", "Anteil", "Betriebs-Kurscache", str(f))
+            erg.fehlt_zeile(f"differenz:{bm}", "pp", "Betriebs-Kurscache", str(f))
+    if buch not in BENCHMARKS:
+        erg.fehlt_zeile("benchmark_twr", "Anteil", "Q3", "kein Benchmark festgelegt")
+
+    # Kosten, Umschlag (Q2), Abweichungen (Q4)
+    a = j["ausfuehrungen"]
+    a = a[a["buch"] == buch].copy() if len(a) else a
+    if len(a):
+        a["tag"] = [_ausfuehrungstag(z, t) for z, t in zip(a["zeit"], a["ticker"])]
+        a = a[[_im(t, erg.beginn, qe) for t in a["tag"]]]
+    ta = j["tausche"]
+    ta = ta[ta["buch"] == buch].copy() if len(ta) else ta
+    if len(ta):
+        ta = ta[[_im(_ausfuehrungstag(z, "EUR.DE"), erg.beginn, qe) for z in ta["zeit"]]]
+    kb = j["kassenbuchungen"]
+    kb = kb[kb["buch"] == buch].copy() if len(kb) else kb
+    if len(kb):
+        kb["tag"] = [_tag_iso(z) or _tag_iso(g) for z, g in zip(kb["zahltag"], kb["gebucht"])]
+        kb = kb[[_im(t, erg.beginn, qe) for t in kb["tag"]]]
+        spaet = kb[[(_tag_iso(g) or date.min) > qe for g in kb["gebucht"]]]
+        if len(spaet):
+            erg.hinweise.append(f"{len(spaet)} Flex-Belege mit Tag im Quartal nach Quartalsende gebucht (zählen mit): "
+                                + ", ".join(f"{z['art']} {z['ticker'] or ''} {z['tag']:%d.%m.}".replace("  ", " ") for _, z in spaet.iterrows()))
+    geb_a = float(a["gebuehr_eur"].sum()) if len(a) else 0.0
+    geb_t = float(ta["gebuehr_eur"].fillna(0.0).sum()) if len(ta) else 0.0
+    qst = -float(kb.loc[kb["art"] == "quellensteuer", "betrag_eur"].sum()) if len(kb) else 0.0
+    angen = a[a["gebuehr_angenommen"].fillna(0).astype(int) == 1] if len(a) and "gebuehr_angenommen" in a else a.iloc[0:0]
+    hinweis_angen = (f"davon {len(angen)} angenommen, nicht mit Flex abgeglichen ({float(angen['gebuehr_eur'].sum()):.2f} €)"
+                     if len(angen) else "")
+    erg.add("kosten_ausfuehrungen", geb_a, "EUR", QUELLE_A, hinweis_angen)
+    erg.add("kosten_tausch", geb_t, "EUR", QUELLE_T)
+    erg.add("kosten_quellensteuer", qst, "EUR", QUELLE_K)
+    gesamt = geb_a + geb_t + qst
+    erg.add("kosten_gesamt", gesamt, "EUR", f"{QUELLE_A}, {QUELLE_T}, {QUELLE_K}", hinweis_angen)
+    for k, w in (("kostenquote_ausfuehrungen", geb_a), ("kostenquote_tausch", geb_t), ("kostenquote_quellensteuer", qst),
+                 ("kostenquote", gesamt)):
+        if vq:
+            erg.add(k, w / vq, "Anteil", f"Kosten / {QUELLE_BW}", "in % von V̄")
+        else:
+            erg.fehlt_zeile(k, "Anteil", QUELLE_BW, "V̄ fehlt")
+    kauf = float((a.loc[a["richtung"] > 0, "stueck"] * a.loc[a["richtung"] > 0, "preis_eur"]).sum()) if len(a) else 0.0
+    verkauf = float((a.loc[a["richtung"] < 0, "stueck"] * a.loc[a["richtung"] < 0, "preis_eur"]).sum()) if len(a) else 0.0
+    erg.add("summe_kaeufe", kauf, "EUR", QUELLE_A, "Stück × preis_eur, ohne Gebühren")
+    erg.add("summe_verkaeufe", verkauf, "EUR", QUELLE_A, "Stück × preis_eur, ohne Gebühren")
+    erg.add("ausfuehrungen", len(a), "Anzahl", QUELLE_A)
+    if vq:
+        erg.add("umschlag", min(kauf, verkauf) / vq, "Anteil", QUELLE_A,
+                "min(Σ Käufe, Σ Verkäufe) / V̄ (SEC Form N-1A, Item 13; hier Tagesmittel)")
+    else:
+        erg.fehlt_zeile("umschlag", "Anteil", QUELLE_A, "V̄ fehlt")
+
+    # Orders (Q2)
+    v = j["vorschlaege"]
+    v = v[(v["buch"] == buch)] if len(v) else v
+    if len(v):
+        v = v[[_im(_tag_iso(s), erg.beginn, qe) for s in v["signaltag"]]]
+    zaehl = v["status"].value_counts().to_dict() if len(v) else {}
+    for s in STATUS:
+        erg.add(f"orders:{s}", int(zaehl.get(s, 0)), "Anzahl", "vorschlaege", "Signaltag im Zeitraum, Status beim Lauf")
+    sonst = sum(n for s, n in zaehl.items() if s not in STATUS)
+    erg.add("orders:sonstige", sonst, "Anzahl", "vorschlaege",
+            ", ".join(f"{s} {n}" for s, n in sorted(zaehl.items()) if s not in STATUS))
+    basis = zaehl.get("ausgefuehrt", 0) + zaehl.get("verfallen", 0)
+    if basis:
+        erg.add("verfallquote", zaehl.get("verfallen", 0) / basis, "Anteil", "vorschlaege", "verfallen / (ausgeführt + verfallen)")
+    else:
+        erg.fehlt_zeile("verfallquote", "Anteil", "vorschlaege", "keine ausgeführten oder verfallenen Orders")
+
+    # VaR-Kontrolle, Klumpen, Stress (Q2)
+    quelle_r = "risiko/uebersicht.parquet"
+    if risiko is None:
+        for k in ("var_ueberschreitungen", "var_tage_geprueft", "var_tage_ausgeschlossen", "groesste_position_anteil"):
+            erg.fehlt_zeile(k, "Anzahl" if k.startswith("var") else "Anteil", quelle_r, "uebersicht.parquet nicht vorhanden")
+    else:
+        r = risiko[(risiko["buch"] == buch) & (risiko["art"] == "buch")]
+        rt = pd.to_datetime(r["tag"]).dt.date
+        kt = r[(r["kennzahl"] == "kontrolle_ueberschreitung") & rt.between(erg.beginn, qe)]
+        erg.add("var_ueberschreitungen", int((kt["wert"] == 1).sum()), "Anzahl", quelle_r, "Verlust über VaR(1 Tag, 99 %) des Vortags")
+        erg.add("var_tage_geprueft", int(kt["wert"].notna().sum()), "Anzahl", quelle_r)
+        erg.add("var_tage_ausgeschlossen", int(kt["wert"].isna().sum()), "Anzahl", quelle_r)
+        s_r = r[rt == erg.stichtag] if erg.stichtag else r.iloc[0:0]
+        if not len(s_r):
+            erg.fehlt_zeile("groesste_position_anteil", "Anteil", quelle_r,
+                            f"keine Zeilen am Stichtag {erg.stichtag:%d.%m.%Y}" if erg.stichtag else "kein Stichtag")
+        for _, z in s_r.iterrows():
+            k = str(z["kennzahl"])
+            if k in ("groesste_position_anteil", "kasse_anteil", "top5_anteil", "hhi", "effektive_titel") or k.startswith("anteil:"):
+                erg.add(f"klumpen:{k}" if k.startswith("anteil:") else k, z["wert"], "Anzahl" if k in ("hhi", "effektive_titel") else "Anteil",
+                        quelle_r, str(z["text"]) if isinstance(z["text"], str) else "")
+    if stress is not None and erg.stichtag:
+        s = stress[(stress["buch"] == buch) & (pd.to_datetime(stress["tag"]).dt.date == erg.stichtag)]
+        for _, z in s.iterrows():
+            erg.add(f"stress:{z['szenario']}:{z['sicht']}:{z['kennzahl']}", z["wert"], "EUR" if str(z["kennzahl"]).endswith("_eur") else "Anteil",
+                    "risiko/stress.parquet", f"Status {z['status']}")
+    elif stress is None:
+        erg.fehlt_zeile("stress", "", "risiko/stress.parquet", "stress.parquet nicht vorhanden")
+
+    # Limits und Abweichungen aus den Ereignissen
+    ev = j["ereignisse"]
+    ev = ev[(ev["buch"] == buch)] if len(ev) else ev
+    if len(ev):
+        ev = ev[[_im(_tag_iso(z), erg.beginn, qe) for z in ev["zeit"]]]
+    def n_ev(art):
+        return int((ev["art"] == art).sum()) if len(ev) else 0
+    erg.add("limits:haette_gesperrt", n_ev("haette_gesperrt"), "Anzahl", "ereignisse")
+    erg.add("limits:buchstopp", n_ev("buchstopp"), "Anzahl", "ereignisse")
+    erg.add("abweichung:ausstieg_verpasst", n_ev("ausstieg_verpasst"), "Anzahl", "ereignisse")
+    erg.add("abweichung:tagesorder_ueber_limit", n_ev("tagesorder_ueber_limit"), "Anzahl", "ereignisse")
+    km = j["kapitalmassnahmen"]
+    if len(km):
+        km = km[(km["buch"] == buch) & (km["art"] == "abspaltung") & (km["status"] == "gebucht")]
+        km = km[[_im(_tag_iso(t), erg.beginn, qe) for t in km["tag"]]]
+    erg.add("abweichung:abspaltung", len(km), "Anzahl", "kapitalmassnahmen", "Art abspaltung, gebucht")
+    erg.add("abweichung:verfallen", int(zaehl.get("verfallen", 0)), "Anzahl", "vorschlaege")
+    de = a[a["ticker"].astype(str).str.endswith(".DE")] if len(a) else a
+    if len(de) and "boerse" in de:
+        ohne = int(de["boerse"].isna().sum())
+        ausser = int((de["boerse"].notna() & ~de["boerse"].isin(XETRA_PLAETZE)).sum())
+        plaetze = de.loc[de["boerse"].notna() & ~de["boerse"].isin(XETRA_PLAETZE), "boerse"].value_counts().to_dict()
+        erg.add("abweichung:ausserhalb_xetra", ausser, "Anzahl", QUELLE_A,
+                "Xetra-Titel nicht an IBIS/IBIS2" + (": " + ", ".join(f"{p} {n}" for p, n in plaetze.items()) if plaetze else "")
+                + (f"; {ohne} ohne Platzangabe" if ohne else ""))
+    else:
+        erg.add("abweichung:ausserhalb_xetra", 0, "Anzahl", QUELLE_A, "keine Ausführungen in Xetra-Titeln")
+    for richtung, name in ((1, "kauf"), (-1, "verkauf")):
+        bp, ohne = [], 0
+        for _, z in (a[a["richtung"] == richtung].iterrows() if len(a) else []):
+            k = leser.kurse(str(z["ticker"]))
+            t = pd.Timestamp(z["tag"])
+            preis = z["preis"] if "preis" in z and z["preis"] is not None and np.isfinite(z["preis"]) else z["preis_eur"]
+            if k is None or t not in k.index or "open" not in k or not np.isfinite(float(k.loc[t, "open"])) or float(k.loc[t, "open"]) <= 0:
+                ohne += 1
+                continue
+            bp.append((float(preis) / float(k.loc[t, "open"]) - 1) * 1e4)
+        hinweis = "(Preis / Eröffnung des Ausführungstags − 1) · 10.000, Handelswährung" + (f"; {ohne} ohne Vergleich" if ohne else "")
+        if bp:
+            erg.add(f"abweichung:eroeffnung_{name}_mittel", float(np.mean(bp)), "bp", f"{QUELLE_A}, Betriebs-Kurscache", hinweis)
+            erg.add(f"abweichung:eroeffnung_{name}_median", float(np.median(bp)), "bp", f"{QUELLE_A}, Betriebs-Kurscache", hinweis)
+        else:
+            for m in ("mittel", "median"):
+                erg.fehlt_zeile(f"abweichung:eroeffnung_{name}_{m}", "bp", f"{QUELLE_A}, Betriebs-Kurscache",
+                                f"keine {'Käufe' if richtung > 0 else 'Verkäufe'} mit Eröffnung im Cache")
+        erg.add(f"abweichung:eroeffnung_{name}_ohne_vergleich", ohne, "Anzahl", f"{QUELLE_A}, Betriebs-Kurscache")
+
+    # Einordnung gegen den Referenzlauf (Q4)
+    _einordnen(erg, leser, buch)
+    return erg
+
+
+def _einordnen(erg: BuchErgebnis, leser: _Leser, buch: str):
+    ist = {"umschlag": erg.wert("umschlag"), "kostenquote": erg.wert("kostenquote")}
+    for bm in BENCHMARKS.get(buch, []):
+        ist[f"diff:{bm}"] = erg.wert(f"differenz:{bm}")
+    try:
+        if erg.stichtag is None:
+            raise Fehlt("kein Stichtag")
+        ref = referenz_laden(leser, buch)
+        rumpf_tage = len(xetra_tage(erg.beginn, erg.stichtag)) if erg.rumpf else None
+        fw = fensterwerte(ref, _fenster(ref, rumpf_tage=rumpf_tage), rumpf=erg.rumpf)
+        art = f"Rumpf: Fenster mit {rumpf_tage} Xetra-Handelstagen ab Quartalsbeginn" if erg.rumpf else "Kalenderquartale"
+        quelle = f"Referenzlauf {REFERENZLAEUFE[buch]['lauf']}"
+        for h in ref.hinweise:
+            erg.hinweise.append(f"Einordnung: {h}")
+        for k, w in ist.items():
+            name = f"perzentil:{k}"
+            spalte = k
+            if k.startswith("diff:") and k not in fw:
+                erg.fehlt_zeile(name, "Anteil", quelle, "Benchmark im Referenzlauf fehlt")
+                continue
+            if w is None:
+                erg.fehlt_zeile(name, "Anteil", quelle, "Ist-Wert fehlt")
+                continue
+            if not len(fw):
+                erg.fehlt_zeile(name, "Anteil", quelle, "keine Fenster im gewerteten Zeitraum")
+                continue
+            p, n = perzentil(fw[spalte], w)
+            erg.add(name, p, "Anteil", quelle, f"{art}, {n} Fenster, {ref.von:%d.%m.%Y}–{ref.bis:%d.%m.%Y}; Anteil mit Wert ≤ Ist")
+    except Fehlt as f:
+        for k in ist:
+            erg.fehlt_zeile(f"perzentil:{k}", "Anteil", "Referenzlauf", str(f))
+
+
+# --- Über alle Bücher (Q5) ----------------------------------------------------------------------------------------
+def _gesamt(q: Quartal, buecher: dict[str, BuchErgebnis], j: dict[str, pd.DataFrame]) -> list[Zeile]:
+    out: list[Zeile] = []
+
+    def add(kennzahl, wert, einheit, quelle, hinweis=""):
+        w = None if wert is None or (isinstance(wert, float) and not math.isfinite(wert)) else float(wert)
+        out.append(Zeile("gesamt", kennzahl, w, einheit, quelle, hinweis))
+
+    real = buecher.get("real")
+    # Go-Live 1: Monate seit Messbeginn real
+    if real and real.messbeginn and real.stichtag:
+        m, s = real.messbeginn, real.stichtag
+        monate = (s.year - m.year) * 12 + s.month - m.month - (1 if s.day < m.day else 0)
+        add("golive1:monate_seit_messbeginn_real", monate, "Monate", "buecher, buchwerte",
+            f"{m:%d.%m.%Y} bis {s:%d.%m.%Y}, volle Monate ({(s - m).days} Tage)")
+    else:
+        out.append(Zeile("gesamt", "golive1:monate_seit_messbeginn_real", None, "Monate", "buecher", "fehlt (Buch real ohne Zeitraum)"))
+    # Go-Live 3: Limits
+    for k in ("haette_gesperrt", "buchstopp"):
+        add(f"golive3:{k}", sum((b.wert(f"limits:{k}") or 0) for b in buecher.values()), "Anzahl", "ereignisse", "alle Bücher")
+    # Go-Live 4: TWR crossover und momentum gegen real seit Messbeginn
+    twr_real = real.wert("twr_seit_messbeginn") if real else None
+    for b in ("crossover", "momentum"):
+        e = buecher.get(b)
+        tw = e.wert("twr_seit_messbeginn") if e else None
+        if tw is None or twr_real is None:
+            out.append(Zeile("gesamt", f"golive4:{b}_minus_real", None, "pp", "buchwerte", "fehlt (TWR seit Messbeginn fehlt)"))
+        else:
+            add(f"golive4:{b}_minus_real", (tw - twr_real) * 100, "pp", "buchwerte",
+                f"nach Kosten, vor Steuern (Steuer fehlt im Paper Trading); Messbeginn {e.messbeginn:%d.%m.%Y} gegen {real.messbeginn:%d.%m.%Y}")
+    # Go-Live 5: Perzentile stehen je Buch (Q4); hier nur Verweis in review.md
+
+    # Betriebsqualität
+    if real and real.beginn:
+        tage = xetra_tage(real.beginn, q.ende)
+        bw = j["buchwerte"]
+        mit = set(pd.to_datetime(bw.loc[bw["buch"] == "real", "tag"]).dt.date) if len(bw) else set()
+        add("betrieb:xetra_handelstage", len(tage), "Anzahl", "betrieb/kalender.py", f"{real.beginn:%d.%m.%Y} bis {q.ende:%d.%m.%Y}")
+        add("betrieb:handelstage_mit_buchwert_real", len([t for t in tage if t in mit]), "Anzahl", "buchwerte")
+    else:
+        for k in ("xetra_handelstage", "handelstage_mit_buchwert_real"):
+            out.append(Zeile("gesamt", f"betrieb:{k}", None, "Anzahl", "buchwerte", "fehlt (Buch real ohne Zeitraum)"))
+    ev = j["ereignisse"]
+    if len(ev):
+        ev = ev[[_im(_tag_iso(z), q.beginn, q.ende) for z in ev["zeit"]]]
+    def zaehl(maske):
+        return int(maske.sum()) if len(ev) else 0
+    if len(ev):
+        texte = ev["text"].astype(str)
+        add("betrieb:gestoppte_laeufe", zaehl((ev["art"] == "abgleich") & texte.str.contains("gestoppt")
+                                              & ~texte.str.contains("außer in gestoppten Büchern")), "Anzahl", "ereignisse",
+            "Art abgleich mit Stopp des Tageslaufs, im Quartal")
+        add("betrieb:buchstopps", zaehl(ev["art"] == "buchstopp"), "Anzahl", "ereignisse", "alle Bücher, im Quartal")
+        add("betrieb:sofortmeldungen", zaehl(ev["art"] == "benachrichtigung"), "Anzahl", "ereignisse", "im Quartal")
+    else:
+        for k in ("gestoppte_laeufe", "buchstopps", "sofortmeldungen"):
+            add(f"betrieb:{k}", 0, "Anzahl", "ereignisse", "im Quartal")
+    z = j["zustand"]
+    konto = {}
+    if len(z) and (z["buch"] == "_konto").any():
+        try:
+            konto = json.loads(z.loc[z["buch"] == "_konto", "json"].iloc[0])
+        except Exception:  # noqa: BLE001
+            konto = {}
+    offen = [(art, v) for art in ("dividende_vormerkungen", "zins_vormerkungen") for v in (konto.get(art) or [])
+             if (_tag_iso(v.get("bis")) or date.max) <= q.ende]
+    add("betrieb:offene_vormerkungen", len(offen), "Anzahl", "zustand _konto",
+        "Stand des Journals beim Lauf, nicht in den Summen: " + "; ".join(
+            f"{'Dividende' if a.startswith('dividende') else 'Zinsen'} {v.get('waehrung')} {float(v.get('betrag', 0)):.2f} bis {v.get('bis')}"
+            for a, v in offen) if offen else "Stand des Journals beim Lauf")
+    return out
+
+
+# --- Berechnen ----------------------------------------------------------------------------------------------------
+def berechnen(quartal: str | Quartal, quellen: Quellen, *, betrieb: dict, etfs: list[str], kosten, jetzt: datetime,
+              git: dict | None = None, tresor_ab: date | None = None) -> Review:
+    """Rechnet das Review (Q2 bis Q5) nur aus den Quellen; schreibt nichts. `etfs`: Ticker aus config/technik.yaml
+    (Zwilling), `kosten`: Kostenmodell des Betriebs (backtest.kosten.Kostenmodell), `tresor_ab`: Tresorgrenze
+    (Entwicklungsdaten nur davor)."""
+    q = quartal if isinstance(quartal, Quartal) else Quartal.aus_text(quartal)
+    leser = _Leser(quellen, q.ende, tresor_ab)
+    j = leser.journal()
+    risiko, stress = leser.risiko("uebersicht.parquet"), leser.risiko("stress.parquet")
+    buecher = {}
+    for buch, bk in betrieb["buecher"].items():
+        buecher[buch] = _buch_review(buch, bk, q, j, leser, kosten=kosten, etfs=etfs, risiko=risiko, stress=stress,
+                                     mit_teilperioden=(buch == "real"))
+    gesamt = _gesamt(q, buecher, j)
+    hinweise = ["Paper Trading führt keine Steuer: alle Werte vor Steuern.",
+                "Das Review urteilt nicht: keine Ampeln, keine Schwellen, keine Wirkung auf den Betrieb."]
+    if any(b.rumpf for b in buecher.values()):
+        hinweise.append("Rumpfquartal (Messbeginn im Quartal): " + ", ".join(
+            f"{b.buch} ab {b.messbeginn:%d.%m.}" for b in buecher.values() if b.rumpf))
+    return Review(q, jetzt, buecher, gesamt, leser.gelesen, git or {}, hinweise=hinweise)
+
+
+# --- Ausgabe (Q7) -------------------------------------------------------------------------------------------------
+def _zahl(x: float, n: int = 2) -> str:
+    return f"{x:,.{n}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def format_wert(z: Zeile) -> str:
+    if z.wert is None:
+        return z.hinweis if z.hinweis.startswith(("fehlt", "zu kurz")) else "–"
+    if z.einheit == "Anteil":
+        return f"{_zahl(z.wert * 100, 2)} %"
+    if z.einheit == "pp":
+        return f"{'+' if z.wert >= 0 else ''}{_zahl(z.wert, 2)} pp"
+    if z.einheit == "EUR":
+        return f"{_zahl(z.wert, 2)} €"
+    if z.einheit == "bp":
+        return f"{_zahl(z.wert, 1)} bp"
+    if z.einheit in ("Anzahl", "Monate"):
+        return f"{int(round(z.wert))}"
+    return _zahl(z.wert, 4)
+
+
+def _tabelle(zeilen: list[Zeile]) -> list[str]:
+    out = ["| Kennzahl | Wert | Quelle | Hinweis |", "| --- | --- | --- | --- |"]
+    for z in zeilen:
+        hinweis = "" if z.wert is None and z.hinweis.startswith(("fehlt", "zu kurz")) else z.hinweis
+        out.append(f"| {z.kennzahl} | {format_wert(z)} | {z.quelle} | {hinweis.replace('|', '/')} |")
+    return out
+
+
+ABSCHNITT_Q2 = ("twr_", "benchmark_twr", "differenz:", "mittlerer_buchwert", "kosten", "summe_", "ausfuehrungen", "umschlag",
+                "orders:", "verfallquote", "max_drawdown", "volatilitaet", "var_", "groesste_position", "kasse_anteil",
+                "top5_anteil", "hhi", "effektive_titel", "klumpen:", "stress", "limits:")
+UEBERSICHT = ("twr_zeitraum", "twr_seit_messbeginn", "differenz:SPYI.DE", "differenz:IUSA.DE", "differenz:zwilling",
+              "kostenquote", "umschlag", "max_drawdown", "verfallquote", "var_ueberschreitungen")
+
+
+def review_md(r: Review) -> str:
+    q = r.quartal
+    z = [f"# Quartals-Review {q.name}", "",
+         f"Erstellt {r.erstellt:%d.%m.%Y %H:%M}, Git {(r.git or {}).get('commit') or '?'}, Fassung {r.fassung} ({r.grund}). "
+         "Festlegungen: docs/BETRIEB.md, Abschnitt „Quartals-Review“ (Q1–Q7, eingefroren 15.12.2026).", ""]
+    z += [f"- {h}" for h in r.hinweise] + [""]
+    z += ["## Zeitraum je Buch (Q1)", "", "| Buch | Rolle | Messbeginn | Beginn | Stichtag S | Rumpf |", "| --- | --- | --- | --- | --- | --- |"]
+    for b in r.buecher.values():
+        if b.fehlt:
+            z.append(f"| {b.buch} | {b.rolle} | {b.messbeginn or '–'} | fehlt ({b.fehlt}) | – | – |")
+        else:
+            z.append(f"| {b.buch} | {b.rolle} | {b.messbeginn:%d.%m.%Y} | {b.beginn:%d.%m.%Y} | "
+                     f"{f'{b.stichtag:%d.%m.%Y}' if b.stichtag else 'fehlt (kein Buchwert)'} | {'ja' if b.rumpf else 'nein'} |")
+    z += ["", "Konventionen ohne ausdrückliche Festlegung in Q1–Q7 (zur Prüfung durch Jakob): Flüsse (Kosten, Umschlag, "
+          "Orders, Ereignisse) zählen vom Beginn bis zum Quartalsende, die TWR bis S; Orders nach Signaltag mit Status beim "
+          "Lauf; Benchmark-Schlusskurse genau am benötigten Tag.", ""]
+    z += ["## Kennzahlen je Buch (Q2, Q3)", ""]
+    for b in r.buecher.values():
+        z += [f"### {b.buch}", ""]
+        if b.fehlt:
+            z += [f"fehlt ({b.fehlt})", ""]
+            continue
+        z += _tabelle([x for x in b.zeilen if x.kennzahl.startswith(ABSCHNITT_Q2)]) + [""]
+        if b.teilperioden is not None and len(b.teilperioden):
+            z += ["Zwischenwerte der TWR für die Handrechnung (r = (V_bis + A − E) / V_von − 1, Index = Π(1 + r)):", "",
+                  "| von | V_von | bis | V_bis | E | A | r | Index | überbrückte Handelstage |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+            for _, t in b.teilperioden.iterrows():
+                z.append(f"| {t['von']:%d.%m.%Y} | {_zahl(t['v_von'], 4)} | {t['bis']:%d.%m.%Y} | {_zahl(t['v_bis'], 4)} | "
+                         f"{_zahl(t['e'], 2)} | {_zahl(t['a'], 2)} | {_zahl(t['r'] * 100, 6)} % | {_zahl(t['index'], 8)} | "
+                         f"{int(t['luecke_handelstage'])} |")
+            z.append("")
+        if b.hinweise:
+            z += [f"- {h}" for h in b.hinweise] + [""]
+    z += ["## Abweichungen zum Backtest (Q4, nur ausgewiesen)", ""]
+    for b in r.buecher.values():
+        if b.fehlt:
+            continue
+        z += [f"### {b.buch}", ""] + _tabelle([x for x in b.zeilen if x.kennzahl.startswith(("abweichung:", "perzentil:"))]) + [""]
+    z += ["## Über alle Bücher (Q5)", "", "### Übersicht Buch × Kennzahl", ""]
+    kopf = ["Buch", "Rolle"] + list(UEBERSICHT)
+    z += ["| " + " | ".join(kopf) + " |", "| " + " | ".join("---" for _ in kopf) + " |"]
+    for rolle in ("core", "satellite"):
+        for b in [b for b in r.buecher.values() if b.rolle == rolle] + ([] if rolle == "core" else
+                                                                           [b for b in r.buecher.values() if b.rolle not in ("core", "satellite")]):
+            werte = []
+            for k in UEBERSICHT:
+                x = b.zeile(k)
+                werte.append("–" if x is None else format_wert(x))
+            z.append(f"| {b.buch} | {b.rolle} | " + " | ".join(werte) + " |")
+    z += ["", "### Go-Live-Kriterien (nur Zahlen, kein Urteil) und Betriebsqualität", ""]
+    z += _tabelle(r.gesamt)
+    z += ["", "Go-Live-Kriterium 5: Perzentile je Buch im Abschnitt Q4. Die Schwelle für „starke Abweichung“ wird getrennt "
+          "vor dem Review Q2/2027 festgelegt.", ""]
+    return "\n".join(z) + "\n"
+
+
+def kennzahlen_csv(r: Review) -> str:
+    zeilen = [z for b in r.buecher.values() for z in b.zeilen] + r.gesamt
+    for b in r.buecher.values():
+        if b.fehlt:
+            zeilen.append(Zeile(b.buch, "zeitraum", None, "", "buecher", f"fehlt ({b.fehlt})"))
+        if b.teilperioden is not None:
+            for i, t in b.teilperioden.iterrows():
+                zeilen.append(Zeile(b.buch, f"teilperiode:{i + 1}:r", float(t["r"]), "Anteil", QUELLE_BW,
+                                    f"{t['von']:%Y-%m-%d} {t['v_von']!r} → {t['bis']:%Y-%m-%d} {t['v_bis']!r}; E {t['e']!r}; "
+                                    f"Index {t['index']!r}; überbrückt {int(t['luecke_handelstage'])}"))
+    df = pd.DataFrame([{"buch": z.buch, "kennzahl": z.kennzahl, "wert": z.wert, "einheit": z.einheit, "quelle": z.quelle,
+                        "hinweis": z.hinweis} for z in zeilen], columns=["buch", "kennzahl", "wert", "einheit", "quelle", "hinweis"])
+    return df.to_csv(index=False, float_format="%.12g", lineterminator="\n")
+
+
+def manifest(r: Review) -> dict:
+    return {
+        "quartal": r.quartal.kurz,
+        "zeitraum": {b.buch: {"messbeginn": str(b.messbeginn) if b.messbeginn else None, "beginn": str(b.beginn) if b.beginn else None,
+                              "stichtag": str(b.stichtag) if b.stichtag else None, "rumpf": b.rumpf, "fehlt": b.fehlt}
+                     for b in r.buecher.values()},
+        "erstellt": r.erstellt.isoformat(timespec="seconds"),
+        "git": r.git,
+        "gelesen": dict(sorted(r.gelesen.items())),
+        "referenzlaeufe": {b: v["lauf"] for b, v in REFERENZLAEUFE.items()} | {b: None for b in OHNE_REFERENZ},
+        "fassung": r.fassung,
+        "grund": r.grund,
+    }
+
+
+def schreiben(r: Review, ordner: Path, *, schreibschutz: bool = True) -> Path:
+    """Schreibt review.md, kennzahlen.csv und manifest.json in `ordner` (Q7). Unveränderlich: Liegt dort schon eine der
+    Dateien, wird nichts geschrieben (ReviewVorhanden). Geschrieben wird in einen Hilfsordner, dann umbenannt; existiert
+    `ordner` schon (leer), werden die Dateien einzeln exklusiv angelegt. Neue Fassungen (review.v2.md) folgen mit dem
+    Werkzeug in Sitzung 2."""
+    from tradingbot.daten.schicht import schreibpfad
+
+    ordner = schreibpfad(Path(ordner))                      # Probe: nur in die Schicht
+    vorhanden = [d for d in DATEIEN if (ordner / d).exists()]
+    if vorhanden:
+        raise ReviewVorhanden(f"Review {r.quartal.name} liegt bereits vor ({', '.join(vorhanden)} in {ordner})")
+    inhalt = {"review.md": review_md(r), "kennzahlen.csv": kennzahlen_csv(r),
+              "manifest.json": json.dumps(manifest(r), ensure_ascii=False, indent=1, default=str) + "\n"}
+    if ordner.exists():
+        ziele = []
+        try:
+            for name, text in inhalt.items():
+                with open(ordner / name, "x", encoding="utf-8", newline="\n") as f:
+                    f.write(text)
+                ziele.append(ordner / name)
+        except BaseException:
+            for p in ziele:
+                p.unlink(missing_ok=True)
+            raise
+    else:
+        hilf = ordner.with_name(f"{ordner.name}.unfertig-{os.getpid()}")
+        if hilf.exists():
+            shutil.rmtree(hilf)
+        hilf.mkdir(parents=True)
+        try:
+            for name, text in inhalt.items():
+                (hilf / name).write_text(text, encoding="utf-8", newline="\n")
+            os.rename(hilf, ordner)
+        except BaseException:
+            shutil.rmtree(hilf, ignore_errors=True)
+            raise
+    if schreibschutz:
+        for name in DATEIEN:
+            os.chmod(ordner / name, stat.S_IREAD)
+    return ordner
