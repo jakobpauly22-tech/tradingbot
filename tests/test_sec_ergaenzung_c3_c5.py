@@ -121,3 +121,14 @@ def test_ergaenzung_aus_nur_mit_sec_betrieb(capsys):
 def test_zahlenformat_im_bericht():
     assert w._z(28470755044.15) == "28.470.755.044" and w._z(0.051351) == "0.051351"
     assert w._z(pd.Timestamp("2025-12-31")) == "2025-12-31" and w._z(None) == "–" and w._z(float("nan")) == "–"
+
+
+def test_vorbedingung_verfuegbar_ab_auf_sekunden_normalisiert():
+    """Entscheidung Jakob 17.12.2026: nur die Auflösung von verfuegbar_ab (Parquet ms, Neubau s) wird angeglichen."""
+    neu = pd.DataFrame({"konzept": ["Assets"], "wert": [1.0], "verfuegbar_ab": pd.to_datetime(["2026-11-06"]).astype("datetime64[s]")})
+    alt = neu.assign(verfuegbar_ab=neu["verfuegbar_ab"].astype("datetime64[ms]"))
+    assert alt.dtypes["verfuegbar_ab"] != neu.dtypes["verfuegbar_ab"] and w.vorbedingung_gleich(alt, neu)
+    assert not w.vorbedingung_gleich(alt.assign(wert=[2.0]), neu)                              # Wert anders
+    assert not w.vorbedingung_gleich(alt.assign(verfuegbar_ab=pd.to_datetime(["2026-11-07"])), neu)   # Tag anders
+    assert not w.vorbedingung_gleich(alt.assign(wert=alt["wert"].astype("float32")), neu)      # anderer Datentyp sonst
+    assert not w.vorbedingung_gleich(None, neu)

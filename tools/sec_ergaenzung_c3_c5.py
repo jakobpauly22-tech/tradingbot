@@ -18,7 +18,8 @@ Ablauf (Kriterien vor dem Lauf festgelegt, nach dem Lauf nicht geändert):
      Einzellücke ohne Mitanmelder; Finanzwert (SIC 6000–6999) und Nicht-Mitglied gesondert vermerkt.
 3. **Ergänzung in der Probe-Schicht** `daten/betrieb/probe/sec_c3_c5` für alle Kandidaten (`ergaenze_cik`, P1/P2, dann
    `tabellen_neu_bauen`). Vorbedingung für C3: Für jede ergänzte CIK ist die Erstmeldungstabelle des Betriebs gleich der
-   Tabelle, die der heutige Code ohne Ergänzung aus denselben companyfacts baut.
+   Tabelle, die der heutige Code ohne Ergänzung aus denselben companyfacts baut (`vorbedingung_gleich`; `verfuegbar_ab`
+   auf Sekunden normalisiert, Entscheidung Jakob 17.12.2026).
 4. **C3 Bewertung:** `tools/bewertung_vergleich.py --sec-betrieb` (ohne Ergänzung) und `--sec-betrieb --ergaenzung-aus
    <Schicht>` (mit), versiegelt, am Stichtag der Referenz. Kriterium: Alle Firmen ohne ergänzte Einreichung sind identisch
    (Zeilen der Bewertung exakt gleich, Ranglisten A und B aus der jeweiligen Bewertung nachgerechnet, Symbole und Meldungen
@@ -133,6 +134,21 @@ def erklaerung(kandidat, vorpruefung: dict | None, *, sic, mitglied: bool) -> st
 
 
 # --- C3 -------------------------------------------------------------------------------------------------------------
+def vorbedingung_gleich(alt: pd.DataFrame | None, neu: pd.DataFrame | None) -> bool:
+    """Vorbedingung C3: Erstmeldungstabelle des Betriebs (`alt`, aus Parquet) gleich dem Neubau ohne Ergänzung (`neu`).
+    Exakt in Form, Spalten, Datentypen und Werten; einzig `verfuegbar_ab` wird vorher auf Sekunden normalisiert
+    (Entscheidung Jakob 17.12.2026: Parquet liefert `datetime64[ms]`, der Neubau `datetime64[s]`, die Werte sind Tage)."""
+    if alt is None or neu is None:
+        return False
+    a, n = alt.reset_index(drop=True), neu.reset_index(drop=True)
+    if list(a.columns) != list(n.columns):
+        return False
+    if "verfuegbar_ab" in a.columns:
+        a = a.assign(verfuegbar_ab=a["verfuegbar_ab"].astype("datetime64[s]"))
+        n = n.assign(verfuegbar_ab=n["verfuegbar_ab"].astype("datetime64[s]"))
+    return bool((a.dtypes == n.dtypes).all() and a.equals(n))
+
+
 def c3_vergleich(ohne: dict, mit: dict, firmen_mit_ergaenzung: set, rangliste=None) -> dict:
     """Vergleich der Bewertung ohne und mit Ergänzung (Kriterium C3, Moduldoku). Rückgabe: abweichungen (Liste, leer =
     bestanden), geaendert (DataFrame je Firma mit Ergänzung: art, spalten)."""
@@ -247,7 +263,7 @@ def main() -> int:
             if e["ergaenzung"] == se.UEBERNOMMEN:
                 tabelle_alt, _ = ParquetCache(wurzel.parent).lesen("sec_erstmeldungen", cik10(cik))
                 neu_ohne = erstmeldungen(fakten_tabelle(roh)) if roh is not None else None
-                if tabelle_alt is None or neu_ohne is None or not tabelle_alt.reset_index(drop=True).equals(neu_ohne.reset_index(drop=True)):
+                if not vorbedingung_gleich(tabelle_alt, neu_ohne):
                     b["meldungen"].append(f"Vorbedingung C3: CIK {cik} – Erstmeldungstabelle des Betriebs ≠ Neubau ohne Ergänzung")
                 se.tabellen_neu_bauen(cik, client)
         ergaenzt = {(cik, a) for cik, e in ergebnis_je_cik.items() for a in e["ergaenzt"]}

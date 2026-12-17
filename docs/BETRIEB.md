@@ -1561,6 +1561,38 @@ echtes Geld.
 - **Nebenbefund behoben:** `tabellen_neu_bauen` baute nur die Jahrestabelle der Aktienfakten und reichte den Client
   nicht weiter. Jetzt baut sie Jahr und Quartale wie dokumentiert, mit Test.
 - **Offen:** Urteil zu C3 und C5 sowie zum P2-Befund; danach Okay zum Einbau (Schritt 7).
+- **Nachtrag 17.12.2026, Entscheidungen Jakob:**
+  - **C3:** Die Vorbedingung vergleicht `verfuegbar_ab` jetzt auf Sekunden normalisiert (`vorbedingung_gleich` in
+    `tools/sec_ergaenzung_c3_c5.py`, mit Test). Alles andere bleibt exakt: Form, Spalten, übrige Datentypen und Werte.
+    Danach lief C3 ohne weitere Änderung neu und ist **bestanden** (`docs/berichte/2026-12-17_sec_luecke_c3_c5_lauf2.md`):
+    keine Meldung zur Vorbedingung, alle Firmen ohne Ergänzung identisch. 25 Firmen haben eine Ergänzung, 21 davon mit
+    geänderter Bewertung, wie im ersten Lauf. C4 ist erneut bestanden.
+  - **C5 bestanden mit Vermerk (24 von 24):** Das ConEd-10-Q vom Oktober fiel durch Nachlieferung der SEC unabhängig
+    vom Test aus der Lücke. Zusatzprüfung: Es kommt vollständig über die companyfacts an (79 von 79 Zeilen gleich dem
+    Leser, 265 Zeilen in der Erstmeldungstabelle).
+  - **P2 bleibt:** Vorhandene Erstmeldungen werden nie geändert. Ein späteres Verfügbarkeitsdatum ist vorsichtig und
+    kein Look-ahead.
+  - **Präzisierung P2:** Die Ergänzung darf Fakten hinzufügen, die in den companyfacts überhaupt nicht vorkommen
+    (Schlüssel Taxonomie, Konzept, Einheit, Start, Ende über alle CIKs der Firma). Analyse vor der Umsetzung, nur
+    lesend (Instanzen aus der Schicht `sec_c3_c5`); Zahl der neuen Fakten je Einreichung:
+    - ConEd 10-Q Juli: 31 neue Fakten von 74, darunter Bilanz zum 30.06.2026, Halbjahres- und Quartalswerte 2026 und
+      die Deckblatt-Aktienzahl.
+    - Edison 10-Q Juli (827052): 36 von 79, gleiche Art.
+    - Clorox 10-K August (21076): 13 von 73, nämlich die Jahreswerte GJ 2026 (Umsatz, Herstellkosten, Bruttogewinn,
+      Vorsteuerergebnis, Zinsaufwand, Abschreibungen, operativer Cashflow, `ProfitLoss`, gewichtete Aktienzahlen) sowie
+      `LongTermDebt` und die Deckblatt-Aktienzahl.
+      - Nicht dabei ist `NetIncomeLoss` GJ 2026: Dieser Schlüssel steht schon aus dem DEF 14A vom 07.10.2026 in den
+        companyfacts, und K1 schließt ihn aus den Jahreswerten aus.
+      - Für den Jahresüberschuss bliebe damit `ProfitLoss` (zweiter Begriff der Kennzahl, gleicher Wert 601 Mio. USD).
+      - Die Bilanz zum 30.06.2026 kommt schon aus dem 10-Q vom 02.11.2026.
+    - S&P Global 10-K Februar 2025 (64040): 2 neue Fakten (Deckblatt-Aktienzahl, ein Zinsaufwand 2022).
+    - A. O. Smith 10-K Februar 2025 (91142): keine neuen Fakten.
+  - **Bewertungsstand heute** (versiegelt am 18.11.2026, mit Ergänzung ohne Präzisierung): ConEd, Edison, S&P Global
+    und A. O. Smith sind vollständig bewertet (GJ 2025). Clorox fehlt nach K1 als `veraltet`. Ob Clorox mit der
+    Präzisierung vollständig bewertet wird und ob dann jede Firma des Universums eine vollständige aktuelle Bewertung
+    hat, zeigt erst der Lauf nach der Umsetzung.
+  - **Die Präzisierung berührt P1/P2** (was `ergaenze_cik` schreibt). Deshalb liegt Jakob zuerst ein Plan vor; noch
+    kein Code.
 
 **Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
 
