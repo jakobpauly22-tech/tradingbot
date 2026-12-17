@@ -412,7 +412,8 @@ def letzter_wert(erst: pd.DataFrame, definition: dict, stichtag) -> float | None
 # --- Bequemer Zugang mit Cache der aufbereiteten Tabelle ----------------------------------------
 def ergaenzung_im_betrieb(cik) -> tuple[str | None, dict | None]:
     """(SHA, Inhalt) der Ergänzung gemeinsamer Einreichungen einer CIK (betrieb/secergaenzung.py, SEC-Lücke A2, Schritt 3)
-    – nur im Betriebsmodus; außerhalb wird nichts gelesen und (None, None) zurückgegeben (Schutz des Backtests)."""
+    – nur im Betriebsmodus und nur bei offener Sicht (`secergaenzung.sicht_offen`, Schritt 9); sonst (None, None).
+    Außerhalb des Betriebsmodus wird nichts gelesen (Schutz des Backtests)."""
     from tradingbot.backtest.tresor import im_betriebsmodus
 
     if not im_betriebsmodus():
@@ -420,7 +421,11 @@ def ergaenzung_im_betrieb(cik) -> tuple[str | None, dict | None]:
     from tradingbot.betrieb import secergaenzung
 
     sha = secergaenzung.ergaenzung_sha(cik)
-    return (sha, secergaenzung.ergaenzung_lesen(cik)) if sha else (None, None)
+    # Schritt 9 (Jakob 17.12.2026): bis zur Freischaltung Schattenbetrieb – abgelegt, aber nicht in der Sicht. Erst nach
+    # dem Index gefragt, damit ein Lauf ohne Ergänzung (versiegelter Vergleich) die Freischaltung nie liest.
+    if not sha or not secergaenzung.sicht_offen():
+        return None, None
+    return sha, secergaenzung.ergaenzung_lesen(cik)
 
 
 def lade_erstmeldungen(cik, *, client: SecClient | None = None, cache=None) -> pd.DataFrame:

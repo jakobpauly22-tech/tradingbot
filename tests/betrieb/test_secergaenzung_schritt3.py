@@ -250,6 +250,7 @@ def ergaenzung_da(monkeypatch):
     aufrufe = []
     monkeypatch.setattr(se, "ergaenzung_sha", lambda cik, wurzel=None: aufrufe.append(cik) or "a" * 64)
     monkeypatch.setattr(se, "ergaenzung_lesen", lambda cik, wurzel=None: ERG)
+    monkeypatch.setattr(se, "sicht_offen", lambda wurzel=None: True)     # scharf (Schritt 9); Schatten: eigene Tests
     return aufrufe
 
 
@@ -294,6 +295,7 @@ def test_aktienfakten_gemischt_nur_im_betrieb(tmp_path, monkeypatch):
            "einreichungen": {"0000000001-24-000002": {"quelle": se.QUELLE}}}
     monkeypatch.setattr(se, "ergaenzung_sha", lambda cik, wurzel=None: "b" * 64)
     monkeypatch.setattr(se, "ergaenzung_lesen", lambda cik, wurzel=None: erg)
+    monkeypatch.setattr(se, "sicht_offen", lambda wurzel=None: True)
     cache = ParquetCache(tmp_path / "cache")
     ohne = lade_aktienfakten([1], cache=cache, client=_CF(ROH), mit_quartalen=True)
     assert "ergaenzung_sha" not in cache.lesen("sec_aktienfakten_quartale", "0000000001")[1]

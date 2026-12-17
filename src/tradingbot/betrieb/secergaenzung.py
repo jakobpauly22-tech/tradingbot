@@ -3,7 +3,8 @@
 „Umsetzungsplan“): Kandidatenregel, Abruf über `index.json` und Ablage der Instanzen mit SHA-256; Schritt 3
 (03.12.2026): Ergänzungsdatei mit Index, gemischte Sicht, Prüfregel P1/P2, Ergänzung einer CIK in einem Zug.
 
-Noch nicht eingebaut: Samstagslauf (Schritt 7) und Meldungen im Tageslauf (Schritt 8).
+Eingebaut in den Samstagslauf (Schritte 7–9, Jakob 17.12.2026): `betrieb/secergaenzung_lauf.py`. Die gemischte Sicht
+ist nur offen, wenn die Freischaltung `ergaenzung/SCHARF.json` „scharf“ sagt (`sicht_offen`); bis dahin Schattenbetrieb.
 
 **Kandidatenregel** (ohne zusätzliche Abrufe; Eingang sind die submissions und die companyfacts aller CIKs der Firma,
 `accn_der_firma`; Präzisierung Jakob 01.12.2026):
@@ -252,6 +253,33 @@ def ergaenzung_wurzel() -> Path:
     from tradingbot.betrieb.seccache import betriebs_secwurzel
 
     return betriebs_secwurzel() / "ergaenzung"
+
+
+SCHARF_DATEI = "SCHARF.json"
+
+
+def sichtzustand(wurzel: Path | None = None) -> dict:
+    """Inhalt der Freischaltung `ergaenzung/SCHARF.json` (Schritt 9, Jakob 17.12.2026) oder {} (Schatten). Schreibt nur
+    der SEC-Lauf (`sicht_schreiben`); er nimmt die Laufsperre des Tageslaufs, beide laufen also nie gleichzeitig."""
+    from tradingbot.daten.schicht import lesepfad
+
+    pfad = lesepfad(Path(wurzel or ergaenzung_wurzel()) / SCHARF_DATEI)
+    if not pfad.exists():
+        return {}
+    return dict(json.loads(pfad.read_text(encoding="utf-8")))
+
+
+def sicht_offen(wurzel: Path | None = None) -> bool:
+    """Gemischte Sicht offen (scharf)? Nur laut Freischaltung, nie nach dem Kalender allein (E4, Jakob 17.12.2026)."""
+    return sichtzustand(wurzel).get("scharf") is True
+
+
+def sicht_schreiben(inhalt: dict, wurzel: Path | None = None) -> None:
+    """Freischaltung schreiben (atomar; Probe: nur Schicht)."""
+    from tradingbot.daten.schicht import schreibpfad
+
+    _atomar(schreibpfad(Path(wurzel or ergaenzung_wurzel()) / SCHARF_DATEI),
+            json.dumps(inhalt, ensure_ascii=False, indent=1, default=str).encode("utf-8"))
 
 
 def _cik_datei(wurzel: Path, cik) -> Path:

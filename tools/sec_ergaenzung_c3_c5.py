@@ -239,6 +239,8 @@ def main() -> int:
         if (wurzel / "ergaenzung").exists():
             print("ABBRUCH – im echten Betriebs-Cache liegt schon eine Ergänzung")
             return 2
+        # Schritt 9 (17.12.2026): die gemischte Sicht braucht die Freischaltung – hier nur in der Schicht, wie zur Abnahme
+        se.sicht_schreiben({"scharf": True, "grund": "Abnahmewerkzeug C3–C5, nur Probe-Schicht"})
         client = SecClient(cache_wurzel=wurzel, sitzung=c1.NurArchiv())
         universum, _ = ParquetCache(wurzel.parent).lesen("universum", "sp500")
         firmen = se.ciks_der_firmen(universum, heute)

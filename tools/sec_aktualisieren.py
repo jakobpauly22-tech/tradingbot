@@ -20,6 +20,15 @@ Abruf nicht erfolgreich (Abbruch, Schutzgrenze „daily-index fehlt“, Fehler),
 --wenn-faellig wieder fällig, auch wenn der Datenabruf noch nicht fällig ist; dann läuft nur die Vorwarnung (kein
 companyfacts-Abruf, kein Healthchecks-Ping). `--nur-vorwarnung` startet das von Hand.
 
+SEC-Ergänzung (SEC-Lücke A2, Schritte 7–9, Jakob 17.12.2026, betrieb/secergaenzung_lauf.py): eigene Phase nach dem
+companyfacts-Update und STAND.json, vor der Vorwarnung; nur nach erfolgreichem Update. Ein Fehler darin (auch HTTP 403)
+ist eine Meldung und ändert weder `erfolgreich` noch Ausgang noch Healthchecks-Ping. Datumsschalter `sec_ergaenzung.scharf_ab`
+(config/betrieb.yaml): bis dahin Schatten; ist eine Umschaltung fällig, macht sie `--wenn-faellig` zum normalen Lauf.
+
+  --probe --offline [--instanzen-aus SCHICHT]   Probe ohne jeden Netzzugriff (ein Versuch bricht laut ab): companyfacts
+                                                und submissions aus dem Cache, nichts gespeichert außer in der Schicht;
+                                                Instanzen aus SCHICHT/betrieb/cache/sec/instanzen in die Probe-Schicht kopiert
+
 Healthchecks (Schritt 4, Jakob 23.11.2026): Nach jedem echten Lauf ein Ping an HEALTHCHECKS_SEC_PING_URL (.env): Erfolg
 = Ping, Fehlschlag (nicht erfolgreich: Abbruch, Fehlerschwelle, HTTP 403; Laufsperre; unerwarteter Fehler) = …/fail.
 Die Probe pingt nie.
@@ -99,7 +108,7 @@ def vorwarnung_faellig_aus_stand() -> tuple[bool, str]:
     return av.ist_faellig(stand)
 
 
-def main(argv=None, *, lauf=None, letzter_erfolg=None, vorwarnung_faellig=None, vorwarnung_lauf=None) -> int:
+def main(argv=None, *, lauf=None, letzter_erfolg=None, vorwarnung_faellig=None, vorwarnung_lauf=None, umschaltung=None) -> int:
     """Rahmen: Protokolldatei (`--protokoll`), Fälligkeit (`--wenn-faellig`), Lauf, danach Healthchecks-Ping (nur echter Lauf).
     Nur die Vorwarnung (`--nur-vorwarnung` oder fällige Vorwarnung bei nicht fälligem Datenabruf): kein Ping.
     `lauf`, `letzter_erfolg`, `vorwarnung_faellig` (Funktionen ohne Argumente) und `vorwarnung_lauf` austauschbar (Tests)."""
@@ -112,9 +121,13 @@ def main(argv=None, *, lauf=None, letzter_erfolg=None, vorwarnung_faellig=None, 
     a.add_argument("--protokoll", action="store_true", help="Ausgabe an daten/betrieb/sec_aktualisierung.log anhängen (Zeitplan)")
     a.add_argument("--wenn-faellig", action="store_true",
                    help="ohne Abruf und ohne Ping beenden (Ausgang 0), wenn der letzte Erfolg jünger als 6 Tage ist")
+    a.add_argument("--offline", action="store_true", help="nur mit --probe: ohne jeden Netzzugriff, alles aus dem Cache")
+    a.add_argument("--instanzen-aus", help="nur mit --probe --offline: Probe-Schicht, aus der die Instanzen kopiert werden")
     a.add_argument("--nur-vorwarnung", action="store_true",
                    help="nur die Vorwarnung Abspaltung, kein companyfacts-Abruf, kein Healthchecks-Ping")
     arg = a.parse_args(argv)
+    if (arg.offline and not arg.probe) or (arg.instanzen_aus and not arg.offline):
+        a.error("--offline nur mit --probe, --instanzen-aus nur mit --offline")
     with contextlib.ExitStack() as stapel:
         if arg.protokoll:
             PROTOKOLL.parent.mkdir(parents=True, exist_ok=True)
@@ -124,6 +137,10 @@ def main(argv=None, *, lauf=None, letzter_erfolg=None, vorwarnung_faellig=None, 
         nur_vorwarnung = arg.nur_vorwarnung
         if arg.wenn_faellig and not arg.probe and not nur_vorwarnung:
             faellig, text = faelligkeit((letzter_erfolg or letzter_erfolg_aus_stand)())
+            if not faellig:
+                faellig, u_text = (umschaltung or umschaltung_faellig_aus_stand)()     # Schritt 9 (E4): Umschaltung = Lauf
+                if faellig:
+                    text = f"{text}; {u_text} – normaler Lauf"
             if not faellig:
                 vw_faellig, vw_text = (vorwarnung_faellig or vorwarnung_faellig_aus_stand)()
                 if not vw_faellig:
@@ -145,7 +162,7 @@ def main(argv=None, *, lauf=None, letzter_erfolg=None, vorwarnung_faellig=None, 
             return code
         print(f"\n=== SEC-Aktualisierung {datetime.now():%d.%m.%Y %H:%M:%S}" + (" (Probe)" if arg.probe else "") + " ===", flush=True)
         try:
-            code = (lauf or _lauf)(arg.probe)
+            code = lauf(arg.probe) if lauf else _lauf(arg.probe, offline=arg.offline, instanzen_aus=arg.instanzen_aus)
         except Exception:  # noqa: BLE001 – unerwarteter Fehler: Protokoll und …/fail
             traceback.print_exc()
             code = 2
@@ -157,7 +174,89 @@ def main(argv=None, *, lauf=None, letzter_erfolg=None, vorwarnung_faellig=None, 
     return code
 
 
-def _lauf(probe: bool) -> int:
+def umschaltung_faellig_aus_stand() -> tuple[bool, str]:
+    """Fälligkeit der Umschaltung Schatten ↔ scharf (Schritt 9, E4): Datum laut config gegen die Freischaltung."""
+    from tradingbot.backtest.tresor import betriebsmodus
+    from tradingbot.betrieb import secergaenzung_lauf as sel
+
+    try:
+        with betriebsmodus("SEC-Ergänzung: Fälligkeit der Umschaltung prüfen"):
+            return sel.umschaltung_faellig(date.today(), lade_konfiguration("betrieb"))
+    except Exception as f:  # noqa: BLE001 – nicht prüfbar: kein Sonderlauf, der normale Wochenlauf schaltet
+        return False, f"Umschaltung nicht prüfbar ({type(f).__name__})"
+
+
+NETZ_VERSUCHE: list = []                       # Probe offline: jeder versuchte Netzzugriff (soll leer bleiben)
+
+
+class NetzVerweigert(RuntimeError):
+    """Probe offline: ein Netzzugriff wurde versucht (bricht laut ab, ist kein DatenFehler)."""
+
+
+def _offline_teile():
+    import requests
+
+    from tradingbot.daten.abruf import DatenFehler
+    from tradingbot.daten.sec import SecClient
+
+    class OhneNetz(requests.Session):
+        def request(self, methode, url, *a, **k):  # noqa: ANN001
+            NETZ_VERSUCHE.append(url)
+            raise NetzVerweigert(f"Probe offline: Netzzugriff verweigert ({methode} {url})")
+
+    class OfflineClient(SecClient):
+        """companyfacts „holen“ = Cache lesen; nichts speichern (der Cache bleibt, wie er ist)."""
+
+        def companyfacts_holen(self, cik):
+            roh, _ = self.companyfacts_aus_cache(cik)
+            if roh is None:
+                raise DatenFehler(f"Probe offline: companyfacts CIK {cik} nicht im Cache")
+            return roh
+
+        def companyfacts_speichern(self, cik, daten, zeitpunkt):
+            return None
+
+    return OhneNetz, OfflineClient
+
+
+def _vorwarnung(client) -> list:
+    """Vorwarnung Abspaltung (Abspaltungen S5, Jakob 07.12.2026): im selben Lauf, Fehler nur gemeldet."""
+    from tradingbot.betrieb import abspaltung_vorwarnung
+
+    try:
+        _, vorwarnung = abspaltung_vorwarnung.abrufen(client)
+    except Exception as f:  # noqa: BLE001 – die SEC-Aktualisierung bleibt gültig
+        text = f"Vorwarnung Abspaltung nicht abgerufen ({type(f).__name__}: {str(f)[:200]})"
+        vorwarnung = ["MELDUNG: " + text]
+        try:
+            abspaltung_vorwarnung.fehlschlag_vermerken(text)
+        except Exception:  # noqa: BLE001
+            pass
+    return vorwarnung
+
+
+def _ergaenzung(stand: dict, ciks, universum, client, je_cik: dict) -> dict:
+    """SEC-Ergänzung (Schritte 7–9) nach STAND.json; wirft nie (Fehler → Block mit Sofortmeldung)."""
+    from tradingbot.betrieb import secergaenzung_lauf as sel
+    from tradingbot.daten.sec import sec_rohwurzel
+
+    if not stand.get("erfolgreich"):
+        block = {"zeile": "SEC-Ergänzung ausgelassen: SEC-Aktualisierung nicht erfolgreich", "sofort": [], "protokoll": []}
+    else:
+        try:
+            block = sel.ergaenzung_im_lauf(ciks=ciks, universum=universum, client=client, stand_je_cik=je_cik,
+                                           heute=date.today(), konfig_betrieb=lade_konfiguration("betrieb"))
+        except Exception as f:  # noqa: BLE001 – berührt den SEC-Lauf nie
+            text = f"SEC-Ergänzung nicht gelaufen ({type(f).__name__}: {f})"[:300]
+            block = {"zeile": text, "sofort": [text], "protokoll": [], "fehler_gesamt": text}
+    try:
+        sel.stand_ergaenzen(sec_rohwurzel(), block)
+    except Exception as f:  # noqa: BLE001
+        block.setdefault("sofort", []).append(f"SEC-Ergänzung: Block nicht in STAND.json geschrieben ({type(f).__name__}: {f})"[:300])
+    return block
+
+
+def _lauf(probe: bool, offline: bool = False, instanzen_aus=None) -> int:
 
     from tradingbot.backtest.tresor import betriebsmodus
     from tradingbot.betrieb import seccache
@@ -173,7 +272,7 @@ def _lauf(probe: bool) -> int:
     with betriebsmodus(zweck):
         sperre = betriebspfad("probe/tageslauf.sperre" if probe else "tageslauf.sperre")
         try:
-            with laufsperre(sperre, zweck=zweck), (probe_schicht(leeren=True) if probe else nullcontext()):
+            with laufsperre(sperre, zweck=zweck), (probe_schicht(leeren=True) if probe else nullcontext()) as schicht:
                 beginn = time.perf_counter()
                 info = seccache.sicherstellen()
                 print(seccache.protokollzeile(info), flush=True)
@@ -183,8 +282,20 @@ def _lauf(probe: bool) -> int:
                 print(f"{len(ciks)} CIKs (heutige Mitglieder des Betriebsuniversums plus Vorgänger)", flush=True)
                 sitzung = ZaehlendeSitzung()
                 drossel = Drossel(min_abstand_s=1.0 / float(lade_konfiguration("fundamental")["sec"]["max_anfragen_pro_sekunde"]))
-                client = SecClient(sitzung=sitzung, drossel=drossel)
-                client_frisch = SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(0))
+                if offline:
+                    OhneNetz, OfflineClient = _offline_teile()
+                    client = client_frisch = OfflineClient(user_agent="offline", sitzung=OhneNetz(), drossel=drossel)
+                    if instanzen_aus:
+                        import shutil
+                        from pathlib import Path
+
+                        von = Path(instanzen_aus) / "betrieb" / "cache" / "sec" / "instanzen"
+                        nach = schicht / "betrieb" / "cache" / "sec" / "instanzen"
+                        shutil.copytree(von, nach, dirs_exist_ok=True)
+                        print(f"Probe offline: {len(list(nach.glob('*.xml.gz')))} Instanzen aus {von} in die Schicht kopiert", flush=True)
+                else:
+                    client = SecClient(sitzung=sitzung, drossel=drossel)
+                    client_frisch = SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(0))
 
                 def fortschritt(nr, gesamt, cik, eintrag):
                     if nr % 50 == 0 or nr == gesamt or eintrag["stand"] not in ("übernommen", "ohne Daten"):
@@ -205,17 +316,12 @@ def _lauf(probe: bool) -> int:
                     "dauer_s": round(dauer_lauf, 1), "dauer_uebernahme_s": round(t_uebernahme, 1),
                 }
                 stand = stand_schreiben(sec_rohwurzel(), erg, ende=datetime.now(timezone.utc), zusatz=zusatz)
+                ergaenzung = _ergaenzung(stand, ciks, universum, client, erg.je_cik)
                 # Vorwarnung Abspaltung (Abspaltungen S5, Jakob 07.12.2026): im selben Lauf, Fehler nur gemeldet
-                try:
-                    from tradingbot.betrieb import abspaltung_vorwarnung
-                    _, vorwarnung = abspaltung_vorwarnung.abrufen(SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(days=1)))
-                except Exception as f:  # noqa: BLE001 – die SEC-Aktualisierung bleibt gültig
-                    text = f"Vorwarnung Abspaltung nicht abgerufen ({type(f).__name__}: {str(f)[:200]})"
-                    vorwarnung = ["MELDUNG: " + text]
-                    try:
-                        abspaltung_vorwarnung.fehlschlag_vermerken(text)
-                    except Exception:  # noqa: BLE001
-                        pass
+                if offline:
+                    vorwarnung = ["Probe offline: Vorwarnung Abspaltung ausgelassen (braucht Netz)"]
+                else:
+                    vorwarnung = _vorwarnung(SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(days=1)))
         except LaufGesperrt as f:
             print(f"GESPERRT – {f}")
             return 3
@@ -238,11 +344,20 @@ def _lauf(probe: bool) -> int:
         print("QUITTIERT:", m)
     for m in erg.meldungen:
         print("MELDUNG:", m)
+    from tradingbot.betrieb.secergaenzung_lauf import protokoll_zeilen
+
+    for z in protokoll_zeilen(ergaenzung):
+        print(z)
+    if offline:
+        print(f"Probe offline: Netzzugriffe versucht: {len(NETZ_VERSUCHE)}" + (f" ({NETZ_VERSUCHE[:3]})" if NETZ_VERSUCHE else ""))
     for z in vorwarnung:
         print(z)
     from tradingbot.betrieb.abspaltung_vorwarnung import meldungen_aus_zeilen
 
-    alle = list(erg.meldungen) + meldungen_aus_zeilen(vorwarnung)     # Ausfall der Vorwarnung nie still (Jakob 14.12.2026)
+    alle = list(erg.meldungen) + list(ergaenzung.get("sofort") or [])
+    if ergaenzung.get("neu") or ergaenzung.get("nachlieferungen") or ergaenzung.get("schatten") or ergaenzung.get("umschaltung"):
+        alle.append(ergaenzung.get("zeile", ""))                       # Sammelzeile je Lauf (Schritt 8)
+    alle += meldungen_aus_zeilen(vorwarnung)                           # Ausfall der Vorwarnung nie still (Jakob 14.12.2026)
     if alle and not probe:
         from tradingbot.betrieb.benachrichtigung import sec_melder_aus_env
 

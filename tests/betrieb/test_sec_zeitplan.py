@@ -35,6 +35,7 @@ def pings(monkeypatch, tmp_path):
     monkeypatch.setattr(werkzeug, "PROTOKOLL", tmp_path / "sec_aktualisierung.log")
     monkeypatch.setattr(werkzeug, "load_dotenv", lambda *a, **k: None)   # nie die echte .env laden (Flex, Telegram)
     monkeypatch.setattr(werkzeug, "vorwarnung_faellig_aus_stand", lambda: (False, "test"))   # nie den echten Betriebsstand lesen
+    monkeypatch.setattr(werkzeug, "umschaltung_faellig_aus_stand", lambda: (False, "test"))  # dito (SEC-Ergänzung, Schritt 9)
     return gesendet
 
 
@@ -178,3 +179,20 @@ def test_stand_lesen(tmp_path, monkeypatch):
     assert werkzeug.letzter_erfolg_aus_stand() is None
     (tmp_path / "STAND.json").write_text(json.dumps({"letzter_erfolg": "2026-12-07T09:00:00+00:00"}), encoding="utf-8")
     assert werkzeug.letzter_erfolg_aus_stand() == datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
+
+
+# --- SEC-Ergänzung, Schritt 9 (E4, Jakob 17.12.2026): fällige Umschaltung macht den Lauf fällig -------------------------
+def test_umschaltung_faellig_macht_normalen_lauf_mit_ping(pings, capsys):
+    jung = datetime.now(timezone.utc) - timedelta(days=2)
+    aufrufe = []
+    code = werkzeug.main(["--protokoll", "--wenn-faellig"], lauf=lambda probe: aufrufe.append(probe) or 0, letzter_erfolg=lambda: jung,
+                         umschaltung=lambda: (True, "Umschaltung der SEC-Ergänzung fällig: scharf"), vorwarnung_lauf=_nie_lauf)
+    assert code == 0 and aufrufe == [False] and pings == [URL]
+    assert "Umschaltung der SEC-Ergänzung fällig" in werkzeug.PROTOKOLL.read_text(encoding="utf-8")
+
+
+def test_offline_nur_mit_probe():
+    with pytest.raises(SystemExit):
+        werkzeug.main(["--offline"], lauf=_nie_lauf)
+    with pytest.raises(SystemExit):
+        werkzeug.main(["--probe", "--instanzen-aus", "x"], lauf=_nie_lauf)

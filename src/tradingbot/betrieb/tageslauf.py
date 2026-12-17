@@ -58,6 +58,7 @@ class Laufergebnis:
     risiko: list[str] = field(default_factory=list)                   # Risiko-Übersicht: nur Bericht, nie Kurzfassung/Telegram (Schritt 4)
     prognose: list[str] = field(default_factory=list)                 # Prognose-Schnappschuss (Schritt S): Zeile für die Kurzfassung
     quartalsreview: list[str] = field(default_factory=list)           # Quartals-Review (Q7): Zeile für Kurzfassung und Telegram
+    sec_ergaenzung: list[str] = field(default_factory=list)           # SEC-Ergänzung (Lücke A2, Schritt 8): Kurzfassung und Protokoll
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -664,6 +665,13 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             zeilen = sofort = [f"SEC-Stand nicht prüfbar ({type(f).__name__}: {f}) – Bewertung läuft mit dem vorhandenen Betriebs-Cache weiter"]
         erg.meldungen += zeilen
         erg.sofort += sofort
+        try:                                                           # SEC-Ergänzung (Schritt 8): nur Meldung, nie Stopp
+            inhalt = sec_stand()
+            erg.sec_ergaenzung = secmeldungen.ergaenzung_zeilen(inhalt)
+            sec_konfig = secmeldungen.bekannt_aus_stand(inhalt, sec_konfig)
+        except Exception:  # noqa: BLE001 – fehlender/unlesbarer Stand ist oben schon gemeldet
+            pass
+        erg.meldungen += erg.sec_ergaenzung
     if briefing_stand == "auto":
         from tradingbot.backtest.tresor import im_betriebsmodus
         if im_betriebsmodus():

@@ -11,6 +11,10 @@ Abschnitt „SEC-Aktualisierung im Betrieb“, Regel „Meldungen im Tageslauf�
   SEC-Daten (Befund A2 vom 23.11.2026, `config/betrieb.yaml` `sec_meldungen.bekannt`) stehen als eigene Gruppe
   „bekannt“ (Jakob 24.11.2026).
 - **Immer:** die Zahl der Firmen, die wegen `veraltet` aus der Bewertung fallen (bisher still).
+- **SEC-Ergänzung (Lücke A2, Schritt 8, Jakob 17.12.2026):** eine Zeile aus dem Block `ergaenzung` des letzten SEC-Laufs
+  (Schatten oder scharf, ergänzte Firmen, Meldungen) in Protokoll und Kurzfassung, nie Sofortmeldung (Telegram schickt
+  der SEC-Lauf selbst). Die Gruppe „bekannt“ kommt aus den ergänzten Firmen (V5); `sec_meldungen.bekannt` ist nur noch
+  Rückfall, solange es keine Ergänzung gibt.
 
 Alle Zeilen außer den Sofortmeldungen gehen nur ins Protokoll, nicht nach Telegram (Jakob 24.11.2026).
 """
@@ -75,6 +79,30 @@ def stand_meldungen(lesen, jetzt: datetime, konfig: dict) -> tuple[list[str], li
     return zeilen, sofort
 
 
+def ergaenzung_zeilen(stand: dict | None) -> list[str]:
+    """Zeilen zur SEC-Ergänzung aus `STAND.json` (Kurzfassung und Protokoll); leer ohne Block."""
+    block = (stand or {}).get("ergaenzung")
+    if not isinstance(block, dict):
+        return []
+    zeilen = [str(block.get("zeile") or "SEC-Ergänzung: ohne Zusammenfassung")]
+    offen = block.get("sofort") or []
+    if offen:
+        ende = _zeit(stand.get("lauf_ende"))
+        zeilen.append(f"SEC-Ergänzung: {len(offen)} Meldung(en) im SEC-Lauf" + (f" vom {ende:%d.%m.%Y}" if ende else "")
+                      + f" – {str(offen[0])[:160]}")
+    return zeilen
+
+
+def bekannt_aus_stand(stand: dict | None, konfig: dict) -> dict:
+    """Konfiguration der Meldungen mit der Gruppe „bekannt“ aus den ergänzten Firmen (V5); ohne Ergänzung unverändert."""
+    block = (stand or {}).get("ergaenzung") or {}
+    ergaenzt = block.get("ergaenzte_ciks") if isinstance(block, dict) else None
+    if not ergaenzt:
+        return konfig
+    return {**konfig, "bekannt": {int(c): n for c, n in ergaenzt.items()},
+            "bekannt_text": f"SEC ergänzt (Lücke A2, {block.get('modus') or 'Schatten'})"}
+
+
 # Formulare, die als Meldung zählen (Jakob 01.12.2026, Diagnose docs/berichte/2026-12-01_sec_luecke_kandidaten_diagnose.md):
 # nur Abschlüsse und ihre Berichtigungen. Prospekte und Registrierungen (424B2, S-3, S-8 …) tragen in den companyfacts nur
 # Gebührenangaben (Taxonomie ffd) und haben fehlende 10-Qs verdeckt (Duke: 424B2 vom 18.11.2026, letztes 10-Q 05.05.2026).
@@ -115,7 +143,8 @@ def firmen_meldungen(sec: dict | None, tag, konfig: dict) -> list[str]:
         zeilen.append(f"SEC: {len(alt)} Firma(en) mit neuester Meldung älter als {grenze} Tage (Bewertungstag {tag:%d.%m.%Y}): "
                       + ", ".join(f"{s} {a}" for _, s, a in sorted(alt)))
     if alt_bekannt:
-        zeilen.append(f"SEC bekannt (unvollständige SEC-Daten, Befund A2 vom 23.11.2026): {len(alt_bekannt)} Firma(en) älter als "
+        zeilen.append(f"{konfig.get('bekannt_text') or 'SEC bekannt (unvollständige SEC-Daten, Befund A2 vom 23.11.2026)'}: "
+                      f"{len(alt_bekannt)} Firma(en) älter als "
                       f"{grenze} Tage: " + ", ".join(f"{s} {a}" for _, s, a in sorted(alt_bekannt)))
     veraltet = sorted(str(s) for s in sec.get("veraltet", []))
     zeilen.append(f"SEC: {len(veraltet)} Firma(en) wegen veraltetem Abschluss nicht bewertet"

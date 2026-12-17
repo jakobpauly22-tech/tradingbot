@@ -177,6 +177,8 @@ prognose_schnappschuss:
   ab: 2027-01-04
   kursfenster_monate: 24               # Kurse 24 Monate bis einschließlich Stichtag (≥ 13 Monatsenden, ≥ 253 Schlusskurse)
 
+sec_ergaenzung:                        # SEC-Lücke A2, Schritte 7–9 (Jakob 17.12.2026, docs/BETRIEB.md); Ergänzung wird immer gerechnet und abgelegt
+  scharf_ab: 2027-01-16                # erster SEC-Lauf an/nach diesem Tag öffnet die gemischte Sicht (SCHARF.json); davor Schatten. Verschiebbar
 sec_meldungen:                         # SEC-Aktualisierung Schritt 3 (Festlegung Jakob 23.11.2026, docs/BETRIEB.md); nur Meldung, nie Stopp
   stand_max_tage: 9                    # letzter_erfolg in STAND.json älter → Sofortmeldung (auch bei fehlender/unlesbarer Datei)
   meldung_max_alter_tage: 120          # neueste Erstmeldung einer Firma älter → Liste im Protokoll (Bewertungstag)

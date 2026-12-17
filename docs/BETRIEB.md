@@ -1623,6 +1623,64 @@ echtes Geld.
     `ep` und `marktwert_usd`). Ohne Ergänzung sind es 49: dieselben plus Clorox. Die Lücken sind unabhängig von der
     SEC-Lücke A2; ihre Ursachen sind nicht untersucht. **Offen bei Jakob**, ob und wann.
   - **Nächster Schritt:** Schritt 7 (Einbau in den Samstagslauf) an einem anderen Tag.
+- **Nachtrag 17.12.2026, Schritte 7–9 umgesetzt (Plan Jakob 17.12.2026, freigegeben mit E1–E5):**
+  - Die Schritte heißen hier anders als in der Tabelle oben: Schritt 9 ist jetzt der Datumsschalter. C2 Teil 2 (FSDS
+    2026q4, erwartet etwa 08.01.2027) und der wöchentliche FSDS-Abruf sind nicht enthalten und bleiben ein eigener
+    Schritt.
+  - **Schritt 7, Einbau** (`betrieb/secergaenzung_lauf.py`, aufgerufen in `tools/sec_aktualisieren.py`):
+    - **E1:** Die Ergänzung ist eine eigene Phase nach dem companyfacts-Update aller CIKs und nach `STAND.json`, vor
+      der Vorwarnung Abspaltung. Sie läuft nur nach erfolgreichem Update.
+    - Ergänzt wird nur eine Firma, deren CIKs in diesem Lauf alle frische companyfacts haben („übernommen“ oder „ohne
+      Daten“); sonst wird sie ausgelassen und gezählt.
+    - Je Lauf: Kandidatenregel mit den accn aller CIKs der Firma, dann `ergaenze_cik` mit den Schlüsseln aller CIKs
+      der Firma (Präzisierung P2), P1 und P2.
+    - **Fehler** einer CIK: Eintrag und Sofortmeldung, nie Wirkung auf `erfolgreich`, Ausgang oder Healthchecks-Ping.
+    - **E2:** HTTP 403 stoppt nur die Ergänzung, der SEC-Lauf bleibt erfolgreich.
+    - **E3:** Die Bestätigung bei Nachlieferung steht einmal je accn in `ergaenzung/BESTAETIGUNG.json`; die CIK-Datei
+      bleibt unverändert (P1). Gleich wird vermerkt, abweichend gibt eine Sofortmeldung; nichts wird überschrieben.
+  - **Schritt 8, Meldungen:**
+    - **`STAND.json`** bekommt den Block `ergaenzung`.
+    - **Protokoll des SEC-Laufs:** jede neue Ergänzung, jede Verletzung, jeder Fehler, jede Nachlieferung und die
+      Schattenliste je Firma.
+    - **Telegram:** sofort bei Verletzung, Fehler, 403, abweichender Nachlieferung und unvollständiger Umschaltung.
+      Dazu eine Sammelzeile je Lauf bei neuen Ergänzungen, Nachlieferungen, Schattenänderungen oder Umschaltung.
+    - **Tageslauf:** Eine Zeile aus dem Block steht in Protokoll und Kurzfassung (`secmeldungen.ergaenzung_zeilen`),
+      nie als Sofortmeldung.
+    - **Gruppe „bekannt“:** Sie wird aus den ergänzten Firmen abgeleitet (V5, `bekannt_aus_stand`).
+      `sec_meldungen.bekannt` ist nur noch Rückfall, solange es keine Ergänzung gibt.
+  - **Schritt 9, Datumsschalter** `config/betrieb.yaml` `sec_ergaenzung.scharf_ab: 2027-01-16`:
+    - Die Ergänzung wird immer gerechnet und in der echten Ablage abgelegt.
+    - **E4:** Die gemischte Sicht (`ergaenzung_im_betrieb`) öffnet nur die Freischaltung `ergaenzung/SCHARF.json`.
+      - Der erste SEC-Lauf am oder nach `scharf_ab` schreibt sie, baut die Tabellen aller CIKs des Index neu und
+        vermerkt `tabellen_vollstaendig`. Bei einem Fehler wiederholt der nächste Lauf.
+      - Eine fällige Umschaltung macht `--wenn-faellig` zum normalen Lauf; am 16.01.2027 greift das also um 10:00.
+      - Liegt `scharf_ab` wieder in der Zukunft, schaltet der nächste Lauf zurück und baut die Tabellen ohne Ergänzung.
+      - Ohne Datum in der Konfiguration bleibt es beim Schatten.
+    - **Schatten:** Je Lauf werden die Eingänge der Bewertung ohne und mit Ergänzung verglichen: je Kennzahl aus
+      `config/fundamental.yaml` der jüngste bekannte Wert, K1 wie in der Bewertung. Die Betriebsbewertung bleibt
+      unverändert.
+    - Das Abnahmewerkzeug C3–C5 schreibt die Freischaltung nur in seine Schicht.
+  - **Tests** (`tests/betrieb/test_secergaenzung_lauf.py`, ergänzt in `test_sec_zeitplan.py` und
+    `test_secergaenzung_schritt3.py`):
+    - Der Schatten ändert die Sicht nicht; erst die Freischaltung öffnet sie.
+    - Der Schalter wirkt erst am Datum, schaltet zurück, und eine unvollständige Umschaltung wird gemeldet und
+      wiederholt.
+    - Fehler, 403 und Verletzungen sind Meldungen; das Werkzeug lässt `STAND.json` erfolgreich.
+    - Nachlieferung gleich oder abweichend wird nur einmal vermerkt, die CIK-Datei bleibt unverändert.
+    - Meldungen in Tageslauf und Kurzfassung.
+    - Fällige Umschaltung führt zu einem normalen Lauf mit Ping.
+  - **Probe `--probe --offline`** (E5, Bericht `docs/berichte/2026-12-17_sec_luecke_schritt7_9_probe.md`):
+    - 0 Netzzugriffe, Ausgang 0.
+    - 39 CIKs ergänzt, ohne Verletzung oder Fehler.
+    - **Schattenmeldung:** 33 Firmen mit geänderten Eingängen, nämlich Clorox mit GJ 2026 und sonst die
+      Deckblatt-Aktienzahl.
+    - **C4 bestanden:** 29.776 Dateien gleich.
+  - **Wirkung im Betrieb:** Ab dem nächsten wöchentlichen SEC-Lauf läuft die Ergänzung im Schatten und füllt die echte
+    Ablage (rund 130 Anfragen für die Instanzen). Die Bewertung bleibt bis zur Freischaltung am 16.01.2027 unverändert.
+  - **Offen:**
+    - C2 Teil 2 mit FSDS 2026q4.
+    - Auffälliger Schattenwert Vivmark Residential: 375 → 775 Mio. Aktien, REIT, nicht in der Bewertung, nicht
+      untersucht.
 
 **Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
 
