@@ -479,5 +479,6 @@ def tabellen_neu_bauen(cik, client) -> None:
     from tradingbot.engines.fundamental.aktienzahl import lade_aktienfakten
 
     lade_erstmeldungen(cik, client=client)
-    lade_aktienfakten([cik])
+    lade_aktienfakten([cik], client=client)                       # Jahr
+    lade_aktienfakten([cik], client=client, mit_quartalen=True)   # Quartale (Nachtrag 17.12.2026, Schritt 6: fehlte)
     lade_aktienfakten([cik], mit_quartalen=True)

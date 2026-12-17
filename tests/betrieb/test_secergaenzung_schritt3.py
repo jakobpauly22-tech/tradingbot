@@ -259,6 +259,18 @@ def test_aktienfakten_gemischt_nur_im_betrieb(tmp_path, monkeypatch):
     assert len(mit) >= len(ohne)
 
 
+def test_tabellen_neu_bauen_alle_drei_tabellen_mit_ergaenzung(tmp_path, ergaenzung_da, monkeypatch):
+    """Schritt 6 (17.12.2026): Erstmeldungen, Aktienfakten Jahr und Quartale – alle mit dem Stand der Ergänzung, über den
+    übergebenen Client (ohne Netz, ohne fremden Cache)."""
+    cache = ParquetCache(tmp_path / "cache")
+    monkeypatch.setattr("tradingbot.daten.sec.sec_cache", lambda: cache)
+    with betriebsmodus("Test", protokoll=tmp_path / "log"):
+        se.tabellen_neu_bauen(1, _CF(ROH))
+    for bereich in ("sec_erstmeldungen", "sec_aktienfakten", "sec_aktienfakten_quartale"):
+        tabelle, meta = cache.lesen(bereich, "0000000001")
+        assert tabelle is not None and meta["ergaenzung_sha"] == "a" * 64, bereich
+
+
 # --- Vergleichswerkzeug ----------------------------------------------------------------------------------------------
 def test_bewertung_vergleich_index_fehlte_bei_der_referenz(tmp_path):
     pfad = Path(__file__).resolve().parents[2] / "tools" / "bewertung_vergleich.py"

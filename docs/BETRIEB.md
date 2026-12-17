@@ -1535,6 +1535,33 @@ echtes Geld.
   Parquet ist ein numpy-Array). Jetzt wird wie in `ciks_betrieb` gelesen, mit Test. Die Funktion war noch nicht im
   Betrieb eingebaut (Schritt 7).
 
+**Stand Schritt 6 (17.12.2026): Probelauf C3–C5 gelaufen, angehalten, Entscheidung bei Jakob**
+
+- **Werkzeug** `tools/sec_ergaenzung_c3_c5.py` mit Tests (`tests/test_sec_ergaenzung_c3_c5.py`).
+  - Ergänzung aller Kandidaten nur in der Schicht `daten/betrieb/probe/sec_c3_c5`.
+  - Neuer Schalter `bewertung_vergleich.py --ergaenzung-aus` (nur mit `--sec-betrieb`, Test): Er legt die Ergänzung und
+    die neu gebauten Tabellen der ergänzten CIKs in die versiegelte Laufkopie. Referenz und Vergleichsregeln bleiben
+    unverändert.
+- **Bericht** `docs/berichte/2026-12-17_sec_luecke_c3_c5.md` mit Diagnose-Nachtrag. Ergebnis je Kriterium:
+  - **C3 nicht bestanden, laut Regel des Werkzeugs.** Die Vorbedingung „Erstmeldungstabelle des Betriebs gleich dem
+    Neubau ohne Ergänzung“ scheitert bei 35 CIKs nur an der Zeitauflösung von `verfuegbar_ab` (Parquet `ms`, Neubau
+    `s`); die Werte sind gleich. Der Vergleich ohne gegen mit Ergänzung selbst ist ohne Abweichung: Alle Firmen ohne
+    Ergänzung sind identisch. 25 Firmen haben eine Ergänzung, 21 davon mit geänderter Bewertung (`ep`, `ebit_ev`,
+    Marktwerte). Handrechnung DTE: 208.163.081 Aktien × 136,86 USD = 28.489.199.393 USD.
+  - **C4 bestanden:** 29.776 Dateien gleich (SHA-256). Außerhalb davon hat sich nur das Protokoll
+    `betriebsfreigaben.log` geändert.
+  - **C5 nicht bestanden:** 24 von 25 Fällen erkannt. Das ConEd-10-Q vom Oktober steht inzwischen in den eigenen
+    companyfacts (480 Fakten). Keine Kandidaten-accn steht in eigenen companyfacts; 40 weitere Funde sind einzeln
+    erklärt.
+  - **Zusatz PG&E-10-Q Juli:** kommt vollständig über companyfacts an (70 von 70 Zeilen gleich, 152 Zeilen in der
+    Erstmeldungstabelle).
+- **Neuer Befund:** P2 lehnt eine Ergänzung ab, wenn eine spätere Einreichung mit Vergleichszahlen schon in den
+  companyfacts steht. Fünf CIKs bleiben deshalb auf „alter Stand“: ConEd, 21076, 64040, 91142, 827052. Entscheidung
+  durch Jakob.
+- **Nebenbefund behoben:** `tabellen_neu_bauen` baute nur die Jahrestabelle der Aktienfakten und reichte den Client
+  nicht weiter. Jetzt baut sie Jahr und Quartale wie dokumentiert, mit Test.
+- **Offen:** Urteil zu C3 und C5 sowie zum P2-Befund; danach Okay zum Einbau (Schritt 7).
+
 **Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
 
 - V2: „eigene companyfacts“ = alle CIKs der Firma (Präzisierung oben, ab Schritt 3).

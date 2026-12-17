@@ -29,6 +29,12 @@ Schicht las darauf durch und die Referenz war nicht mehr erreichbar):
   übrigen Eingaben (Kurse, Universum, Kursstatus) bleiben eingefroren. Jede eingefrorene SEC-Datei muss dort vorhanden
   sein (sonst Abbruch). Abweichungen zur Referenz sind hier erwartet; das Werkzeug listet die abweichenden Firmen und
   speichert das Ergebnis (`vergleich_sec_betrieb.pkl`) für den Bericht.
+- **`--ergaenzung-aus SCHICHT` (Abnahme C3 der SEC-Lücke A2, Schritt 6, Plan Jakob 01.12.2026):** nur zusammen mit
+  `--sec-betrieb`. Wie dort, zusätzlich wird die Ergänzung aus der Probe-Schicht `SCHICHT` in die Laufkopie gelegt:
+  `betrieb/cache/sec/ergaenzung/` (Index und Dateien je CIK) und je CIK des Index die dort neu gebauten Tabellen
+  `sec_erstmeldungen`, `sec_aktienfakten`, `sec_aktienfakten_quartale` (byteweise, SHA geprüft; fehlt eine → Abbruch).
+  Der Index gilt dann nicht als fehlend. Ergebnis in `vergleich_sec_betrieb_ergaenzung.pkl`; der Vergleich ohne und mit
+  Ergänzung steht im Abnahmewerkzeug `tools/sec_ergaenzung_c3_c5.py`. Referenz und Vergleichsregeln bleiben unverändert.
 
 - **Quittierte erwartete Abweichungen (Jakob 07.12.2026, Muster `sec_quittiert`):** `config/betrieb.yaml`,
   `bewertung_vergleich_quittiert`, je Eintrag Firma, Art („weg“, „neu“, „geändert“ mit `spalten`), Grund, Commit, Datum
@@ -217,6 +223,34 @@ def sec_abbilden(lauf: Path, fehlend, quelle: Path | None = None) -> tuple[int, 
     return zahl, [f"betrieb/{rel}" for rel in fehlend if sec_pfad(rel)]
 
 
+ERGAENZUNG_TABELLEN = ("sec_erstmeldungen", "sec_aktienfakten", "sec_aktienfakten_quartale")
+
+
+def ergaenzung_einlegen(lauf: Path, schicht: Path) -> tuple[int, list[int]]:
+    """Ergänzung aus der Probe-Schicht `schicht` in die Laufkopie legen (Abnahme C3): Ordner `betrieb/cache/sec/ergaenzung`
+    und je CIK des Index die drei neu gebauten Tabellen; byteweise mit SHA-Prüfung, vorhandene Tabellen der Laufkopie
+    werden ersetzt. Gibt (Zahl der Dateien, CIKs des Index). Ohne Index oder mit fehlender Tabelle → Abbruch."""
+    quelle = Path(schicht) / Path(ERGAENZUNG_INDEX).parent
+    index = quelle / Path(ERGAENZUNG_INDEX).name
+    if not index.exists():
+        raise Abbruch(f"keine Ergänzung in {schicht} (Index fehlt)")
+    ciks = sorted(int(c) for c in json.loads(index.read_text(encoding="utf-8")).get("ciks", {}))
+    paare = [(d, Path(ERGAENZUNG_INDEX).parent / d.relative_to(quelle)) for d in sorted(quelle.rglob("*")) if d.is_file()]
+    for cik in ciks:
+        for bereich in ERGAENZUNG_TABELLEN:
+            rel = Path("betrieb") / "cache" / bereich / f"{cik:010d}.parquet"
+            if not (Path(schicht) / rel).exists():
+                raise Abbruch(f"Ergänzung CIK {cik}: {rel.as_posix()} fehlt in der Schicht (Tabellen nicht neu gebaut)")
+            paare.append((Path(schicht) / rel, rel))
+    for herkunft, rel in paare:
+        ziel = lauf / rel
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(herkunft, ziel)
+        if sha256(ziel) != sha256(herkunft):
+            raise Abbruch(f"Einlegen {rel.as_posix()} nicht byteweise gleich")
+    return len(paare), ciks
+
+
 def archivieren(ordner: Path, grund: str, heute: date) -> Path | None:
     """Vorhandene Referenz (alle Teile) nach `ersetzt_<Datum>[_n]/` verschieben, mit Vermerk; nichts wird gelöscht."""
     teile = [ordner / n for n in ("referenz.pkl", "referenz.json", "schicht", "eingefroren", "eingefroren.json", "lauf")]
@@ -379,8 +413,12 @@ def ergaenzung_fehlend(sec_betrieb: bool, daten: Path = DATEN) -> list[str]:
     return [ERGAENZUNG_INDEX]
 
 
-def vergleichen(stichtag: str, sec_betrieb: bool = False) -> int:
+def vergleichen(stichtag: str, sec_betrieb: bool = False, ergaenzung_aus: Path | None = None) -> int:
     from tradingbot.daten.schicht import SchichtLuecke
+
+    if ergaenzung_aus is not None and not sec_betrieb:
+        print("--ergaenzung-aus nur zusammen mit --sec-betrieb")
+        return 2
 
     if not VERZEICHNIS.exists() or not REFERENZ.exists():
         print("Referenz ohne eingefrorene Eingaben (altes Format oder keine) – mit --referenz neu schreiben")
@@ -398,10 +436,14 @@ def vergleichen(stichtag: str, sec_betrieb: bool = False) -> int:
     stempel = laufkopie(EINGEFROREN, LAUF)
     try:
         abgebildet, fehlend_neu = sec_abbilden(LAUF, verzeichnis["fehlend"], quelle=DATEN / "betrieb" if sec_betrieb else None)
+        eingelegt = ergaenzung_einlegen(LAUF, Path(ergaenzung_aus)) if ergaenzung_aus is not None else None
     except Abbruch as f:
         print(f"ABBRUCH – {f}")
         return 2
-    verzeichnis = {**verzeichnis, "fehlend": list(verzeichnis["fehlend"]) + fehlend_neu + ergaenzung_fehlend(sec_betrieb)}
+    fehlend_erg = [] if eingelegt is not None else ergaenzung_fehlend(sec_betrieb)
+    verzeichnis = {**verzeichnis, "fehlend": list(verzeichnis["fehlend"]) + fehlend_neu + fehlend_erg}
+    if eingelegt is not None:
+        print(f"Ergänzung aus {ergaenzung_aus} eingelegt: {eingelegt[0]} Dateien, {len(eingelegt[1])} CIKs")
     print(f"SEC-Dateien auf den Betriebs-Cache abgebildet: {abgebildet} (byteweise, SHA gleich"
           + (", Quelle: echter SEC-Cache des Betriebs)" if sec_betrieb else ")"))
     print(f"Eingaben: {len(verzeichnis['dateien'])} eingefrorene Dateien, {len(verzeichnis['direkt'])} direkt gelesen (Prüfsumme gleich)"
@@ -421,9 +463,11 @@ def vergleichen(stichtag: str, sec_betrieb: bool = False) -> int:
     print(f"Referenz: Git {ref['stand']['git']}, {ref['stand']['dauer_s']} s; jetzt: Git {git_stand()}, {round(dauer, 1)} s")
     if sec_betrieb:
         firmen = firmen_abweichend(ref["bewertung"], ergebnis["bewertung"])
-        with (ORDNER / "vergleich_sec_betrieb.pkl").open("wb") as f:
+        name = "vergleich_sec_betrieb.pkl" if eingelegt is None else "vergleich_sec_betrieb_ergaenzung.pkl"
+        with (ORDNER / name).open("wb") as f:
             pickle.dump({"ergebnis": ergebnis, "firmen": firmen, "stand": {"stichtag": stichtag, "git": git_stand(),
-                         "gerechnet_um": datetime.now().isoformat(timespec="seconds")}}, f)
+                         "gerechnet_um": datetime.now().isoformat(timespec="seconds"),
+                         "ergaenzung_ciks": None if eingelegt is None else eingelegt[1]}}, f)
         print(f"Mit dem SEC-Stand des Betriebs: {len(firmen)} Firmen abweichend ({len(ergebnis['bewertung'])} bewertet)")
         for z in firmen.itertuples():
             print(f"  {z.symbol or z.firma}: {z.art}" + (f" ({', '.join(z.spalten[:8])}{', …' if len(z.spalten) > 8 else ''})" if z.spalten else ""))
@@ -476,8 +520,10 @@ def main() -> int:
     a.add_argument("--grund", help="Grund für das Ersetzen einer vorhandenen Referenz (Vermerk)")
     a.add_argument("--stichtag", default=STICHTAG)
     a.add_argument("--sec-betrieb", action="store_true", help="SEC-Dateien aus dem echten SEC-Cache des Betriebs (Abnahme B)")
+    a.add_argument("--ergaenzung-aus", type=Path, help="mit --sec-betrieb: Ergänzung aus dieser Probe-Schicht einlegen (Abnahme C3)")
     arg = a.parse_args()
-    return referenz_schreiben(arg.stichtag, arg.grund) if arg.referenz else vergleichen(arg.stichtag, arg.sec_betrieb)
+    return (referenz_schreiben(arg.stichtag, arg.grund) if arg.referenz
+            else vergleichen(arg.stichtag, arg.sec_betrieb, arg.ergaenzung_aus))
 
 
 if __name__ == "__main__":
