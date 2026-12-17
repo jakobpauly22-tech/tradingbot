@@ -1492,6 +1492,36 @@ echtes Geld.
   jede accn ist vollständig in den companyfacts.
 - **Offen:** Handrechnung durch Jakob am HTML-Dokument (DTE 10-Q Q1 2026, Southern 10-K 2026; Werte und Links im Bericht).
 
+**Stand Schritt 5 (17.12.2026): C2 Teil 1 gelaufen, Urteil bei Jakob**
+
+- **Modul** `daten/fsds.py` mit Tests (`tests/daten/test_fsds.py`): Quartal des `filed`, URL, Rundung des
+  Periodenendes auf das nächste Monatsende (bei gleichem Abstand das spätere), Dauer in Quartalen (Kalendertage
+  einschließlich beider Enden / 91,3125, kaufmännisch gerundet), Rundung des Instanzwerts auf 4 Nachkommastellen,
+  Auszug aus `sub.txt`/`num.txt`, Ablage von Auszug, SHA-256 und Größe (A6), Prüfung der Einreichung (Mutter-CIK in
+  `sub.txt`) und Abgleich je Fakt (gleich, abweichend, fehlt in FSDS, nicht eindeutig). Readme 2026q3 gelesen: Schlüssel
+  `adsh, tag, version, ddate, qtrs, uom, segments, coreg`; `coreg` leer = Konzern; `value` mit höchstens 4 Nachkommastellen.
+- **Zuordnungstabelle der Einheiten** (an den Daten 2026q3): Die genutzten Begriffe führen in FSDS nur Währungscodes
+  (ISO 4217) und `shares`, in derselben Schreibweise wie der Leser. `USD/shares` und `pure` kommen nicht vor und stehen
+  nicht in der Tabelle; eine Einheit ohne Zuordnung ergibt „fehlt in FSDS“ mit Hinweis.
+- **A7:** dei-Begriffe stehen nicht in FSDS (2 Zeilen im ganzen Quartal, keine bei den Versorgern). Für die
+  Deckblatt-Aktienzahl tritt die Handrechnung aus C1/C3 an die Stelle von C2.
+- **Werkzeug** `tools/sec_ergaenzung_c2.py`, Tests `tests/test_sec_ergaenzung_c2.py`. Nur lesend aus dem SEC-Cache des
+  Betriebs, Netz nur für das SEC-Archiv und die FSDS-Datei, Ablage nur in der Schicht `daten/betrieb/probe/sec_c2`, Zip
+  nach dem Auszug gelöscht. Auswahl je Versorger: Kandidat der Regel mit 10-Q, Periode 30.06.2026 und `filed` in
+  2026q3. Betriebs-Cache und `daten/cache/sec` vor und nach dem Lauf gleich (Größe und Änderungszeit aller Dateien).
+- **Ergebnis** (`docs/berichte/2026-12-17_sec_luecke_c2_teil1.md`): Das Werkzeug urteilt „nicht bestanden“, weil es vor
+  dem Lauf 13 Einreichungen erwartete und nur 12 Kandidaten fand. Inhaltlich gibt es keine Abweichung: 756 von 756
+  Fakten, die FSDS führt, sind gleich, der Fixpunkt DTE (529 Mio. USD) ist bestätigt, alle 12 stehen unter der
+  Mutter-CIK.
+  - PG&E ist kein Kandidat mehr: Die SEC hat das 10-Q Juli inzwischen in die companyfacts von PG&E nachgeliefert
+    (Stand 13.12.2026), also wird es nach der Regel nicht ergänzt. Für C5 sind es damit 25 statt 26 A2-Fälle.
+  - 100 Fakten „fehlt in FSDS“ sind Anhangangaben. FSDS enthält nur die Hauptabschlüsse (Readme, Abgleich mit
+    `pre.txt`).
+  - **Offen:** Jakob entscheidet, ob C2 Teil 1 damit erfüllt ist. Die Regel wird nicht nachträglich geändert.
+- **Nebenbefund behoben:** `secergaenzung.ciks_der_firmen` brach mit dem echten Universum ab (`vorgaenger_ciks` aus
+  Parquet ist ein numpy-Array). Jetzt wird wie in `ciks_betrieb` gelesen, mit Test. Die Funktion war noch nicht im
+  Betrieb eingebaut (Schritt 7).
+
 **Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
 
 - V2: „eigene companyfacts“ = alle CIKs der Firma (Präzisierung oben, ab Schritt 3).

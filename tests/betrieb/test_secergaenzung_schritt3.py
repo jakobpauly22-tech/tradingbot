@@ -171,6 +171,12 @@ def test_ciks_der_firmen_und_accn_der_firma():
                       "bis": [pd.NaT, pd.NaT]})
     gruppen = se.ciks_der_firmen(u, "2026-12-05")
     assert gruppen[101] == gruppen[100] == frozenset({100, 101, 102}) and gruppen[200] == frozenset({200})
+    # aus Parquet kommen numpy-Arrays (auch leere) und None (Lauf C2 am 17.12.2026)
+    import numpy as np
+    u2 = u.assign(vorgaenger_ciks=[np.array([101, 102]), np.array([], dtype="int64")])
+    u2 = pd.concat([u2, pd.DataFrame({"cik": [300], "vorgaenger_ciks": [None], "von": pd.to_datetime(["2020-01-01"]),
+                                      "bis": [pd.NaT]})], ignore_index=True)
+    assert se.ciks_der_firmen(u2, "2026-12-05") == {**gruppen, 300: frozenset({300})}
 
     class C:
         def companyfacts_aus_cache(self, cik):

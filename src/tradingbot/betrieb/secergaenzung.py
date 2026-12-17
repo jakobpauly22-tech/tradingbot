@@ -394,7 +394,8 @@ def ciks_der_firmen(universum: pd.DataFrame, tag) -> dict[int, frozenset]:
     aktiv = mitglieder_am(universum, pd.Timestamp(tag))
     gruppen: dict[int, set] = {}
     for _, z in aktiv.iterrows():
-        firma = ({int(z["cik"])} if pd.notna(z["cik"]) else set()) | {int(c) for c in list(z["vorgaenger_ciks"] or [])}
+        vorgaenger = z["vorgaenger_ciks"]                # Liste oder numpy-Array (Parquet), wie in `ciks_betrieb`
+        firma = ({int(z["cik"])} if pd.notna(z["cik"]) else set()) | {int(c) for c in (list(vorgaenger) if vorgaenger is not None else [])}
         for c in firma:
             gruppen.setdefault(c, set()).update(firma)
     return {c: frozenset(g) for c, g in gruppen.items()}
