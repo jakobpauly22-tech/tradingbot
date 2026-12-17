@@ -1491,6 +1491,9 @@ echtes Geld.
   Apple: 4 von 4 (286 Zeilen). Keine Meldung des Lesers. Zu A10 (teilweise vorhandene Einreichungen): in C1 kein Fall,
   jede accn ist vollständig in den companyfacts.
 - **Offen:** Handrechnung durch Jakob am HTML-Dokument (DTE 10-Q Q1 2026, Southern 10-K 2026; Werte und Links im Bericht).
+- **Nachtrag 17.12.2026:** Die Handrechnung ist von Jakob abgenommen. Er hat sie am 09.12.2026 gegen die
+  SEC-Originaldokumente geprüft: DTE 10-Q Q1 2026 mit Jahresüberschuss 247 Mio. USD, Bilanzsumme 55.108 Mio. USD und
+  208.028.313 Aktien; Southern 10-K 2025 mit 1.119.391.291 Aktien auf dem Deckblatt.
 
 **Stand Schritt 5 (17.12.2026): C2 Teil 1 gelaufen, Urteil bei Jakob**
 
@@ -1518,6 +1521,16 @@ echtes Geld.
   - 100 Fakten „fehlt in FSDS“ sind Anhangangaben. FSDS enthält nur die Hauptabschlüsse (Readme, Abgleich mit
     `pre.txt`).
   - **Offen:** Jakob entscheidet, ob C2 Teil 1 damit erfüllt ist. Die Regel wird nicht nachträglich geändert.
+- **Nachtrag 17.12.2026, Entscheidung Jakob:**
+  - **C2 Teil 1 gilt als bestanden, mit Vermerk.** Das Soll von 13 Einreichungen beruhte auf dem Stand vom 01.12.2026.
+    PG&E fiel unabhängig vom Test aus der Lücke, weil die SEC das 10-Q Juli bis 13.12.2026 unter der eigenen CIK
+    nachgeliefert hat. Alle 12 ergänzten 10-Qs sind ohne Abweichung. Die Regel im Werkzeug bleibt unverändert, und das
+    Urteil im Bericht bleibt stehen.
+  - **C5 (Schritt 6):** Es gelten 25 A2-Fälle. Zusätzlich wird in Schritt 6 geprüft, ob das PG&E-10-Q vom Juli
+    (`0001004980-26-000048`) jetzt vollständig über den normalen companyfacts-Weg ankommt.
+  - **Anhangangaben:** Die 100 Werte, die in FSDS fehlen, sind bauartbedingt nicht dort, weil FSDS nur die
+    Hauptabschlüsse enthält. Für sie gilt C1 als Beleg.
+  - **Deckblatt-Aktienzahl (A7):** Für sie gilt die von Jakob abgenommene Handrechnung aus C1 (Nachtrag zu Schritt 4).
 - **Nebenbefund behoben:** `secergaenzung.ciks_der_firmen` brach mit dem echten Universum ab (`vorgaenger_ciks` aus
   Parquet ist ein numpy-Array). Jetzt wird wie in `ciks_betrieb` gelesen, mit Test. Die Funktion war noch nicht im
   Betrieb eingebaut (Schritt 7).

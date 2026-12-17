@@ -155,3 +155,15 @@ Lauf nicht geändert. Ob C2 Teil 1 als erfüllt gilt, entscheidet Jakob.
    sich über FSDS grundsätzlich nicht prüfen. Für sie bleibt C1 (Reproduktion der companyfacts) der Beleg des Lesers.
 4. **dei (A7):** Die Deckblatt-Aktienzahl steht in keiner der 12 Einreichungen in FSDS. Wie in A7 festgelegt, tritt
    dafür die Handrechnung aus C1/C3 an die Stelle von C2.
+
+## Entscheidung Jakob 17.12.2026
+
+1. **C2 Teil 1 gilt als bestanden, mit Vermerk.** Das Soll von 13 beruhte auf dem Stand vom 01.12.2026. PG&E fiel durch
+   die Nachlieferung der SEC (bis 13.12.2026, eigene CIK) unabhängig vom Test aus der Lücke. Alle 12 ergänzten 10-Qs sind
+   ohne Abweichung. Die Regel des Werkzeugs und das Urteil oben bleiben unverändert. Für C5 (Schritt 6) gelten 25 Fälle.
+   Zusätzlich wird in Schritt 6 geprüft, ob das PG&E-10-Q vom Juli vollständig über den normalen companyfacts-Weg ankommt.
+2. **Anhangangaben:** Die 100 Werte, die in FSDS fehlen, sind bauartbedingt nicht dort, weil FSDS nur die
+   Hauptabschlüsse enthält. Für sie gilt C1 als Beleg.
+3. **Handrechnung C1:** Jakob hat sie abgenommen und am 09.12.2026 gegen die SEC-Originaldokumente geprüft. DTE 10-Q
+   Q1 2026: Jahresüberschuss 247 Mio. USD, Bilanzsumme 55.108 Mio. USD, 208.028.313 Aktien. Southern 10-K 2025:
+   1.119.391.291 Aktien auf dem Deckblatt. Diese Handrechnung tritt für die Deckblatt-Aktienzahl an die Stelle von C2 (A7).
