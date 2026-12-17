@@ -137,6 +137,50 @@ def test_ergaenze_cik_dte_juli_und_zweiter_lauf_unveraendert(tmp_path, begriffe)
     assert se.ergaenzung_lesen(DTE, tmp_path / "erg") == erg
 
 
+# --- Präzisierung P2 (Jakob 17.12.2026): nur Fakten, deren Schlüssel in companyfacts fehlt -------------------------
+def test_nur_neue_fakten_schluessel_mit_start_und_ende():
+    t = pd.DataFrame({"taxonomie": ["us-gaap", "us-gaap", "dei"], "konzept": ["NetIncomeLoss", "Assets", "EntityCommonStockSharesOutstanding"],
+                      "einheit": ["USD", "USD", "shares"], "start": pd.to_datetime(["2026-01-01", None, None]),
+                      "ende": pd.to_datetime(["2026-06-30", "2026-06-30", "2026-07-20"]), "wert": [1.0, 2.0, 3.0]})
+    vorhanden = se.schluessel_der_companyfacts(_roh(_fakt("X", 9, start="2026-01-01", end="2026-06-30")))
+    assert vorhanden == {("us-gaap", "NetIncomeLoss", "USD", "2026-01-01", "2026-06-30")}
+    neu, weg = se.nur_neue_fakten(t, vorhanden)
+    assert weg == 1 and list(neu["konzept"]) == ["Assets", "EntityCommonStockSharesOutstanding"]
+    stichtag = {"us-gaap": {"Assets": {"units": {"USD": [{"end": "2026-06-30", "val": 5, "accn": "Y"}]}}}}
+    assert se.schluessel_der_companyfacts({"facts": stichtag}) == {("us-gaap", "Assets", "USD", "", "2026-06-30")}
+
+
+@pytest.mark.parametrize("form", ["10-Q", "DEF 14A"])
+def test_spaetere_einreichung_schon_da_nur_neue_schluessel(tmp_path, begriffe, form):
+    """Konfliktfall (ConEd/Edison) und Clorox-Muster (Schlüssel nur über DEF 14A): Die spätere Einreichung führt den
+    Halbjahreswert schon. Ohne Präzisierung würde die frühere Ergänzung die Erstmeldung ändern (P2 verletzt); mit ihr wird
+    genau dieser Fakt weggelassen, der Rest ergänzt, die vorhandene Erstmeldung bleibt."""
+    from tradingbot.daten.sec import erstmeldungen, fakten_tabelle
+
+    spaeter = "0000936340-26-000169"
+    roh = _roh(_fakt(spaeter, 529_000_000, start="2026-01-01", end="2026-06-30", filed="2026-11-05", form=form))
+    e = _ergaenzen(tmp_path, roh, begriffe)
+    assert e["ergaenzung"] == se.UEBERNOMMEN and e["ergaenzt"] == [DTE_ACCN]
+    erg = se.ergaenzung_lesen(DTE, tmp_path / "erg")
+    halbjahr = [w for w in erg["facts"]["us-gaap"]["NetIncomeLoss"]["units"]["USD"]
+                if w.get("start") == "2026-01-01" and w["end"] == "2026-06-30"]
+    assert halbjahr == [] and erg["einreichungen"][DTE_ACCN]["zeilen_vorhanden"] == 1
+    with betriebsmodus("Test", protokoll=tmp_path / "log"):              # außerhalb kappt fakten_tabelle bei 2024
+        erst = erstmeldungen(fakten_tabelle(se.gemischt(roh, erg, begriffe=begriffe)))
+    z = erst[(erst["konzept"] == "NetIncomeLoss") & (erst["start"] == "2026-01-01") & (erst["ende"] == "2026-06-30")]
+    assert list(z["accn"]) == [spaeter]                                   # Erstmeldung unverändert, späteres filed
+
+
+def test_keine_neuen_fakten_keine_ergaenzung(tmp_path, begriffe):
+    erste = _ergaenzen(tmp_path / "a", _roh(), begriffe)
+    assert erste["ergaenzung"] == se.UEBERNOMMEN
+    alles = se.ergaenzung_lesen(DTE, tmp_path / "a" / "erg")["facts"]
+    anders = {t: {k: {"units": {u: [{**w, "accn": "0000936340-26-000169", "filed": "2026-11-05"} for w in ws]
+                                for u, ws in i["units"].items()}} for k, i in ks.items()} for t, ks in alles.items()}
+    e = _ergaenzen(tmp_path / "b", {"entityName": "Test", "facts": anders}, begriffe)
+    assert e["ergaenzung"] == se.UNVERAENDERT and any("keine neuen Fakten" in m for m in e["meldungen"])
+
+
 def test_p2_verletzt_alter_stand_nichts_geschrieben(tmp_path, begriffe):
     """Liefert die SEC dieselbe accn mit anderem Wert, fiele die bisherige Erstmeldung aus der Sicht: P2 verletzt."""
     roh = _roh(_fakt(DTE_ACCN, 1, start="2026-01-01", end="2026-06-30", filed="2026-07-28", form="10-Q"))

@@ -26,6 +26,11 @@ Ablauf (Kriterien vor dem Lauf festgelegt, nach dem Lauf nicht geändert):
    gleich). Firmen mit Ergänzung stehen einzeln mit accn und geänderten Kennzahlen im Bericht. Handrechnung DTE:
    Aktienzahl × Kurs → Marktwert → ein Multiple.
 5. **C4 nachher:** dieselben SHA-Listen; Kriterium 0 geänderte, neue oder fehlende Dateien.
+7. **Präzisierung P2 (Jakob 17.12.2026, immer):** `ergaenze_cik` bekommt die Schlüssel aller CIKs der Firma
+   (`schluessel_der_firma`) und schreibt nur Fakten, deren Schlüssel dort fehlt.
+8. **Vollständigkeit (Jakob 17.12.2026, vor dem Lauf festgelegt):** Jede Nicht-Finanzfirma des Universums (Firmen der
+   Bewertung laut `symbole`, SIC aus den submissions außerhalb 6000–6999) steht in der Bewertung und hat Werte für `ep`,
+   `ebit_ev`, `marktwert_usd` und `piotroski_filter`; ohne und mit Ergänzung ausgewiesen, Clorox (21076) gesondert.
 6. **Zusatz (Jakob 17.12.2026):** Kommt das PG&E-10-Q Juli (`0001004980-26-000048`) vollständig über den normalen
    companyfacts-Weg an? Vergleich wie C1 in beide Richtungen (companyfacts gegen Leser der Instanz, genutzte Begriffe) und
    Prüfung, dass die Erstmeldungstabelle des Betriebs die accn führt. Falls nicht: laute Meldung im Bericht.
@@ -54,6 +59,7 @@ PERIODEN = ("2026-06-30", "2026-09-30")
 NACHGELIEFERT = {(1004980, "2026-06-30")}          # Nachtrag Jakob 17.12.2026: PG&E Juli unter eigener CIK
 PGE, PGE_ACCN = 1004980, "0001004980-26-000048"
 DTE = 936340
+CLOROX = 21076
 C4_BEREICHE = ("sec", "sec_erstmeldungen", "sec_aktienfakten", "sec_aktienfakten_quartale", "universum/sic_historie.parquet")
 BV_ORDNER = DATEN / "betrieb" / "probe" / "bewertung_referenz"
 
@@ -175,6 +181,27 @@ def c3_vergleich(ohne: dict, mit: dict, firmen_mit_ergaenzung: set, rangliste=No
     return {"abweichungen": abw, "geaendert": geaendert}
 
 
+VOLL_SPALTEN = ("ep", "ebit_ev", "marktwert_usd", "piotroski_filter")
+
+
+def vollstaendigkeit(ergebnis: dict, sic_je: dict) -> list[tuple]:
+    """Nicht-Finanzfirmen ohne vollständige Bewertung (Definition Moduldoku, Punkt 8): [(Firma, Symbol, Grund)].
+    SIC unbekannt zählt als Nicht-Finanzfirma (vorsichtig)."""
+    b = ergebnis["bewertung"].set_index("firma")
+    aus = []
+    for firma, symbol in sorted(ergebnis["symbole"].items(), key=lambda x: str(x[1])):
+        sic = sic_je.get(firma)
+        if sic is not None and 6000 <= int(sic) <= 6999:
+            continue
+        if firma not in b.index:
+            aus.append((firma, symbol, "nicht in der Bewertung"))
+            continue
+        leer = [s for s in VOLL_SPALTEN if pd.isna(b.at[firma, s])]
+        if leer:
+            aus.append((firma, symbol, "ohne Wert: " + ", ".join(leer)))
+    return aus
+
+
 def _bv_lauf(*argumente) -> tuple[int, str]:
     r = subprocess.run([sys.executable, str(PROJEKT_WURZEL / "tools" / "bewertung_vergleich.py"), "--sec-betrieb", *argumente],
                        cwd=PROJEKT_WURZEL, capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -253,7 +280,7 @@ def main() -> int:
             einreichung = einreichungen_aus_submissions(subs_je[cik], seite)
             try:
                 e = se.ergaenze_cik(cik, ks, client=client, roh=roh, abgerufen=abgerufen, einreichung=einreichung,
-                                    begriffe=begriffe)
+                                    begriffe=begriffe, vorhanden=se.schluessel_der_firma(firmen.get(cik, {cik}), client))
             except DatenFehler as f:
                 e = {"ergaenzung": "Fehler", "ergaenzt": [], "meldungen": [str(f)], "text": str(f)}
             ergebnis_je_cik[cik] = e
@@ -282,7 +309,7 @@ def main() -> int:
         b["pge"] = {"vergleich": c1.vergleiche(cf, inst.fakten), "abgerufen": ab_pge, "filed": k.filed,
                     "in_erstmeldungen": int((erst_pge["accn"] == PGE_ACCN).sum()) if erst_pge is not None else 0,
                     "vorpruefung": inst.vorpruefung.get("bestanden")}
-        sic_je = {cik: (subs_je.get(cik) or {}).get("sic") for cik in {c for c, _ in alle}}
+        sic_je = {cik: (subs_je.get(cik) or {}).get("sic") for cik in set(subs_je)}
         sic_je = {c: int(s) if str(s or "").isdigit() else None for c, s in sic_je.items()}
 
     # 4. C3
@@ -299,6 +326,7 @@ def main() -> int:
         firmen_mit |= {f for f in ohne["bewertung"]["firma"] if ({f} | set(firmen.get(f, {f}))) & erg_ciks}
         c3 = c3_vergleich(ohne, mit, firmen_mit)
         c3["ohne"], c3["mit"], c3["firmen_mit"] = ohne["bewertung"], mit["bewertung"], firmen_mit
+        c3["voll_ohne"], c3["voll_mit"] = vollstaendigkeit(ohne, sic_je), vollstaendigkeit(mit, sic_je)
     else:
         b["meldungen"].append("C3: bewertung_vergleich nicht durchgelaufen")
 
@@ -407,6 +435,22 @@ def bericht(b: dict) -> str:
                 zl.append(f"| {s} | {o[s] if isinstance(o[s], str) else _z(o[s])} | {m[s] if isinstance(m[s], str) else _z(m[s])} |")
             zl.append(f"| Aktienzahl = Marktwert / Kurs | {_z(o['marktwert_usd'] / o['schluss_usd'])} | {_z(m['marktwert_usd'] / m['schluss_usd'])} |")
             zl.append(f"| Gewinn = E/P × Marktwert | {_z(o['ep'] * o['marktwert_usd'])} | {_z(m['ep'] * m['marktwert_usd'])} |")
+    # Vollständigkeit
+    if c3 is not None:
+        zl += ["", "## Vollständigkeit der Bewertung (Nicht-Finanzfirmen)", "",
+               f"- Ohne Ergänzung: {len(c3['voll_ohne'])} Firmen unvollständig"
+               + "".join(f"\n  - {s} ({f}): {g}" for f, s, g in c3["voll_ohne"]),
+               f"- Mit Ergänzung: {len(c3['voll_mit'])} Firmen unvollständig"
+               + "".join(f"\n  - {s} ({f}): {g}" for f, s, g in c3["voll_mit"])]
+        clx = c3["mit"][c3["mit"]["firma"] == CLOROX]
+        if len(clx):
+            z = clx.iloc[0]
+            zl.append(f"- **Clorox (21076) mit Ergänzung:** in der Bewertung; Geschäftsjahresende {_z(z['geschaeftsjahr_ende'])}, "
+                      f"E/P {_z(z['ep'])}, Gewinn = E/P × Marktwert {_z(z['ep'] * z['marktwert_usd'])} USD, EBIT/EV {_z(z['ebit_ev'])}, "
+                      f"Piotroski {_z(z['piotroski_filter'])} ({_z(z['piotroski_n'])} Signale), ausgeschlossen: {bool(z['ausgeschlossen'])} "
+                      f"{list(z['gruende'])}; vollständig: {'ja' if all(pd.notna(z[s]) for s in VOLL_SPALTEN) else 'nein'}")
+        else:
+            zl.append("- **Clorox (21076) mit Ergänzung:** NICHT in der Bewertung")
     # C4
     zl += ["", "## C4 Trennung", ""]
     zl += [f"- {x}" for x in b["c4"]] or ["- keine Änderung"]

@@ -132,3 +132,12 @@ def test_vorbedingung_verfuegbar_ab_auf_sekunden_normalisiert():
     assert not w.vorbedingung_gleich(alt.assign(verfuegbar_ab=pd.to_datetime(["2026-11-07"])), neu)   # Tag anders
     assert not w.vorbedingung_gleich(alt.assign(wert=alt["wert"].astype("float32")), neu)      # anderer Datentyp sonst
     assert not w.vorbedingung_gleich(None, neu)
+
+
+def test_vollstaendigkeit_nicht_finanzfirmen():
+    b = pd.DataFrame({"firma": [1, 2], "symbol": ["A", "B"], "ep": [0.1, None], "ebit_ev": [0.1, 0.2],
+                      "marktwert_usd": [1.0, 2.0], "piotroski_filter": [5.0, 6.0]})
+    erg = {"bewertung": b, "symbole": {1: "A", 2: "B", 3: "BANK", 4: "CLX", 5: "OHNE_SIC"}}
+    sic = {1: 4911, 2: 2840, 3: 6021, 4: 2840}
+    aus = w.vollstaendigkeit(erg, sic)
+    assert {(f, g) for f, _, g in aus} == {(2, "ohne Wert: ep"), (4, "nicht in der Bewertung"), (5, "nicht in der Bewertung")}

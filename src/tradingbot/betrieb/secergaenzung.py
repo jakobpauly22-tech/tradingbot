@@ -410,8 +410,40 @@ def accn_der_firma(ciks, client) -> frozenset:
     return frozenset(accn)
 
 
+def _schluessel(taxonomie, konzept, einheit, start, ende) -> tuple:
+    """Schlüssel eines Fakts: (Taxonomie, Konzept, Einheit, Start oder „“, Ende) mit Daten als JJJJ-MM-TT."""
+    return (taxonomie, konzept, einheit, _datum(start) or "", _datum(ende))
+
+
+def schluessel_der_companyfacts(roh: dict | None) -> frozenset:
+    """Schlüssel aller Fakten der companyfacts (alle Taxonomien, Begriffe, Einheiten, Einreichungen)."""
+    if not roh:
+        return frozenset()
+    return frozenset(_schluessel(t, k, e, f.get("start"), f.get("end")) for t, ks in roh.get("facts", {}).items()
+                     for k, i in ks.items() for e, ws in i.get("units", {}).items() for f in ws)
+
+
+def schluessel_der_firma(ciks, client) -> frozenset:
+    """Schlüssel der Fakten in den gecachten companyfacts aller `ciks` einer Firma (Präzisierung P2, Jakob 17.12.2026)."""
+    aus: set = set()
+    for c in ciks:
+        roh, _ = client.companyfacts_aus_cache(c)
+        aus |= schluessel_der_companyfacts(roh)
+    return frozenset(aus)
+
+
+def nur_neue_fakten(fakten: pd.DataFrame, vorhanden) -> tuple[pd.DataFrame, int]:
+    """Präzisierung P2 (Jakob 17.12.2026, immer angewendet): nur Fakten, deren Schlüssel in keinen companyfacts der
+    Firma vorkommt. Gibt (neue Fakten, Zahl der weggelassenen) zurück."""
+    if fakten.empty:
+        return fakten, 0
+    maske = [_schluessel(z.taxonomie, z.konzept, z.einheit, z.start, z.ende) not in vorhanden for z in fakten.itertuples()]
+    neu = fakten[maske].reset_index(drop=True)
+    return neu, int(len(fakten) - len(neu))
+
+
 def ergaenze_cik(cik, kandidaten, *, client, roh: dict | None, abgerufen, einreichung, begriffe, jetzt=None,
-                 wurzel: Path | None = None, instanzen: Path | None = None) -> dict:
+                 wurzel: Path | None = None, instanzen: Path | None = None, vorhanden=None) -> dict:
     """Alle fehlenden Einreichungen einer CIK in einem Zug ergänzen (Umsetzungsplan, „Prüfregel analog“).
 
     - `kandidaten`: aus `erkenne_kandidaten`; schon ergänzte accn werden nie neu gelesen (P1).
@@ -420,6 +452,12 @@ def ergaenze_cik(cik, kandidaten, *, client, roh: dict | None, abgerufen, einrei
     - P1 (nur fortgeschrieben) und P2: `pruefe_erstmeldungen` auf der gemischten Sicht (companyfacts `roh` plus Ergänzung)
       vorher gegen nachher, Grenze aus dem Abruf der companyfacts (`abgerufen`), Beleg über `einreichung(accn)`.
       Verletzt → Ergänzung dieser CIK nicht übernommen (alter Stand), Meldung.
+    - **Präzisierung P2 (Jakob 17.12.2026, immer):** geschrieben werden nur Fakten, deren Schlüssel (Taxonomie, Konzept,
+      Einheit, Start, Ende) in keinen companyfacts der Firma vorkommt (`vorhanden`: Schlüssel aller CIKs der Firma,
+      `schluessel_der_firma`; ohne Angabe die Schlüssel von `roh`). Vorhandene Erstmeldungen werden so nie geändert,
+      auch wenn eine spätere Einreichung mit Vergleichszahlen schon in den companyfacts steht; ein späteres
+      Verfügbarkeitsdatum ist vorsichtig und kein Look-ahead. Die weggelassenen Fakten werden je Einreichung gezählt
+      (`zeilen_vorhanden`). P1 und P2 bleiben als Sicherung.
     `SecGesperrt` (403) wird durchgereicht. Gibt den Eintrag für STAND.json zurück (`ergaenzung`, `ergaenzt`, `text`,
     `meldungen`)."""
     from copy import deepcopy
@@ -429,6 +467,7 @@ def ergaenze_cik(cik, kandidaten, *, client, roh: dict | None, abgerufen, einrei
     from tradingbot.daten.xbrl_instanz import fakten_aus_instanz
 
     jetzt = jetzt or (lambda: datetime.now(timezone.utc))
+    vorhanden = schluessel_der_companyfacts(roh) if vorhanden is None else frozenset(vorhanden)
     alt = ergaenzung_lesen(cik, wurzel)
     offen = [k for k in kandidaten if k.accn not in (alt or {}).get("einreichungen", {})]
     meldungen, neue, tabellen = [], {}, []
@@ -446,9 +485,13 @@ def ergaenze_cik(cik, kandidaten, *, client, roh: dict | None, abgerufen, einrei
         if erg.fakten.empty:
             meldungen.append(f"{k.accn}: keine Fakten der genutzten Begriffe – keine Ergänzung")
             continue
-        tabellen.append(erg.fakten)
+        fakten, weggelassen = nur_neue_fakten(erg.fakten, vorhanden)
+        if fakten.empty:
+            meldungen.append(f"{k.accn}: keine neuen Fakten ({weggelassen} schon in den companyfacts) – keine Ergänzung")
+            continue
+        tabellen.append(fakten)
         neue[k.accn] = {"quelle": QUELLE, "form": k.form, "filed": k.filed, "instanz": inst.name, "instanz_sha256": inst.sha256,
-                        "instanz_abgerufen_um": inst.abgerufen_um, "zeilen": int(len(erg.fakten)),
+                        "instanz_abgerufen_um": inst.abgerufen_um, "zeilen": int(len(fakten)), "zeilen_vorhanden": weggelassen,
                         "ergaenzt_um": jetzt().isoformat(timespec="seconds"),
                         "bestaetigung": {"sec_nachlieferung": None, "fsds": None}}
     if not neue:

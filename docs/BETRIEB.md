@@ -1593,6 +1593,36 @@ echtes Geld.
     hat, zeigt erst der Lauf nach der Umsetzung.
   - **Die Präzisierung berührt P1/P2** (was `ergaenze_cik` schreibt). Deshalb liegt Jakob zuerst ein Plan vor; noch
     kein Code.
+- **Nachtrag 17.12.2026, Umsetzung der Präzisierung (Freigabe Jakob 17.12.2026):**
+  - **Regel, immer angewendet:** `ergaenze_cik` schreibt nur Fakten, deren Schlüssel (Taxonomie, Konzept, Einheit,
+    Start, Ende) in keinen companyfacts der Firma vorkommt. Die Schlüssel kommen aus `schluessel_der_firma` über alle
+    CIKs der Firma (Aufrufer übergibt `vorhanden`; ohne Angabe gelten die Schlüssel von `roh`).
+    - Weggelassene Fakten werden je Einreichung gezählt (`zeilen_vorhanden`).
+    - Bleibt nichts übrig, gibt es die Meldung „keine neuen Fakten“ und keine Ergänzung.
+    - P1 und P2 bleiben unverändert als Sicherung.
+  - **Keine Sonderregel für Clorox:** Steht `NetIncomeLoss` GJ 2026 nur über den DEF 14A in den companyfacts, greift
+    der vorhandene Fallback auf `ProfitLoss`.
+  - **Tests** (`tests/betrieb/test_secergaenzung_schritt3.py`):
+    - Schlüsselfilter.
+    - Konfliktfall mit späterer Einreichung (10-Q) und Clorox-Muster (DEF 14A): nur neue Schlüssel, die vorhandene
+      Erstmeldung bleibt.
+    - „Keine neuen Fakten“.
+    - Der Fixpunkt DTE ohne Konflikt bleibt.
+  - **Werkzeug:** `tools/sec_ergaenzung_c3_c5.py` übergibt die Schlüssel der Firma und weist die Vollständigkeit aus
+    (Definition vor dem Lauf: jede Nicht-Finanzfirma in der Bewertung mit Wert für `ep`, `ebit_ev`, `marktwert_usd`,
+    `piotroski_filter`; Clorox gesondert).
+  - **Lauf mit unveränderten Kriterien** (`docs/berichte/2026-12-17_sec_luecke_c3_c5_lauf3_praezisierung.md`):
+    - **C3 bestanden:** alle Firmen ohne Ergänzung identisch. 29 Firmen haben eine Ergänzung, 22 davon mit geänderter
+      Bewertung. Die 25 aus dem zweiten Lauf sind unverändert, neu sind ConEd, Clorox, S&P Global und Edison.
+    - **C4 bestanden.**
+    - **C5:** bestanden mit Vermerk, 24 von 24.
+    - Keine Einreichung mehr auf „alter Stand“; A. O. Smith hat keine neuen Fakten.
+  - **Clorox ist vollständig bewertet:** GJ 30.06.2026, Jahresüberschuss über `ProfitLoss` 601 Mio. USD, Piotroski 4,
+    nicht ausgeschlossen.
+  - **Vollständigkeit:** Mit Ergänzung bleiben 48 Nicht-Finanzfirmen unvollständig (meist ohne `ebit_ev`, einige ohne
+    `ep` und `marktwert_usd`). Ohne Ergänzung sind es 49: dieselben plus Clorox. Die Lücken sind unabhängig von der
+    SEC-Lücke A2; ihre Ursachen sind nicht untersucht. **Offen bei Jakob**, ob und wann.
+  - **Nächster Schritt:** Schritt 7 (Einbau in den Samstagslauf) an einem anderen Tag.
 
 **Entscheidungen zur Diagnose der Kandidatenliste (Jakob 01.12.2026)**
 
