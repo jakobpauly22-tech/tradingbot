@@ -16,6 +16,17 @@ def _zugaenge_gesperrt(request):
 
 
 @pytest.fixture(autouse=True)
+def _dividenden_ohne_yahoo(request, monkeypatch):
+    """Erwartete Dividenden (Jakob 17.12.2026): Offline-Tests fragen Yahoo nie; ohne Marker netz liefert die Quelle
+    keine Dividenden (der Kassenabgleich stoppt dann wie vor der Vormerkung). Tests geben eigene Quellen mit."""
+    if request.node.get_closest_marker("netz") is None:
+        from tradingbot.betrieb import dividenden
+
+        monkeypatch.setattr(dividenden, "dividenden_yahoo", lambda ticker: [])
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _betriebsbereich_gesperrt():
     """Jeder Schreibversuch unter daten/betrieb/ bricht ab und lässt den Test fehlschlagen, auch wenn der Code die
     Ausnahme abfängt (z. B. Schritte, die „nie werfen“). Tests schreiben in tmp_path oder geben protokoll= an."""

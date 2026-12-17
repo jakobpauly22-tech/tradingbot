@@ -505,6 +505,22 @@ Modul `betrieb/dividenden.py`, Einstellungen in `config/betrieb.yaml` (`dividend
 - **„vermutet“-Übernahmen:** stehen in der Kurzfassung (Währung und Betrag; ohne Eurobeträge nur „Kassendifferenz
   übernommen“). Belegt Flex später eine Dividende im selben Zeitfenster mit gleichem Betrag, wird die Übernahme aus der
   Kassenbasis zurückgenommen (keine Doppelzählung).
+- **Erwartete Dividende auf den Gutschriftstag (Jakob 17.12.2026):** Anlass Stopp 16.12.2026, Kasse USD +14,36 =
+  Ersatzzahlungen BBY 10 × 0,96 + DPZ 2 × 1,99 + HCA 1 × 0,78 (Ex-Tag 15.12.), Flex-Beleg erst am Folgetag; das
+  Paper-Konto bucht Ersatzzahlungen brutto ohne Abnahme von `AccruedDividend`. Nur bei einer Kassenerhöhung über 10 €
+  (darunter unverändert „vermutet“): erwartete Dividenden = Titel mit Ex-Tag in den letzten 45 Tagen, Stück je Buch vor
+  dem Ex-Tag × Satz laut Yahoo (ohne Cache), noch nicht per Flex gebucht und nicht vorgemerkt; je Titel brutto und netto
+  mit 15 % und 30 % Quellensteuer. Passt eine Teilmenge mit einem Satz für alle Titel auf max(0,05; 0,01 × Titel)
+  (Cent-Rundung je Beleg, Dividende und Quellensteuer getrennt), wird sie als „Dividende, Flex-Beleg folgt“ vorgemerkt
+  (`_konto.dividende_erwartet`, zählt bis zur Bestätigung zum Soll). Sonst größte Teilmenge unter dem Zugang mit Rest bis
+  10 €: Teilmenge vorgemerkt, Rest „vermutet“. Rest über 10 €, mehr als 12 Kandidaten oder Yahoo ohne Antwort: Stopp wie
+  bisher. Bestätigung: Teilsumme der danach per Flex gebuchten Einheiten im Fenster (Zahltag bis Gutschrift) = Betrag →
+  aufgelöst, Belege verbraucht (`dividende_erwartet_belege`, gleichen keine „vermutet“-Übernahme mehr aus). Haben alle
+  vorgemerkten Titel Belege und keine Teilsumme passt: Stopp „Erwartete Dividende weicht vom Flex-Beleg ab“; ohne
+  Bestätigung nach 3 Xetra-Handelstagen: Stopp „… ohne Flex-Beleg nach Frist“. Gebucht wird je Buch nur aus Flex.
+  Meldung: Kurzfassung und Telegram „Dividende erwartet, Flex-Beleg folgt: USD 14,36 (BBY, DPZ, HCA; seit …)“, gelbe
+  Lampe „Dividenden“. Schalter `dividenden.erwartet_vormerkung`, `erwartet_fenster_tage`, `quellensteuersaetze`.
+  Offline-Tests fragen Yahoo nie (`tests/conftest.py`).
 
 ## Kapitalmaßnahmen: Erkennen und Stopp je Buch (A1, Jakob 12.11.2026)
 

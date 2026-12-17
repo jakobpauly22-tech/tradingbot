@@ -287,7 +287,7 @@ def zinsbuchung_belegt(d: float, vorher: float, jetzt: float, tageszins: float, 
 
 
 def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, offen_massnahmen: list[dict] | None = None,
-                   buch_stopps: dict | None = None) -> tuple[list[str], str]:
+                   buch_stopps: dict | None = None, dividenden_quelle=None) -> tuple[list[str], str]:
     """Kasse je Währung (Jakob 04.11.2026): Summe der Buchkassen gegen die IBKR-Kontokasse, bezogen auf die Kassenbasis
     (Kontokasse ohne Bot-Bewegungen, einmalig festgehalten). Toleranz `abgleich_kasse_toleranz` (Standard 0,05).
 
@@ -306,6 +306,11 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
     - Barkomponente einer erkannten Kapitalmaßnahme (A1, Jakob 12.11.2026): Differenz passt in Währung und Betrag (± 0,05)
       zur Barkomponente laut Flex-Beleg (`offen_massnahmen`) → nur deren Bücher stoppen (Eintrag in `buch_stopps`), die
       Kassenbasis bleibt unverändert, bis die Maßnahme gebucht ist.
+    - Erwartete Dividende auf den Gutschriftstag (Jakob 17.12.2026): Kassenerhöhung über 10 €, die zu einer Teilmenge der
+      erwarteten, noch nicht gebuchten Dividenden passt (Ex-Tag in den letzten 45 Tagen, Stück vor dem Ex-Tag × Satz laut
+      Yahoo, ein Quellensteuersatz 0/15/30 % für die ganze Teilmenge, Toleranz max(0,05; 0,01 × Titel)) → Vormerkung
+      „Dividende, Flex-Beleg folgt“ (`_konto.dividende_erwartet`); ein Rest bis 10 € wie oben als „vermutet“. Bestätigung
+      und Frist in betrieb/dividenden.py; gebucht wird nur aus Flex. `dividenden_quelle(ticker)` nur für Tests und Probe.
     - Alles andere über 10 € stoppt."""
     from tradingbot.betrieb import buchstopp, dividenden, kapitalmassnahmen
 
@@ -347,8 +352,22 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
     von = konto.get("letzter_kassenabgleich") or konto.get("zinsstand_tag") or str((heute - pd.Timedelta(days=10)).date())
     div_vorher = konto.get("aufgelaufene_dividenden")
     dcfg = dividenden.einstellungen(b)
+    ecfg = dividenden.erwartet_einstellungen(b)
+    erwartete: list[dict] | None = None              # erst bei Bedarf (Yahoo), einmal je Lauf
+    erwartet_neu: list[dict] = []
+    erwartet_hinweise: list[str] = []
     vorgemerkt = dividenden.vorgemerkt_je_waehrung(konto)
     abw, uebernommen, zinsbuchungen, vormerkungen, abnahmen, posten = [], [], [], [], [], []
+    def _erwartet_zuordnen(ecfg: dict, d: float, w: str) -> dict | None:
+        nonlocal erwartete
+        if not ecfg["an"] or d <= grenze:
+            return None
+        if erwartete is None:
+            kw = {"quelle": dividenden_quelle} if dividenden_quelle is not None else {}
+            erwartete = dividenden.erwartete_dividenden(journal, buecher, heute.date(), fenster_tage=ecfg["fenster_tage"],
+                                                        saetze=ecfg["saetze"], meldungen=erwartet_hinweise, **kw)
+        return dividenden.erwartet_zuordnen([x for x in erwartete if x["waehrung"] == w], d, ecfg["saetze"], tol, grenze)
+
     for w in sorted(set(ibkr) | set(bot) | set(basis) | set(vorgemerkt)):
         soll = basis.get(w, 0.0) + bot.get(w, 0.0) + vorgemerkt.get(w, 0.0)
         d = ibkr.get(w, 0.0) - soll
@@ -391,15 +410,28 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
             basis[w] = basis.get(w, 0.0) + d
             uebernommen.append(f"{w} {d:+,.2f}")
             posten.append({"waehrung": w, "betrag": round(d, 2)})
+        elif (z := _erwartet_zuordnen(ecfg, d, w)) and z["ok"]:
+            # erwartete Dividende auf den Gutschriftstag (Jakob 17.12.2026): vormerken, Rest bis 10 € als „vermutet“
+            e = dividenden.erwartet_eintrag(z, w, von, heute_text, datetime.now().isoformat(timespec="seconds"))
+            erwartet_neu.append(e)
+            if abs(z["rest"]) > tol:
+                basis[w] = basis.get(w, 0.0) + z["rest"]
+                uebernommen.append(f"{w} {z['rest']:+,.2f} (Rest neben erwarteter Dividende {z['betrag']:,.2f})")
+                posten.append({"waehrung": w, "betrag": round(z["rest"], 2)})
         else:
             zins = ("aufgelaufene Zinsen: kein Vergleichsstand" if abnahme is None else
                     f"aufgelaufene Zinsen {vorher.get(w, 0.0):,.2f} → {zinsen.get(w, 0.0):,.2f}, Erhöhung passt nicht als Zinsbuchung "
                     f"(Zinsbilanz {bilanz:+,.2f}, zulässig −0,05 bis {grenze_bilanz:,.2f} bei gesunkenen Zinsen; Zinsrate {rate.get(w, 0.0):,.2f})")
+            div_grund = f"; erwartete Dividenden: {z['grund']}" if z else ""
             abw.append(f"Kasse {w}: Bücher + Basis {soll:,.2f}, IBKR {ibkr.get(w, 0.0):,.2f} (Abweichung {d:+,.2f}, über "
-                       f"{grenze:.0f} € – unerklärte Buchung, bitte im Client Portal klären; {zins})")
+                       f"{grenze:.0f} € – unerklärte Buchung, bitte im Client Portal klären; {zins}{div_grund})")
     if abw:
-        return abw, ""
+        return abw + [f"Hinweis: {h}" for h in erwartet_hinweise], ""
     konto["kassenbasis"] = basis
+    if erwartet_neu:
+        konto.setdefault("dividende_erwartet", []).extend(erwartet_neu)
+        for e in erwartet_neu:
+            journal.ereignis("dividende", "Erwartete Dividende vorgemerkt, Flex-Beleg folgt: " + dividenden.erwartet_text(e))
     if uebernommen:
         konto.setdefault("buchungen_ohne_buchbezug", []).append({"tag": heute_text, "betraege": uebernommen, "posten": posten, "von": von,
                                                                 "zeit": datetime.now().isoformat(timespec="seconds"), "belegt": []})
@@ -442,6 +474,11 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
     if vormerkungen:
         text += "; Dividende vorgemerkt (AccruedDividend gesunken), Flex-Beleg folgt: " + \
             ", ".join(f"{v['waehrung']} {v['betrag']:,.2f}" for v in vormerkungen)
+    if erwartet_neu:
+        text += "; Dividende erwartet (Gutschrift vor dem Flex-Beleg), vorgemerkt, Flex-Beleg folgt: " + \
+            "; ".join(dividenden.erwartet_text(e) for e in erwartet_neu)
+    if erwartet_hinweise:
+        text += "; " + "; ".join(erwartet_hinweise)
     if abnahmen and not dcfg["scharf"]:
         text += "; AccruedDividend gesunken (" + ", ".join(f"{a['waehrung']} {a['abnahme']:,.2f}, Kassenzugang {a['kassenzugang']:,.2f}"
                                                           for a in abnahmen) + ") – für die Prüfung brutto/netto festgehalten, Vormerkung nicht scharf"

@@ -978,7 +978,7 @@ def _gesamt(q: Quartal, buecher: dict[str, BuchErgebnis], j: dict[str, pd.DataFr
             konto = json.loads(z.loc[z["buch"] == "_konto", "json"].iloc[0])
         except Exception:  # noqa: BLE001
             konto = {}
-    offen = [(art, v) for art in ("dividende_vormerkungen", "zins_vormerkungen") for v in (konto.get(art) or [])
+    offen = [(art, v) for art in ("dividende_vormerkungen", "dividende_erwartet", "zins_vormerkungen") for v in (konto.get(art) or [])
              if (_tag_iso(v.get("bis")) or date.max) <= ev_fenster[1]]
     add("betrieb:offene_vormerkungen", len(offen), "Anzahl", "zustand _konto",
         "Stand des Journals beim Lauf, nicht in den Summen: " + "; ".join(

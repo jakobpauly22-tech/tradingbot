@@ -144,6 +144,12 @@ dividenden:
   accrued_dividend_ausweis: unbekannt  # netto | brutto – erst nach der Prüfung am ersten echten Fall eintragen (Meldung im Lauf)
   vormerkung_frist_handelstage: 3      # ohne Flex-Bestätigung danach: Stopp und Sofortmeldung
   quellensteuer_max: 0.30              # nur bei Ausweis brutto: Kassenzugang zwischen Abnahme × (1 − 0,30) und Abnahme
+  # Erwartete Dividende auf den Gutschriftstag (Jakob 17.12.2026, Anlass Stopp 16.12. USD +14,36 = BBY + DPZ + HCA):
+  # Kassenerhöhung über 10 €, die zu einer Teilmenge erwarteter Dividenden passt (Stück vor dem Ex-Tag × Satz laut Yahoo,
+  # ein Quellensteuersatz je Teilmenge), wird vorgemerkt statt zu stoppen; Bestätigung per Flex, sonst Stopp nach der Frist.
+  erwartet_vormerkung: true
+  erwartet_fenster_tage: 45            # Ex-Tag in den letzten 45 Kalendertagen
+  quellensteuersaetze: [0.0, 0.15, 0.30]   # 0 = brutto (Paper-Konto: Ersatzzahlung brutto), 15 %/30 % netto (Echtgeld)
 
 datenpruefung:                         # vor jedem Tageslauf (Jakob 02.11.2026); bei Befund an diesem Tag keine Vorschläge
   schluss_vom_letzten_handelstag: true # je Börse (Xetra, NYSE) die letzte abgeschlossene Sitzung

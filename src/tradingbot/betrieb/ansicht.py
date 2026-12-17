@@ -131,7 +131,8 @@ def ampel(erg, journal, betrieb: dict, *, probe: bool, gateway: dict, jetzt: dat
                             stand + (f" – Datenbefund in {', '.join(sorted(erg.befunde))}" if erg.befunde else "")))
     if erg.gestoppt:
         lampen.append(Lampe("Abgleich", ROT, "GESTOPPT – " + erg.gestoppt[:160]))
-    vormerkungen = journal.zustand("_konto").get("dividende_vormerkungen") or []
+    konto_a = journal.zustand("_konto")             # AccruedDividend und erwartete Dividenden (Jakob 17.12.2026)
+    vormerkungen = (konto_a.get("dividende_vormerkungen") or []) + (konto_a.get("dividende_erwartet") or [])
     if vormerkungen:                                 # A0 (Jakob 12.11.2026): Dividende am Zahltag, Flex-Beleg folgt
         lampen.append(Lampe("Dividenden", GELB, "vorgemerkt, Flex-Beleg folgt: " + ", ".join(
             f"{v['waehrung']} {float(v['betrag']):,.2f} seit {v['bis']}" for v in vormerkungen)))

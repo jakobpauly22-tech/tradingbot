@@ -198,6 +198,10 @@ def kassenzeilen(journal, *, eurobetraege: bool = True, seit: str | None = None)
     for v in konto.get("dividende_vormerkungen", []):
         zeilen.append(f"Dividende vorgemerkt, Flex-Beleg folgt: {v['waehrung']} {_de(float(v['betrag']))} (seit {v['bis']})" if eurobetraege
                       else f"Dividende vorgemerkt, Flex-Beleg folgt ({v['waehrung']}, seit {v['bis']})")
+    for v in konto.get("dividende_erwartet", []):     # erwartete Dividende auf den Gutschriftstag (Jakob 17.12.2026)
+        titel = ", ".join(t["ticker"] for t in v["titel"])
+        zeilen.append(f"Dividende erwartet, Flex-Beleg folgt: {v['waehrung']} {_de(float(v['betrag']))} ({titel}; seit {v['bis']})"
+                      if eurobetraege else f"Dividende erwartet, Flex-Beleg folgt ({titel}; seit {v['bis']})")
     for e in konto.get("buchungen_ohne_buchbezug", []):
         zeit = e.get("zeit") or e.get("tag", "")
         if seit and zeit < seit:

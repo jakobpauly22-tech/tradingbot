@@ -61,9 +61,18 @@ def einstellungen(b: dict) -> dict:
             "frist": int(k.get("vormerkung_frist_handelstage", 3)), "quellensteuer_max": float(k.get("quellensteuer_max", 0.30))}
 
 
+def erwartet_einstellungen(b: dict) -> dict:
+    """Vormerkung erwarteter Dividenden auf den Gutschriftstag (Jakob 17.12.2026); fehlt der Schalter: aus."""
+    k = b.get("dividenden", {}) or {}
+    return {"an": bool(k.get("erwartet_vormerkung", False)), "fenster_tage": int(k.get("erwartet_fenster_tage", 45)),
+            "saetze": [float(q) for q in (k.get("quellensteuersaetze") or [0.0, 0.15, 0.30])],
+            "frist": int(k.get("vormerkung_frist_handelstage", 3))}
+
+
 def vorgemerkt_je_waehrung(konto: dict) -> dict[str, float]:
+    """Offene Vormerkungen je Währung: AccruedDividend (`dividende_vormerkungen`) und erwartete (`dividende_erwartet`)."""
     summe: dict[str, float] = {}
-    for v in konto.get("dividende_vormerkungen", []):
+    for v in list(konto.get("dividende_vormerkungen", [])) + list(konto.get("dividende_erwartet", [])):
         summe[v["waehrung"]] = summe.get(v["waehrung"], 0.0) + float(v["betrag"])
     return summe
 
@@ -286,6 +295,142 @@ def handelstage_nach(tag: str, heute: date) -> int:
     return n
 
 
+# --- Erwartete Dividenden auf den Gutschriftstag (Jakob 17.12.2026) ------------------------------------------------------
+# Anlass: Stopp am 16.12.2026, Kasse USD +14,36 = Ersatzzahlungen BBY 10 × 0,96 + DPZ 2 × 1,99 + HCA 1 × 0,78 (Ex-Tag 15.12.),
+# Flex-Beleg erst am Folgetag. Das Paper-Konto bucht Ersatzzahlungen brutto ohne Abnahme von AccruedDividend.
+ERWARTET_HOECHSTENS = 12            # mehr Kandidaten je Währung: keine Suche (Zufallstreffer), Stopp wie bisher
+KAT_ERWARTET_ABWEICHUNG = "Erwartete Dividende weicht vom Flex-Beleg ab"
+KAT_ERWARTET_FRIST = "Erwartete Dividende ohne Flex-Beleg nach Frist"
+
+
+def dividenden_yahoo(ticker: str) -> list[tuple[str, float]]:
+    """(Ex-Tag, Betrag je Aktie) laut Yahoo; wirft bei Fehler. Schreibt nichts (kein Cache)."""
+    import yfinance as yf
+
+    return [(str(pd.Timestamp(i).date()), float(v)) for i, v in yf.Ticker(ticker).dividends.items()]
+
+
+def erwartet_toleranz(anzahl_titel: int, toleranz: float) -> float:
+    """Toleranz einer Teilsumme: max(Kassentoleranz, 0,01 × Titel). IBKR rundet jeden Beleg auf den Cent, Dividende und
+    Quellensteuer getrennt – je Titel bis zu 0,01 Abweichung von Stück × Satz; Untergrenze die Kassentoleranz (0,05)."""
+    return max(toleranz, 0.01 * anzahl_titel)
+
+
+def erwartete_dividenden(journal, buecher: list[str], heute: date, *, fenster_tage: int, saetze: list[float],
+                         quelle=None, meldungen: list[str] | None = None) -> list[dict]:
+    """Erwartete, noch nicht gebuchte und nicht vorgemerkte Dividenden: Ex-Tag in [heute − fenster_tage, heute], Bestand
+    je Buch vor dem Ex-Tag (`stueck_vor`) × Satz laut Yahoo. Brutto = Summe Stück × Satz auf Cent (ein Beleg je Konto),
+    netto je Quellensteuersatz q = Brutto − round(Brutto × q). Yahoo-Fehler je Titel: Titel fehlt (Hinweis)."""
+    quelle = quelle or dividenden_yahoo               # zur Laufzeit aufgelöst (Tests ersetzen die Yahoo-Abfrage)
+    erste = str(heute - timedelta(days=fenster_tage))
+    titel = journal.db.execute("SELECT DISTINCT ticker, waehrung FROM ausfuehrungen WHERE buch IN (%s) ORDER BY ticker"
+                               % ",".join("?" * len(buecher)), list(buecher)).fetchall() if buecher else []
+    schon = {(v["ticker"], v["ex_tag"]) for e in (journal.zustand("_konto") or {}).get("dividende_erwartet", []) for v in e["titel"]}
+    out, fehler = [], []
+    for ticker, waehrung in titel:
+        try:
+            reihe = quelle(ticker)
+        except Exception as f:  # noqa: BLE001 – ohne Satz kein Kandidat; der Abgleich stoppt dann wie bisher
+            fehler.append(f"{ticker} ({type(f).__name__})")
+            continue
+        for ex_tag, satz in reihe:
+            if not (erste <= ex_tag <= str(heute)) or (ticker, ex_tag) in schon:
+                continue
+            if journal.kassenbuchungen("ticker=? AND ex_tag=? AND art!='quellensteuer'", (ticker, ex_tag)):
+                continue
+            stueck = {n: s for n in buecher if (s := stueck_vor(journal, n, ticker, ex_tag)) > 1e-9}
+            if not stueck:
+                continue
+            brutto = round(sum(stueck.values()) * satz, 2)
+            out.append({"ticker": ticker, "waehrung": waehrung or "EUR", "ex_tag": ex_tag, "satz": satz, "stueck": stueck,
+                        "brutto": brutto, "netto": {q: round(brutto - round(brutto * q, 2), 2) for q in saetze}})
+    if fehler and meldungen is not None:
+        meldungen.append("Erwartete Dividenden: Yahoo ohne Antwort für " + ", ".join(fehler[:10]) + (", …" if len(fehler) > 10 else ""))
+    return sorted(out, key=lambda x: (x["ex_tag"], x["ticker"]))
+
+
+def erwartet_zuordnen(kandidaten: list[dict], d: float, saetze: list[float], toleranz: float, grenze: float) -> dict:
+    """Teilmenge erwarteter Dividenden (ein Quellensteuersatz für alle Titel) zur Kassenerhöhung `d`.
+    1. genau: |d − Summe| ≤ `erwartet_toleranz` → genaueste, dann kleinste Teilmenge, dann niedrigster Satz;
+    2. sonst mit Rest: größte Summe unter d, Rest ≤ `grenze` (wird wie bisher als „vermutet“ übernommen).
+    Ergebnis {"ok", "titel", "satz", "betrag", "rest", "mehrdeutig", "grund"}; mehr als 12 Kandidaten: keine Suche."""
+    from itertools import combinations
+
+    if not kandidaten:
+        return {"ok": False, "grund": "keine erwartete Dividende in dieser Währung"}
+    if len(kandidaten) > ERWARTET_HOECHSTENS:
+        return {"ok": False, "grund": f"{len(kandidaten)} erwartete Dividenden, mehr als {ERWARTET_HOECHSTENS} – keine Zuordnung"}
+    genau, mit_rest = [], []
+    for qi, q in enumerate(saetze):
+        for n in range(1, len(kandidaten) + 1):
+            for kombi in combinations(kandidaten, n):
+                s = round(sum(k["netto"][q] for k in kombi), 2)
+                abstand = abs(d - s)
+                if abstand <= erwartet_toleranz(n, toleranz) + 1e-9:
+                    genau.append((round(abstand, 6), n, qi, s, q, kombi))
+                elif s < d and d - s <= grenze + 1e-9:
+                    mit_rest.append((-s, n, qi, s, q, kombi))
+    for liste in (genau, mit_rest):
+        if liste:
+            liste.sort(key=lambda t: t[:3])
+            _, _, _, s, q, kombi = liste[0]
+            gleich = len({tuple(sorted((k["ticker"], k["ex_tag"]) for k in t[5])) + (t[4],) for t in liste if abs(t[3] - s) <= 0.005})
+            return {"ok": True, "titel": list(kombi), "satz": q, "betrag": s, "rest": round(d - s, 2) if liste is mit_rest else 0.0,
+                    "mehrdeutig": gleich}
+    return {"ok": False, "grund": "keine Teilmenge der erwarteten Dividenden passt (Rest über der Grenze)"}
+
+
+def erwartet_text(v: dict) -> str:
+    satz = "brutto" if float(v["satz"]) == 0 else f"netto, Quellensteuer {float(v['satz']) * 100:g} %"
+    teile = ", ".join(f"{t['ticker']} {t['betrag']:,.2f} (Ex-Tag {t['ex_tag']})" for t in v["titel"])
+    return f"{v['waehrung']} {float(v['betrag']):,.2f} = {teile}; {satz}" + \
+        (f"; mehrdeutig, {v['mehrdeutig']} passende Teilmengen" if v.get("mehrdeutig", 1) > 1 else "")
+
+
+def erwartet_eintrag(z: dict, waehrung: str, von: str, bis: str, zeit: str) -> dict:
+    q = z["satz"]
+    return {"waehrung": waehrung, "betrag": z["betrag"], "von": von, "bis": bis, "zeit": zeit, "satz": q,
+            "mehrdeutig": z["mehrdeutig"],
+            "titel": [{"ticker": k["ticker"], "ex_tag": k["ex_tag"], "satz_je_stueck": k["satz"], "stueck": k["stueck"],
+                       "betrag": k["netto"][q]} for k in z["titel"]]}
+
+
+def erwartet_klaeren(journal, konto: dict, heute: date, toleranz: float, frist: int, k: "Klaerung", verbraucht: set) -> None:
+    """Erwartete Dividenden mit Flex-Belegen bestätigen: Teilsumme der nach der Vormerkung gebuchten Einheiten (Dividende
+    mit Quellensteuer, netto) im Fenster = vorgemerkter Betrag → aufgelöst, Belege verbraucht. Haben alle vorgemerkten
+    Titel Belege, aber keine Teilsumme passt → Stopp „weicht ab“. Ohne Bestätigung nach `frist` Handelstagen → Stopp.
+    Gebucht wird je Buch nur aus Flex (`verbuchen`), nie aus der Vormerkung."""
+    offen = []
+    for v in konto.get("dividende_erwartet", []):
+        w, betrag = v["waehrung"], float(v["betrag"])
+        kandidaten = [x for x in einheiten_fuer_uebernahme(journal, w, v["von"], v["bis"], v.get("zeit"))
+                      if not set(x["belege"]) & verbraucht]
+        loesungen = teilsummen(kandidaten, betrag, erwartet_toleranz(len(v["titel"]), toleranz))
+        if loesungen:
+            ids = [i for x in loesungen[0] for i in x["belege"]]
+            verbraucht |= set(ids)
+            konto["dividende_erwartet_belege"] = (konto.get("dividende_erwartet_belege", []) + ids)[-500:]
+            teile = " + ".join(f"{x['ticker']} {x['netto']:,.2f}" for x in loesungen[0])
+            k.meldungen.append(f"Erwartete Dividende {w} {betrag:,.2f} vom {v['bis']} durch Flex bestätigt: {teile} "
+                               f"(Beleg {', '.join(ids)})")
+            journal.ereignis("dividende", k.meldungen[-1])
+            continue
+        vorgemerkt = {t["ticker"] for t in v["titel"]}
+        da = {x["ticker"] for x in kandidaten} & vorgemerkt
+        if da == vorgemerkt:
+            netto = round(sum(x["netto"] for x in kandidaten if x["ticker"] in vorgemerkt), 2)
+            k.stopp.setdefault(KAT_ERWARTET_ABWEICHUNG, []).append(
+                f"Kasse {w}: vorgemerkt {betrag:,.2f} am {v['bis']} ({', '.join(sorted(vorgemerkt))}), Flex netto {netto:,.2f} – "
+                "bitte im Client Portal klären")
+        elif handelstage_nach(v["bis"], heute) > frist:
+            k.stopp.setdefault(KAT_ERWARTET_FRIST, []).append(
+                f"Kasse {w}: vorgemerkt {betrag:,.2f} am {v['bis']} ({', '.join(sorted(vorgemerkt))}), nach {frist} Handelstagen "
+                "kein passender Flex-Beleg – Flex-Abfrage und Client Portal prüfen")
+        offen.append(v)
+    if "dividende_erwartet" in konto:
+        konto["dividende_erwartet"] = offen
+
+
 @dataclass
 class Klaerung:
     meldungen: list[str] = field(default_factory=list)
@@ -320,6 +465,8 @@ def vormerkungen_klaeren(journal, b: dict, heute: date, toleranz: float) -> Klae
 
     basis = konto.get("kassenbasis") or {}
     verbraucht = {i for e in konto.get("buchungen_ohne_buchbezug", []) for ids in (e.get("belege") or {}).values() for i in ids}
+    verbraucht |= set(konto.get("dividende_erwartet_belege", []))
+    erwartet_klaeren(journal, konto, heute, toleranz, cfg["frist"], k, verbraucht)   # vor den „vermutet“-Übernahmen
     for e in konto.get("buchungen_ohne_buchbezug", []):
         if "von" not in e:
             continue                                     # ältere Einträge ohne Zeitfenster bleiben unverändert
@@ -372,7 +519,7 @@ def stopptext(k: Klaerung, nicht_verbuchbar: list[str]) -> str | None:
     stopp = dict(k.stopp)
     if nicht_verbuchbar:
         stopp[KAT_NICHT_VERBUCHBAR] = nicht_verbuchbar
-    for kat in (KAT_ABWEICHUNG, KAT_FRIST, KAT_NICHT_VERBUCHBAR):
+    for kat in (KAT_ABWEICHUNG, KAT_ERWARTET_ABWEICHUNG, KAT_FRIST, KAT_ERWARTET_FRIST, KAT_NICHT_VERBUCHBAR):
         if kat in stopp:
             eintraege = [e for liste in stopp.values() for e in liste]
             return f"{kat} – Tageslauf gestoppt: " + "; ".join(eintraege)
@@ -388,7 +535,8 @@ def dividenden_klaeren(journal, b: dict, flex, fx: dict[str, float], heute: date
     nicht_verbuchbar: list[str] = []
     bargeld = getattr(flex, "bargeld", None) if flex is not None else None
     if bargeld is None:
-        if journal.zustand("_konto").get("dividende_vormerkungen"):
+        konto_v = journal.zustand("_konto")
+        if konto_v.get("dividende_vormerkungen") or konto_v.get("dividende_erwartet"):
             meldungen.append("Dividenden: Flex-Abfrage nicht eingerichtet – Vormerkungen bleiben offen")
     else:
         try:

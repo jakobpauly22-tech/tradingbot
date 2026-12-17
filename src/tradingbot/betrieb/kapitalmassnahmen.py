@@ -253,6 +253,7 @@ EINHEITEN: dict[str, dict[str, str]] = {
     # Kontozustand und Buchstopps: nur Beträge gesamt, Daten, Texte
     "konto_zustand": {s: "neutral" for s in ("kassenbasis", "festgehalten", "zinsbuchungen", "letzter_kassenabgleich", "aufgelaufene_zinsen", "zinsstand_tag",
                                              "aufgelaufene_dividenden", "tageszins", "dividende_vormerkungen", "dividende_abnahmen",
+                                             "dividende_erwartet", "dividende_erwartet_belege",
                                              "accrued_dividend_befund", "buchungen_ohne_buchbezug", "kennzahlen_passend",
                                              "split_quelle_flex")},
     # Split-Verhältnis aus Flex für die Aktienzahl (Jakob 12.11.2026, SPYI-Fall): je Beleg im Kontozustand
