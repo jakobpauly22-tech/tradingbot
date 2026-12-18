@@ -183,6 +183,13 @@ def test_ergebnis_vor_steuern_aus_jahresueberschuss_nvr_probe():
     assert f"ergebnis_vor_steuern_aus_jahresueberschuss@{ENDE}" in info["naeherung"]
 
 
+def test_ergebnis_vor_steuern_abgeleitet_ohne_wirkung_aufs_ebit_nicht_gekennzeichnet():
+    """MCD-Muster: EBIT aus OperatingIncomeLoss; die Ableitung des Ergebnisses vor Steuern ist dann keine EBIT-Näherung."""
+    t, info = _t(_firma(_dauer("OperatingIncomeLoss", 130), _dauer("IncomeTaxExpenseBenefit", 20)))
+    assert t["operatives_ergebnis"].iloc[0] == 130 and t["ergebnis_vor_steuern"].iloc[0] == 120
+    assert info["naeherung"] == []
+
+
 def test_ergebnis_vor_steuern_gemeldet_hat_vorrang():
     erst = _firma(_dauer("IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", 140),
                   _dauer("IncomeTaxExpenseBenefit", 30))
