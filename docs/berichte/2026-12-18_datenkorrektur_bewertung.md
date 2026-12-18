@@ -63,6 +63,9 @@ Erstellt am 18.12.2026. Der Plan wurde von Jakob am 18.12.2026 freigegeben, mit 
 
 ## 2. Handrechnung (Betrieb, Geschäftsjahr t, Marktwert 18.11.2026)
 
+**Abgenommen von Jakob am 18.12.2026:** Schulden, Zahlungsmittel, Jahresüberschuss und operatives Ergebnis von KO, VZ, XOM
+und AMZN gegen Alpha Vantage bestätigt. Die Datenkorrektur ist freigegeben, der Schalter ab 04.01.2027 bleibt.
+
 | Firma | Begriff (10-K vom) | Schulden langfr. vorher → nachher (Mio. USD) | EV vorher → nachher | EBIT/EV vorher → nachher |
 | --- | --- | --- | --- | --- |
 | KO | `LongTermDebtAndCapitalLeaseObligations` (20.02.2026) | 0 → 42.119 | 413,2 → 455,3 Mrd. | 3,33 % → 3,02 % |
@@ -171,8 +174,8 @@ Der Vorsprung kommt vor allem aus 2024 und 2022.
 - Kriterium (a) ist jetzt knapp bestanden (+0,14 Pp.). Wegen dieser Datenkorrektur wird nichts nachjustiert, und sie
   wurde unabhängig vom Ergebnis beschlossen.
 - Das Gesamturteil bleibt verfehlt, weil (b) verfehlt ist.
-- Ob das knapp bestandene (a) für die Entscheidung vom 02.11.2026 eine Rolle spielt, entscheidet Jakob. Ich schlage
-  nichts vor.
+- **Entscheidung Jakob 18.12.2026:** (a) knapp bestanden, Gesamturteil weiter verfehlt. Die Entscheidung vom
+  02.12. bleibt: Die Fundamental-Engine geht als Merkmal in die Kombination ein, nicht als Stockpicker.
 
 ## 5. Probe: Auswahl der Fundamental-Bücher zum 04.01.2027
 
@@ -243,9 +246,10 @@ Unverändert bleiben die Käufe CASY und TEL und der Verkauf von J.
 - Nichts geändert; Ursache und Behebung sind ein eigener Plan (Befund 19, `betrieb/universum_betrieb.py`). **Entscheidung
   Jakob, vor dem 04.01.2027.**
 
-## 7. Offen bei Jakob
+## 7. Entscheidungen Jakob (18.12.2026) und Offenes
 
-1. Befund Abschnitt 6 (Universum des Betriebs) vor dem 04.01.2027.
-2. Ob die Prognose-Engine auf dem neuen c3-Cache (`…_bewertung`) lernt. Sie nutzt dieselbe Bewertung wie der Betrieb ab
-   04.01.2027.
-3. Kontrolle am 04.01.2027: Wirkt die Korrektur zusammen mit Marktwert und EQ_OFFER im ersten echten Lauf?
+1. Datenkorrektur freigegeben, Schalter ab 04.01.2027; Handrechnung abgenommen (Abschnitt 2).
+2. c3 mit Korrektur: (a) knapp bestanden, Gesamturteil verfehlt, Entscheidung vom 02.12. bleibt (Abschnitt 4).
+3. Die Prognose-Engine lernt auf den korrigierten Scores (`docs/PROGNOSE.md`, Nachtrag 18.12.2026).
+4. Befund Abschnitt 6 (Universum des Betriebs, MOS doppelt, JCP-Format): erster Punkt am Montag, 21.12.2026.
+5. Kontrolle am 04.01.2027: Wirkt die Korrektur zusammen mit Marktwert und EQ_OFFER im ersten echten Lauf?

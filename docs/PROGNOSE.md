@@ -213,3 +213,12 @@ Prognosen dazu werden später aus genau diesem Schnappschuss gerechnet, sobald P
 
 Reihenfolge: S (vor dem 04.01.2027) → 1 → 2 → 1b → 3 → 4. Nur S hat einen Termin; 1, 2 und 1b laufen danach ohne
 Termindruck.
+
+## Nachtrag 18.12.2026: Trainingsdaten auf den korrigierten Scores (Entscheidung Jakob)
+
+Die Prognose-Engine lernt auf dem Cache `fundamental/scores_eq_offer_marktwert_roh_bewertung` (c3 mit Datenkorrektur
+Bewertung, Git 8acdea4, `docs/berichte/2026-12-18_datenkorrektur_bewertung.md`) statt auf `scores_eq_offer_marktwert_roh`.
+Das gilt überall, wo oben „c3-Cache“ steht (Bestandsaufnahme, Merkmale 1, 2 und 5, Daten und Phase 1). **Begründung:**
+Datenfehler behoben (langfristige Schulden als 0, fehlende Zins- und Vorsteuerbegriffe, AMZN-Geschäftsjahr aus
+10-Q-Werten), bevor Phase 2 gelaufen ist. Es gibt noch kein geschätztes Modell und keine Vorab-Festlegung, die sich damit
+ändert. Der Betrieb rechnet ab 04.01.2027 mit derselben Korrektur, Training und Vorwärtsprotokoll passen also zusammen.
