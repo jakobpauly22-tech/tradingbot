@@ -11,7 +11,7 @@ import pytest
 from tradingbot.betrieb import universum_betrieb as ub
 from tradingbot.daten.kursstatus import UniversumVerschoben
 from tradingbot.daten.sp500_nachbau import pruefe_zuordnung
-from tradingbot.daten.universum import betriebskorrekturen_anwenden
+from tradingbot.daten.universum import betriebskorrekturen_anwenden, mitglieder_am
 
 
 def _uni(zeilen):
@@ -245,3 +245,35 @@ def test_an_abdeckung_gescheitertes_neues_mitglied_wird_erneut_geprueft(betrieb_
 def test_erneut_pruefen_nur_bei_abdeckung_und_in_den_ersten_30_tagen(grund, heute, erwartet):
     assert ub.erneut_pruefen({"gueltig": "False", "grund": grund}, "2026-12-02", heute) is erwartet
     assert ub.erneut_pruefen({"gueltig": "True", "grund": ""}, "2026-12-02", heute) is False
+
+
+# --- Reparatur 18.12.2026: JCP-Format, angekündigter Abgang (MOS) -------------------------------------------------------
+def test_uebernahme_jcp_trotz_formatwechsel_des_tickers():
+    """kursstatus.csv führt „JCP |“ (Wikipedia bis Oktober 2026), der Betriebsstand „JCP“: Übernahme über den bereinigten
+    Ticker und die CIK, Ticker im Status ist der des Betriebsstands (sonst hält pruefe_zuordnung an)."""
+    basis = _basis([(0, "JCP |", "", "2013-12-02", "", False)])
+    u = _uni([("JCP", "JCPenney", None, "2013-12-02", 1166126)])
+    s, meldungen = ub.ordne_basis_zu(u, basis, {0: 1166126})
+    assert list(s.index) == [0] and s.at[0, "ticker"] == "JCP" and s.at[0, "herkunft"] == "uebernommen"
+    assert "JCP | –…2013-12-02 → JCP –…2013-12-02" in meldungen[0]
+    pruefe_zuordnung(u, s)
+
+
+def test_jcp_mit_anderer_cik_bleibt_laut():
+    basis = _basis([(0, "JCP |", "", "2013-12-02", "", False)])
+    with pytest.raises(UniversumVerschoben, match="0 passende"):
+        ub.ordne_basis_zu(_uni([("JCP", "JCPenney", None, "2013-12-02", 999)]), basis, {0: 1166126})
+
+
+def test_mos_mit_angekuendigtem_abgang_eindeutig_zugeordnet_und_bis_21_12_mitglied():
+    """Statuszeile MOS 2011-09-23…heute, Betriebsstand MOS 2011-09-23…2026-12-21 (eine Zeile, Reparatur in
+    daten.universum.mitgliedschaften): genau ein Treffer; Wächter ohne Doppel vor und nach dem 21.12."""
+    basis = _basis([(0, "MOS", "2011-09-23", "", "MOS", True)])
+    u = _uni([("MOS", "Mosaic Company (The)", "2011-09-23", "2026-12-21", 1285785),
+              ("ROIV", "Roivant Sciences", "2026-12-21", None, 1635088)])
+    s, _ = ub.ordne_basis_zu(u, basis, {0: 1285785})
+    assert list(s.index) == [0]
+    status = pd.concat([s, pd.DataFrame([{"ticker": "ROIV", "gueltig": True}], index=[1])])
+    assert ub.pruefe_betriebsstand(u, status, "2026-12-18", gattungen={}) == []
+    assert set(mitglieder_am(u, "2026-12-18").ticker) == {"MOS"}
+    assert set(mitglieder_am(u, "2026-12-21").ticker) == {"ROIV"}

@@ -120,6 +120,9 @@ Parameter in `config/fundamental.yaml`, vor dem ersten Backtest festgelegt, nich
   - Der Betrieb hat einen eigenen Stand (`lade_universum(stand="betrieb")`, `betrieb/universum_betrieb.py`).
   - `kursstatus.csv` wird nur über den Schlüssel (Ticker, von, bis) zugeordnet (`daten/kursstatus.py`), nie über
     die Zeilennummer.
+  - Reparatur 18.12.2026: Angekündigte Indexwechsel gelten erst ab ihrem Datum, ohne doppelte Mitgliedschaft
+    (`daten.universum.offene_abgaenge`). Ticker werden bereinigt („JCP |“ = „JCP“). Formatänderungen der
+    Wikipedia-Tabellen führen zu `TabelleUnerwartet` statt zu stillem Verlust.
 - **K1 Vollmachtsformulare (07.12.2026):** Erstmeldungen aus der Schedule-14A/14C-Familie (auch „/A“) gehen nicht in
   die Jahreswerte ein (`kennzahlen.ist_vollmachtsformular`), sofort wirksam; bis 2024 ohne Wirkung (`docs/FUNDAMENTAL.md`).
 - **Datenkorrektur Bewertung (18.12.2026):** erweiterte Schulden- und Zinsbegriffe, Zinssaldo und Ergebnis vor Steuern als

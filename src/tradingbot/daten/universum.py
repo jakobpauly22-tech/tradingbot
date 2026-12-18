@@ -102,34 +102,116 @@ def lade_wikipedia(max_alter: timedelta = timedelta(days=7), ordner: Path | None
                                   "wikipedia_historie": stand_hist.isoformat(timespec="seconds")}
 
 
+class TabelleUnerwartet(DatenFehler):
+    """Die Wikipedia-Tabelle hat eine Form, die sich nicht ohne Verlust lesen lässt (fehlende Spalte, Zeile mit Ticker
+    ohne lesbares Datum); nie still übergangen (Reparatur Universum des Betriebs, 18.12.2026)."""
+
+
+_FUSSNOTE = re.compile(r"\[[^\]]*\]")
+
+
+def ticker_bereinigen(wert):
+    """Ticker ohne Formatreste der Wikipedia-Tabelle: Fußnoten wie „[a]“, geschützte Leerzeichen, Leerzeichen und „|“ an
+    den Rändern (Anlass: früher „JCP |“, seit Dezember 2026 „JCP“). Fehlend bleibt fehlend (None)."""
+    if wert is None or (not isinstance(wert, str) and pd.isna(wert)):
+        return None
+    t = _FUSSNOTE.sub("", str(wert)).replace("\u00a0", " ").strip().strip("|").strip()
+    return t or None
+
+
 def aktuelle_mitglieder(tabelle: pd.DataFrame) -> pd.DataFrame:
+    """Heutige Liste → ticker, name, sektor, aufgenommen, cik. Fehlt eine Spalte oder ein Ticker → TabelleUnerwartet."""
     t = tabelle.rename(columns={"Symbol": "ticker", "Security": "name", "Date added": "aufgenommen", "CIK": "cik",
                                 "GICS Sector": "sektor"})
+    fehlend = [c for c in ("ticker", "name", "sektor", "aufgenommen", "cik") if c not in t.columns]
+    if fehlend:
+        raise TabelleUnerwartet(f"Wikipedia, heutige Liste: Spalten {fehlend} fehlen (vorhanden: {list(tabelle.columns)})")
+    t["ticker"] = t["ticker"].map(ticker_bereinigen)
+    if t["ticker"].isna().any():
+        raise TabelleUnerwartet(f"Wikipedia, heutige Liste: {int(t['ticker'].isna().sum())} Zeilen ohne Ticker")
     t["aufgenommen"] = pd.to_datetime(t["aufgenommen"], errors="coerce")
     t["cik"] = pd.to_numeric(t["cik"], errors="coerce").astype("Int64")
     return t[["ticker", "name", "sektor", "aufgenommen", "cik"]]
 
 
+_HISTORIE_KOPF = ("effective date", "added", "added", "removed", "removed", "reason")
+
+
 def aenderungen_normalisieren(tabelle: pd.DataFrame) -> pd.DataFrame:
-    """Wikipedia-Tabelle (zweizeiliger Kopf) → datum, zugang_ticker, zugang_name, abgang_ticker, abgang_name, grund."""
+    """Wikipedia-Tabelle (zweizeiliger Kopf) → datum, zugang_ticker, zugang_name, abgang_ticker, abgang_name, grund.
+
+    Seit 18.12.2026 laut statt still: Weicht die obere Kopfzeile ab (Spalten verschoben) oder hat eine Zeile mit Ticker
+    kein lesbares Datum, gibt es TabelleUnerwartet (vorher fiel eine solche Zeile still weg). Ticker werden bereinigt
+    (ticker_bereinigen)."""
     t = tabelle.copy()
+    if isinstance(t.columns, pd.MultiIndex):
+        kopf = tuple(str(c[0]).strip().lower() for c in t.columns)[: len(_HISTORIE_KOPF)]
+        if kopf != _HISTORIE_KOPF:
+            raise TabelleUnerwartet(f"Wikipedia, Änderungstabelle: Kopf {kopf} statt {_HISTORIE_KOPF}")
+    if len(t.columns) not in (6, 7):
+        raise TabelleUnerwartet(f"Wikipedia, Änderungstabelle: {len(t.columns)} Spalten statt 6 oder 7")
     t.columns = ["datum", "zugang_ticker", "zugang_name", "abgang_ticker", "abgang_name", "grund", "refs"][: len(t.columns)]
+    roh = t["datum"]
     t["datum"] = pd.to_datetime(t["datum"], format="mixed", errors="coerce")
     for spalte in ("zugang_ticker", "abgang_ticker"):
-        t[spalte] = t[spalte].where(t[spalte].notna(), None)
+        t[spalte] = t[spalte].map(ticker_bereinigen)
+    ohne_datum = t[t["datum"].isna() & (t["zugang_ticker"].notna() | t["abgang_ticker"].notna())]
+    if len(ohne_datum):
+        beispiele = ", ".join(f"{roh[i]!r} ({t.at[i, 'zugang_ticker'] or '–'}/{t.at[i, 'abgang_ticker'] or '–'})" for i in ohne_datum.index[:3])
+        raise TabelleUnerwartet(f"Wikipedia, Änderungstabelle: {len(ohne_datum)} Zeilen mit Ticker ohne lesbares Datum ({beispiele})")
     return t.drop(columns=[c for c in ["refs"] if c in t.columns]).dropna(subset=["datum"]).sort_values("datum").reset_index(drop=True)
 
 
 # --- Mitgliedschaften --------------------------------------------------------------------------
-def mitgliedschaften(aktuell: pd.DataFrame, aenderungen: pd.DataFrame, sec_namen: pd.DataFrame | None = None) -> pd.DataFrame:
+NACHLAUF_TAGE = 7
+
+
+def _stand_tag(stand) -> pd.Timestamp:
+    """Kalendertag des Abrufs ohne Zeitzone (der Abruf steht in UTC, z. B. „2026-12-17T21:22:10+00:00“)."""
+    t = pd.Timestamp(stand)
+    return (t.tz_convert(None) if t.tzinfo else t).normalize()
+
+
+def offene_abgaenge(aktuell: pd.DataFrame, aenderungen: pd.DataFrame, stand) -> dict[str, tuple]:
+    """Abgänge, die die heutige Liste noch nicht nachvollzogen hat (Reparatur 18.12.2026, Anlass MOS und ARE: Abgang zum
+    21.12.2026 am 16.12. angekündigt, beide stehen bis dahin in der heutigen Liste).
+
+    Ein Abgang zählt dazu, wenn (1) sein Datum nach `stand` − NACHLAUF_TAGE liegt (angekündigt, oder die Liste hinkt
+    wenige Tage hinterher), (2) derselbe Ticker genau einmal in der heutigen Liste steht, mit ähnlichem Namen, und
+    (3) es zu diesem Ticker keinen Zugang am selben Tag oder später gibt. Ältere Fälle bleiben wie bisher zwei Zeilen
+    und fallen im Wächter laut auf. Gibt Ticker → (datum, name, grund) zurück."""
+    if stand is None:
+        return {}
+    grenze = _stand_tag(stand) - pd.Timedelta(days=NACHLAUF_TAGE)
+    heute = aktuell.groupby("ticker")["name"].apply(list).to_dict()
+    ergebnis: dict[str, tuple] = {}
+    for r in aenderungen.itertuples():
+        if not isinstance(r.abgang_ticker, str) or r.datum <= grenze:
+            continue
+        namen = heute.get(r.abgang_ticker, [])
+        spaeter_zugang = ((aenderungen["zugang_ticker"] == r.abgang_ticker) & (aenderungen["datum"] >= r.datum)).any()
+        if len(namen) == 1 and _aehnlich(r.abgang_name, namen[0]) and not spaeter_zugang and r.abgang_ticker not in ergebnis:
+            ergebnis[r.abgang_ticker] = (r.datum, r.abgang_name, r.grund)
+    return ergebnis
+
+
+def mitgliedschaften(aktuell: pd.DataFrame, aenderungen: pd.DataFrame, sec_namen: pd.DataFrame | None = None,
+                     stand=None) -> pd.DataFrame:
     """Mitgliedschaftsintervalle [von, bis) je Unternehmen; bis = NaT heißt heute noch Mitglied.
 
     Zusammenführung in drei Stufen: (1) gleicher Ticker; (2) heutige Mitglieder: Zugang am Aufnahmedatum der
     heutigen Liste; (3) gleiche CIK laut SEC-Namensverzeichnis (enthält frühere Namen, z.B. Tesoro → Andeavor),
     sonst ähnlicher Name. Ohne `sec_namen` entfällt die CIK-Stufe.
 
+    `stand` (Abruf der heutigen Liste, Reparatur 18.12.2026): Abgänge, die die heutige Liste noch nicht nachvollzogen hat
+    (offene_abgaenge, vor allem angekündigte mit Datum in der Zukunft), beenden die Mitgliedschaft des heutigen Eintrags
+    zum Abgangsdatum, statt eine zweite Zeile zu erzeugen. Angekündigte Zugänge sind Mitgliedschaften ab ihrem Datum.
+    Ohne `stand` wie bisher (eingefrorener Stand, Werkzeuge).
+
     Spalten: ticker (zuletzt), ticker_frueher, name, von, bis, cik (falls aus der heutigen Liste), grund_abgang, hinweis.
     """
+    offen_ab = offene_abgaenge(aktuell, aenderungen, stand)
+    stand_tag = None if stand is None else _stand_tag(stand)
     cache_cik: dict[str, set[int]] = {}
 
     def ciks(name) -> set[int]:
@@ -146,7 +228,8 @@ def mitgliedschaften(aktuell: pd.DataFrame, aenderungen: pd.DataFrame, sec_namen
         return bool(ziel & ciks(name_a))
 
     zugaenge = [(r.datum, r.zugang_ticker, r.zugang_name) for r in aenderungen.itertuples() if isinstance(r.zugang_ticker, str)]
-    abgaenge = [(r.datum, r.abgang_ticker, r.abgang_name, r.grund) for r in aenderungen.itertuples() if isinstance(r.abgang_ticker, str)]
+    abgaenge = [(r.datum, r.abgang_ticker, r.abgang_name, r.grund) for r in aenderungen.itertuples() if isinstance(r.abgang_ticker, str)
+                and not (r.abgang_ticker in offen_ab and offen_ab[r.abgang_ticker][0] == r.datum)]
     offen: dict[str, list] = {}       # ticker -> offene Zugänge (datum, name)
     intervalle = []
 
@@ -189,8 +272,14 @@ def mitgliedschaften(aktuell: pd.DataFrame, aenderungen: pd.DataFrame, sec_namen
             von = pd.NaT
             hinweis = (f"Aufnahmedatum {r.aufgenommen.date()} nicht durch Änderungstabelle belegt; Mitglied seit vor Beginn angenommen"
                        if pd.notna(r.aufgenommen) else "Zugangsdatum unbekannt")
-        intervalle.append({"ticker": r.ticker, "ticker_frueher": frueher, "name": r.name, "von": von, "bis": pd.NaT,
-                           "cik": r.cik, "grund_abgang": None, "hinweis": hinweis})
+        bis, grund = pd.NaT, None
+        if r.ticker in offen_ab:
+            bis, _, grund = offen_ab[r.ticker]
+            art = "angekündigt" if stand_tag is not None and bis > stand_tag else "laut Änderungstabelle"
+            vermerk = f"Abgang zum {bis.date()} {art}; heutige Liste (Stand {stand_tag.date()}) führt den Titel noch"
+            hinweis = f"{hinweis}; {vermerk}" if hinweis else vermerk
+        intervalle.append({"ticker": r.ticker, "ticker_frueher": frueher, "name": r.name, "von": von, "bis": bis,
+                           "cik": r.cik, "grund_abgang": grund, "hinweis": hinweis})
 
     # Abgänge ohne Zugang: Tickerwechsel während der Mitgliedschaft (Zugang unter anderem Ticker, ähnlicher Name)
     for datum, ticker, name, grund in abgang_ohne_zugang:
@@ -204,8 +293,10 @@ def mitgliedschaften(aktuell: pd.DataFrame, aenderungen: pd.DataFrame, sec_namen
             intervalle.append({"ticker": ticker, "ticker_frueher": None, "name": name, "von": pd.NaT, "bis": datum,
                                "grund_abgang": grund, "hinweis": "Zugangsdatum unbekannt (vor Beginn der Historie oder Tickerwechsel)"})
     for datum, ticker, name in zugang_ohne_abgang:
+        hinweis = (f"Zugang zum {datum.date()} angekündigt, noch nicht in der heutigen Liste"
+                   if stand_tag is not None and datum > stand_tag else "Zugang ohne Abgang, aber nicht in der heutigen Liste")
         intervalle.append({"ticker": ticker, "ticker_frueher": None, "name": name, "von": datum, "bis": pd.NaT,
-                           "grund_abgang": None, "hinweis": "Zugang ohne Abgang, aber nicht in der heutigen Liste"})
+                           "grund_abgang": None, "hinweis": hinweis})
 
     tabelle = pd.DataFrame(intervalle)
     if "cik" not in tabelle:
@@ -268,7 +359,7 @@ def lade_mitgliedschaften(ordner: Path | None = None) -> tuple[pd.DataFrame, dic
     from tradingbot.konfiguration import lade_konfiguration
 
     aktuell, aenderungen, stand = lade_wikipedia(ordner=ordner)
-    intervalle = mitgliedschaften(aktuell, aenderungen, lade_sec_namen())
+    intervalle = mitgliedschaften(aktuell, aenderungen, lade_sec_namen(), stand=stand["wikipedia_aktuell"])
     korrekturen = lade_konfiguration("universum_korrekturen").get("korrekturen", [])
     return korrekturen_anwenden(intervalle, korrekturen), {**stand, "korrekturen": len(korrekturen)}
 

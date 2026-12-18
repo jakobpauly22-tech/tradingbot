@@ -13,7 +13,10 @@ laufenden Stand mit echten Indexwechseln (z. B. KVUE → OKTA am 30.10.2026) und
   1. gleicher Schlüssel (Ticker, von, bis) → übernommen;
   2. sonst Übernahme über Ticker und CIK (Jakob 18.11.2026): genau eine Betriebszeile mit gleichem Ticker, gleicher CIK
      und überlappendem Zeitraum; jede solche Übernahme steht mit altem und neuem Schlüssel in den Meldungen; kein oder
-     mehr als ein Treffer → laut (UniversumVerschoben).
+     mehr als ein Treffer → laut (UniversumVerschoben). Seit 18.12.2026 wird der Ticker dabei bereinigt verglichen
+     (daten.universum.ticker_bereinigen; Anlass „JCP |“ in kursstatus.csv, „JCP“ bei Wikipedia seit Dezember 2026).
+  Angekündigte Indexwechsel (Abgang mit Datum in der Zukunft, Titel noch in der heutigen Liste) beenden die heutige
+  Mitgliedschaft zum Abgangsdatum (daten.universum.offene_abgaenge, Anlass MOS und ARE zum 21.12.2026).
   Mitgliedschaften des Betriebs ab 2012 ohne Statuszeile sind neue Mitglieder (Variante a, Jakob 17.11.2026): Prüfung
   wie tools/kurse_universum.py (daten.kursquellen.pruefe_mitgliedschaft, inklusive Namensabgleich), Ergebnis in
   `kursstatus_neu.csv`; besteht sie nicht, bleibt der Titel mit Meldung außen vor.
@@ -31,6 +34,7 @@ from pathlib import Path
 import pandas as pd
 
 from tradingbot.daten.kursstatus import UniversumVerschoben, lies_kursstatus, schluessel, tag_text
+from tradingbot.daten.universum import ticker_bereinigen
 
 MARKE = "UEBERNAHME.json"
 SEITEN = ("wikipedia_aktuell.html.gz", "wikipedia_historie.html.gz")
@@ -153,8 +157,9 @@ def ordne_basis_zu(universum: pd.DataFrame, basis: pd.DataFrame, cik_je_basiszei
             continue
         r = basis.loc[i]
         cik = cik_je_basiszeile.get(int(r["index"]))
-        kandidaten = [nr for nr, z in universum.iterrows()
-                      if nr not in belegt and str(z["ticker"]) == str(r["ticker"]) and cik is not None and pd.notna(z["cik"])
+        kandidaten = [nr for nr, z in universum.iterrows()       # Ticker bereinigt verglichen („JCP |“ = „JCP“, 18.12.2026)
+                      if nr not in belegt and ticker_bereinigen(z["ticker"]) == ticker_bereinigen(r["ticker"])
+                      and cik is not None and pd.notna(z["cik"])
                       and int(z["cik"]) == int(cik) and _ueberlappt(r["von"], r["bis"], z["von"], z["bis"])]
         if len(kandidaten) != 1:
             raise UniversumVerschoben(f"Statuszeile {k} (CIK {cik}): {len(kandidaten)} passende Mitgliedschaften im Betriebsstand "
@@ -162,12 +167,14 @@ def ordne_basis_zu(universum: pd.DataFrame, basis: pd.DataFrame, cik_je_basiszei
         nr = kandidaten[0]
         zuordnung[i] = nr
         belegt.add(nr)
+        neuer_ticker = f"{s_uni[nr][0]} " if s_uni[nr][0] != k[0] else ""
         meldungen.append(f"Kursstatus übernommen über Ticker und CIK: {k[0]} {k[1] or '–'}…{k[2] or 'heute'} → "
-                         f"{s_uni[nr][1] or '–'}…{s_uni[nr][2] or 'heute'}")
+                         f"{neuer_ticker}{s_uni[nr][1] or '–'}…{s_uni[nr][2] or 'heute'}")
     aus = basis.rename(columns={"index": "index_csv"}).copy()
     aus["herkunft"] = ["basis" if i in exakt else "uebernommen" for i in aus.index]
     for spalte in ("von", "bis"):                          # Schlüssel des Betriebsstands, damit der Wächter passt
         aus[spalte] = [tag_text(universum.at[zuordnung[i], spalte]) or float("nan") for i in aus.index]
+    aus["ticker"] = [str(universum.at[zuordnung[i], "ticker"]) for i in aus.index]
     aus.index = pd.Index([zuordnung[i] for i in aus.index], name="index").astype(universum.index.dtype)
     return aus, meldungen
 

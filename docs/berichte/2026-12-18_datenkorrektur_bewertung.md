@@ -252,4 +252,17 @@ Unverändert bleiben die Käufe CASY und TEL und der Verkauf von J.
 2. c3 mit Korrektur: (a) knapp bestanden, Gesamturteil verfehlt, Entscheidung vom 02.12. bleibt (Abschnitt 4).
 3. Die Prognose-Engine lernt auf den korrigierten Scores (`docs/PROGNOSE.md`, Nachtrag 18.12.2026).
 4. Befund Abschnitt 6 (Universum des Betriebs, MOS doppelt, JCP-Format): erster Punkt am Montag, 21.12.2026.
+   - **Nachtrag 18.12.2026, behoben:**
+     - **Ursache MOS:** Die heutige Liste führt MOS bis zum Wechsel weiter, die Änderungstabelle schließt die
+       Mitgliedschaft schon zum 21.12. Daraus wurden zwei Zeilen. ARE war genauso doppelt.
+     - **Behebung MOS:** Ein Abgang, den die heutige Liste noch nicht nachvollzogen hat, beendet jetzt die heutige
+       Mitgliedschaft. Bedingungen: angekündigt oder höchstens 7 Tage alt, gleicher Ticker, ähnlicher Name, kein späterer
+       Zugang (`daten.universum.offene_abgaenge`). Ältere Fälle bleiben laut.
+     - **Ursache und Behebung JCP:** Die Statuszeile „JCP |“ wird über den bereinigten Ticker und die CIK übernommen
+       (`ticker_bereinigen`).
+     - **Formatänderungen:** Eine Zeile mit Ticker ohne lesbares Datum, ein verschobener Kopf oder eine fehlende Spalte
+       führt zu `TabelleUnerwartet` und wird nicht mehr still verworfen.
+     - **Probe (Kopie, ohne Fenster, Abruf 17.12.2026):** Die Liste aktualisiert sich wieder. Am 18.12., 20.12., 21.12. und
+       04.01. sind es je 503 Mitglieder. MOS und ARE gehören bis 20.12. dazu, ab 21.12. LNG und ROIV. SN und RKT sind
+       enthalten, der Wächter hat keinen Befund.
 5. Kontrolle am 04.01.2027: Wirkt die Korrektur zusammen mit Marktwert und EQ_OFFER im ersten echten Lauf?
