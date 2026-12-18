@@ -23,8 +23,8 @@ from tradingbot.daten.sec import cik10, kennzahl_jahreswerte, reihe_bekannt_ab, 
 from tradingbot.daten.sp500_nachbau import ciks_der_zeile, firmen_schluessel, lade_firmendaten
 from tradingbot.daten.universum import lade_sic_historien, lade_universum, mitglieder_am, sic_am
 from tradingbot.daten.kapitalmassnahmen_historie import ereignisse_mit_flex, lade_ereignisse
-from tradingbot.engines.fundamental.aktienzahl import (korrektur_aktiv, lade_aktienfakten, marktwert_korrektur_aktiv, signal_alt_neu,
-                                                       vergleich_fuer_abschluesse)
+from tradingbot.engines.fundamental.aktienzahl import (bewertung_korrektur_aktiv, korrektur_aktiv, lade_aktienfakten,
+                                                       marktwert_korrektur_aktiv, signal_alt_neu, vergleich_fuer_abschluesse)
 from tradingbot.engines.fundamental.filter import anwenden as filter_anwenden
 from tradingbot.engines.fundamental.filter import piotroski_fuer_filter
 from tradingbot.engines.fundamental.gesamtscore import gesamtscore
@@ -150,6 +150,8 @@ def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list
     eq_korrektur = korrektur_aktiv(tag, konfig)          # Datenkorrektur EQ_OFFER ab 04.01.2027 (Jakob 13.11.2026)
     mw_korrektur = marktwert_korrektur_aktiv(tag, konfig)  # Datenkorrektur Marktwert ab 04.01.2027 (Jakob 13.11.2026)
     max_alter = (konfig.get("marktwert_korrektur") or {}).get("aktien_max_alter_monate", 15)
+    bw_korrektur = bewertung_korrektur_aktiv(tag, konfig)  # Datenkorrektur Bewertung ab 04.01.2027 (Jakob 18.12.2026)
+    bw_konfig = konfig.get("bewertung_korrektur") if bw_korrektur else None
     ereignisse = lade_ereignisse()
     schwelle = Fehlerschwelle("Betrieb: Fundamental-Bewertung je Firma")
     sec_info = {"firmen": [], "veraltet": []}            # SEC-Meldungen im Tageslauf (Schritt 3, betrieb/secmeldungen.py)
@@ -166,14 +168,14 @@ def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list
             from tradingbot.betrieb.secmeldungen import neueste_meldung
             sec_info["firmen"].append({"firma": firma, "symbol": symbol_je_firma.get(firma), "ciks": [int(c) for c in ciks_der_zeile(zeile)],
                                        "neueste": None if (nm := neueste_meldung(erst)) is None else str(nm.date())})
-            werte = jahreswerte_firma(erst, kennzahlen)
+            werte = jahreswerte_firma(erst, kennzahlen, korrektur=bw_konfig)
             kurse = daten.kurse[firma]
             if splits_flex and symbol_je_firma.get(firma) in splits_flex:
                 kurse = split_ereignisse_ergaenzen(kurse, splits_flex[symbol_je_firma[firma]])
             a = kennzahl_jahreswerte(erst, kennzahlen["aktien_ausstehend"], "2100-01-01") if len(erst) else pd.DataFrame()
             # sechste Datenkorrektur (24.11.2026): bei gleichem filed eindeutig, Zuordnung über den Stichtag
             aktien = reihe_bekannt_ab(a, aktien_splitbereinigt(a["wert"], kurse["split"])) if len(a) else pd.Series(dtype=float)
-            t, info = abschluesse_am(werte, tag, aktualitaet_monate=aktualitaet)
+            t, info = abschluesse_am(werte, tag, aktualitaet_monate=aktualitaet, korrektur=bw_korrektur)
             if t.empty or info["veraltet"]:
                 sec_info["veraltet"].append(symbol_je_firma.get(firma) or firma)
                 schwelle.zaehle(None)
@@ -217,6 +219,10 @@ def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list
                            "marktwert_grund_neu": mk["grund"], "marktwert_korrekturfaktor": mk["korrektur"],
                            "marktwert_ungeklaert": len(mk["ungeklaert"]) > 0, "marktwert_korrektur_aktiv": mw_korrektur,
                            "bekannt_ab": bekannt.min() if len(bekannt) else None})
+            if bw_korrektur:                     # Spalten erst ab dem Stichtag (versiegelter Vergleich bleibt bis dahin gleich)
+                zeilen[-1].update({"bewertung_korrektur_aktiv": True,
+                                   "ebit_naeherung": ";".join(n.split("@")[0] for n in info["naeherung"]
+                                                              if n.endswith(f"@{ende_t.date()}")) or None})
         except Exception as f:  # zählt gegen die Fehlerschwelle
             fehler = f"{firma}: {type(f).__name__} {str(f)[:60]}"
         schwelle.zaehle(fehler)

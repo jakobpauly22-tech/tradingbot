@@ -91,6 +91,45 @@ marktwert_korrektur:
   ab: 2027-01-04                       # Betrieb: erster Rebalancing-Stichtag Januar 2027 (bis dahin nur mitgerechnet und angezeigt)
   aktien_max_alter_monate: 15
 
+# Datenkorrektur Bewertung (Plan freigegeben von Jakob 18.12.2026, docs/FUNDAMENTAL.md; Grundlage
+# docs/berichte/2026-12-17_diagnose_vollstaendigkeit.md). Die Listen in `kennzahlen` bleiben unverändert; mit der Korrektur
+# werden die Begriffe hier hinten angehängt (feste Rangfolge). Keine neue Variante; übernommen unabhängig vom Ergebnis.
+# Code: engines/fundamental/kennzahlen.py (jahreswerte_firma, abschluesse_am mit korrektur=...).
+bewertung_korrektur:
+  ab: 2027-01-04                       # Betrieb: erster Rebalancing-Stichtag Januar 2027 (Auswahl A/B und Fundamental-Veto)
+  zusaetzliche_konzepte:
+    langfristige_finanzschulden: [us-gaap:LongTermDebtAndCapitalLeaseObligations, us-gaap:LongTermNotesPayable,
+                                  us-gaap:ConvertibleLongTermNotesPayable, us-gaap:ConvertibleDebtNoncurrent,
+                                  us-gaap:SeniorLongTermNotes]
+    zinsaufwand: [us-gaap:InterestAndDebtExpense, us-gaap:InterestExpenseDebt, us-gaap:InterestExpenseOperating]
+  zusaetzliche_kennzahlen:
+    ertragsteuern:                     # Ergebnis vor Steuern fehlt → Jahresüberschuss + Ertragsteuern (Näherung, markiert)
+      art: dauer
+      einheit: USD
+      konzepte: [us-gaap:IncomeTaxExpenseBenefit]
+    zinssaldo:                         # kein Zinsaufwand → EBIT = Ergebnis vor Steuern − Zinssaldo (Näherung, markiert)
+      art: dauer
+      einheit: USD
+      konzepte: [us-gaap:InterestIncomeExpenseNet, us-gaap:InterestIncomeExpenseNonoperatingNet]
+  # Langfristige Finanzschulden ohne Begriff der Rangfolge: 0 nur, wenn die Firma im Jahr t (Bilanzstichtag) keinen dieser
+  # Begriffe mit einem Wert ungleich 0 meldet, auch keinen kurzfristigen (Jakob 18.12.2026); sonst „fehlt“.
+  meldet_schulden: [us-gaap:LongTermDebtNoncurrent, us-gaap:LongTermDebt, us-gaap:LongTermDebtAndCapitalLeaseObligations,
+                    us-gaap:LongTermNotesPayable, us-gaap:ConvertibleLongTermNotesPayable, us-gaap:ConvertibleDebtNoncurrent,
+                    us-gaap:SeniorLongTermNotes, us-gaap:LongTermDebtCurrent, us-gaap:DebtCurrent, us-gaap:ShortTermBorrowings,
+                    us-gaap:CommercialPaper, us-gaap:OtherShortTermBorrowings, us-gaap:ShortTermBankLoansAndNotesPayable,
+                    us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent,
+                    us-gaap:LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities,
+                    us-gaap:DebtAndCapitalLeaseObligations, us-gaap:DebtLongtermAndShorttermCombinedAmount,
+                    us-gaap:DebtInstrumentCarryingAmount, us-gaap:NotesPayable, us-gaap:NotesPayableCurrent,
+                    us-gaap:LongTermNotesAndLoans, us-gaap:SeniorNotes, us-gaap:SeniorNotesCurrent, us-gaap:ConvertibleNotesPayable,
+                    us-gaap:ConvertibleNotesPayableCurrent, us-gaap:ConvertibleDebtCurrent, us-gaap:SecuredDebt,
+                    us-gaap:UnsecuredDebt, us-gaap:OtherLongTermDebt, us-gaap:OtherLongTermDebtNoncurrent,
+                    us-gaap:OtherBorrowings, us-gaap:LoansPayable, us-gaap:LineOfCredit, us-gaap:LongTermLineOfCredit,
+                    us-gaap:FinanceLeaseLiability, us-gaap:FinanceLeaseLiabilityCurrent, us-gaap:FinanceLeaseLiabilityNoncurrent]
+  # Jahreswert (Dauer 350–380 Tage) nur aus diesen Formularen (auch „/A“) oder mit fp = FY (Ergebnismeldung im 8-K);
+  # 12-Monats-Werte aus 10-Q (AMZN) machen weder einen Wert noch ein Geschäftsjahr bekannt.
+  jahreswert_formulare: [10-K, 10-KT, 20-F, 40-F]
+
 # Rohkurse für c3 (Jakob 02.12.2026): Reihen ohne saubere Rohreihe bis zur Tresorgrenze, die im Neulauf mit Rückfall auf
 # Teil b gerechnet werden (gemeldet in den Rückfall-Listen); sie sperren c3 nicht. Nur auf Entscheidung von Jakob ergänzen.
 rohkurse_rueckfall_teil_b:

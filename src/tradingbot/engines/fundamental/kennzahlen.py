@@ -14,6 +14,14 @@ Ableitungen für Posten, die viele Firmen nicht einzeln melden (Abdeckungsprüfu
 Aktualität: Das letzte Geschäftsjahr muss höchstens 15 Monate vor dem Stichtag enden (config), sonst nicht bewertbar.
 Vollmachtsformulare (K1, Jakob 07.12.2026): Erstmeldungen aus Formularen der Schedule-14A- und 14C-Familie gehen nicht
 in die Jahreswerte ein (ist_vollmachtsformular).
+
+Datenkorrektur Bewertung (Jakob 18.12.2026, config `bewertung_korrektur`, nur mit `korrektur=`):
+- Begriffe für langfristige Schulden und Zinsaufwand hinten an die Listen angehängt (feste Rangfolge).
+- Ergebnis vor Steuern fehlt → Jahresüberschuss + Ertragsteuern (Näherung, markiert).
+- Kein Zinsaufwand → EBIT = Ergebnis vor Steuern − Zinssaldo (Näherung, markiert; negativer Saldo = Aufwand).
+- Langfristige Finanzschulden ohne Begriff der Rangfolge → 0 nur, wenn im Jahr kein Begriff aus `meldet_schulden` mit
+  Wert ≠ 0 vorliegt (auch kein kurzfristiger); sonst fehlen sie (kein EV, kein EBIT/EV).
+- Jahreswerte nur aus 10-K/10-KT/20-F/40-F (auch „/A“) oder mit fp = FY; 12-Monats-Werte aus 10-Q zählen nicht.
 """
 from __future__ import annotations
 
@@ -53,7 +61,32 @@ def zusammenlegen(erstmeldungen_je_cik: list[pd.DataFrame]) -> pd.DataFrame:
     return erstmeldungen(pd.concat(teile, ignore_index=True))
 
 
-def jahreswerte_firma(erst: pd.DataFrame, definitionen: dict) -> pd.DataFrame:
+MELDET_SCHULDEN = "meldet_schulden"         # interne Kennzahl der Datenkorrektur Bewertung: 1 = Schuldenbegriff ≠ 0 gemeldet
+
+
+def definitionen_mit_korrektur(definitionen: dict, korrektur: dict | None) -> dict:
+    """Kennzahl-Definitionen mit der Datenkorrektur Bewertung (Jakob 18.12.2026): zusätzliche Begriffe hinten an die
+    Listen, zusätzliche Kennzahlen (Ertragsteuern, Zinssaldo). Ohne `korrektur` unverändert."""
+    if not korrektur:
+        return definitionen
+    neu = {k: {**d, "konzepte": list(d["konzepte"])} for k, d in definitionen.items()}
+    for name, konzepte in (korrektur.get("zusaetzliche_konzepte") or {}).items():
+        neu[name]["konzepte"] += [k for k in konzepte if k not in neu[name]["konzepte"]]
+    for name, d in (korrektur.get("zusaetzliche_kennzahlen") or {}).items():
+        neu[name] = {**d, "konzepte": list(d["konzepte"])}
+    return neu
+
+
+def ist_jahreswert_formular(form: pd.Series, fp: pd.Series | None, formulare) -> pd.Series:
+    """Maske: Formular aus `formulare` (nach Abschneiden von „/A“) oder fp = FY (Datenkorrektur Bewertung, 18.12.2026)."""
+    grundform = form.fillna("").astype(str).str.strip().str.upper().str.replace(r"/A$", "", regex=True)
+    ok = grundform.isin([f.upper() for f in formulare])
+    if fp is not None:
+        ok |= fp.fillna("").astype(str).str.strip().str.upper().eq("FY")
+    return ok
+
+
+def jahreswerte_firma(erst: pd.DataFrame, definitionen: dict, *, korrektur: dict | None = None) -> pd.DataFrame:
     """Alle Jahreswerte einer Firma im Langformat: kennzahl, ende, wert, bekannt_ab, konzept, rang.
 
     Jeder Kandidatenbegriff wird einzeln aufgenommen (rang = Position in der Liste). Welcher Wert gilt, entscheidet erst
@@ -71,6 +104,10 @@ def jahreswerte_firma(erst: pd.DataFrame, definitionen: dict) -> pd.DataFrame:
     K1 (Jakob 07.12.2026): Erstmeldungen aus Vollmachtsformularen (ist_vollmachtsformular) werden vorher entfernt; sie
     machen weder einen Wert noch ein Geschäftsjahr bekannt. Bis 31.12.2024 gibt es keine solche Erstmeldung (Gegenprobe
     aller 782 Firmen im Entwicklungs-Cache), der Backtest bleibt unverändert.
+
+    `korrektur` (config `bewertung_korrektur`, Datenkorrektur Bewertung 18.12.2026): erweiterte Begriffe, Jahreswerte nur aus
+    Jahresformularen oder fp = FY, zusätzlich je Geschäftsjahresende die Zeilen `meldet_schulden` (je Begriff 1.0 bei Wert ≠ 0,
+    sonst 0.0), ausgewertet in abschluesse_am.
     """
     import numpy as np
 
@@ -91,6 +128,10 @@ def jahreswerte_firma(erst: pd.DataFrame, definitionen: dict) -> pd.DataFrame:
     mit_start = bekannt["start"].notna().to_numpy()
     tage = (bekannt["ende"] - bekannt["start"]).dt.days
     jahr = mit_start & tage.between(*JAHRESDAUER).to_numpy()                        # sec._ist_jahr
+    if korrektur and "form" in bekannt.columns:                                     # keine 12-Monats-Werte aus 10-Q
+        jahr &= ist_jahreswert_formular(bekannt["form"], bekannt["fp"] if "fp" in bekannt.columns else None,
+                                        korrektur.get("jahreswert_formulare", ["10-K", "10-KT", "20-F", "40-F"])).to_numpy()
+    definitionen = definitionen_mit_korrektur(definitionen, korrektur)
     am_gj_ende = ~mit_start & np.isin(ende, np.unique(ende[jahr]))                    # sec.geschaeftsjahresenden
     gruppen: dict[tuple, list[int]] = {}
     for i, schluessel in enumerate(zip(taxonomie, begriff, einheit)):
@@ -112,20 +153,31 @@ def jahreswerte_firma(erst: pd.DataFrame, definitionen: dict) -> pd.DataFrame:
             for i in stellen[np.sort(erste)]:
                 zeilen.append((name, pd.Timestamp(ende[i]), float(wert[i]), pd.Timestamp(filed[i]) + pd.Timedelta(days=1),
                                begriff[i], rang))
+    if korrektur:                                     # alle Zeilen je Begriff (nicht nur die erste), Auswertung am Stichtag
+        for rang, konzept in enumerate(korrektur.get("meldet_schulden") or []):
+            tax, _, kon = konzept.partition(":")
+            for i in gruppen.get((tax, kon, "USD"), ()):
+                if am_gj_ende[i]:
+                    zeilen.append((MELDET_SCHULDEN, pd.Timestamp(ende[i]), float(wert[i] != 0),
+                                   pd.Timestamp(filed[i]) + pd.Timedelta(days=1), begriff[i], rang))
     return pd.DataFrame(zeilen, columns=spalten)
 
 
-def abschluesse_am(werte: pd.DataFrame, stichtag, *, jahre: int = 3, aktualitaet_monate: int = 15) -> tuple[pd.DataFrame, dict]:
+def abschluesse_am(werte: pd.DataFrame, stichtag, *, jahre: int = 3, aktualitaet_monate: int = 15,
+                    korrektur: bool = False) -> tuple[pd.DataFrame, dict]:
     """Die letzten `jahre` Geschäftsjahre, die am Stichtag bekannt waren, im Breitformat (Zeile 0 = jüngstes Jahr t).
 
-    Gibt (Tabelle, Info) zurück. Info: ende_t, veraltet (bool), abgeleitet (Liste „kennzahl@jahr“), grund.
+    Gibt (Tabelle, Info) zurück. Info: ende_t, veraltet (bool), abgeleitet (Liste „kennzahl@jahr“), grund, naeherung
+    (Liste „art@jahr“, nur mit `korrektur`: ebit_zinssaldo, ergebnis_vor_steuern_aus_jahresueberschuss).
+    `korrektur`: Ableitungen der Datenkorrektur Bewertung; `werte` muss dann mit jahreswerte_firma(..., korrektur=...) gebaut sein.
     Ein Geschäftsjahr gilt als bekannt, wenn Umsatz, Jahresüberschuss oder operativer Cashflow dafür bekannt sind.
     """
     tag = pd.Timestamp(stichtag)
     bekannt = werte[werte["bekannt_ab"] <= tag]
     gj = sorted(bekannt.loc[bekannt["kennzahl"].isin(DAUER_FUER_GJ), "ende"].unique(), reverse=True)
     if not gj:
-        return pd.DataFrame(), {"ende_t": None, "veraltet": True, "abgeleitet": [], "grund": "kein Geschäftsjahr bekannt"}
+        return pd.DataFrame(), {"ende_t": None, "veraltet": True, "abgeleitet": [], "grund": "kein Geschäftsjahr bekannt",
+                                "naeherung": []}
     # nur aufeinanderfolgende Geschäftsjahre (Abstand 300–430 Tage), höchstens `jahre`
     reihe = [pd.Timestamp(gj[0])]
     for e in gj[1:]:
@@ -133,12 +185,20 @@ def abschluesse_am(werte: pd.DataFrame, stichtag, *, jahre: int = 3, aktualitaet
             break
         if 300 <= (reihe[-1] - pd.Timestamp(e)).days <= 430:
             reihe.append(pd.Timestamp(e))
-    tabelle = (bekannt[bekannt["ende"].isin(reihe)].sort_values(["bekannt_ab", "rang"])
+    im_jahr = bekannt[bekannt["ende"].isin(reihe)]
+    schulden = im_jahr[im_jahr["kennzahl"] == MELDET_SCHULDEN].groupby("ende")["wert"].max()   # irgendein Begriff ≠ 0
+    im_jahr = im_jahr[im_jahr["kennzahl"] != MELDET_SCHULDEN]
+    tabelle = (im_jahr.sort_values(["bekannt_ab", "rang"])
                .drop_duplicates(["kennzahl", "ende"], keep="first").pivot(index="ende", columns="kennzahl", values="wert"))
     tabelle = tabelle.reindex(reihe)
-    tabelle, abgeleitet = _ableiten(tabelle)
+    naeherung: list[str] = []
+    if korrektur:
+        tabelle[MELDET_SCHULDEN] = schulden.reindex(reihe).fillna(0.0)
+    tabelle, abgeleitet = _ableiten(tabelle, korrektur=korrektur, naeherung=naeherung)
+    if korrektur:
+        tabelle = tabelle.drop(columns=[MELDET_SCHULDEN])
     veraltet = (tag - reihe[0]).days > aktualitaet_monate * 30.44
-    info = {"ende_t": reihe[0], "veraltet": veraltet, "abgeleitet": abgeleitet,
+    info = {"ende_t": reihe[0], "veraltet": veraltet, "abgeleitet": abgeleitet, "naeherung": naeherung,
             "grund": f"letztes Geschäftsjahr {reihe[0].date()} älter als {aktualitaet_monate} Monate" if veraltet else None}
     return tabelle, info
 
@@ -147,9 +207,22 @@ def _spalte(t: pd.DataFrame, name: str) -> pd.Series:
     return t[name] if name in t.columns else pd.Series(float("nan"), index=t.index)
 
 
-def _ableiten(t: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+def _ableiten(t: pd.DataFrame, *, korrektur: bool = False, naeherung: list[str] | None = None) -> tuple[pd.DataFrame, list[str]]:
+    """Ableitungen (Moduldoku). Mit `korrektur` (Datenkorrektur Bewertung, Jakob 18.12.2026):
+
+        Ergebnis vor Steuern = Jahresüberschuss + Ertragsteuern          (nur wenn es fehlt; Näherung: Jahresüberschuss
+                                                                          nach Minderheiten und aufgegebenen Bereichen)
+        EBIT = Ergebnis vor Steuern + Zinsaufwand                         (wie bisher)
+        EBIT = Ergebnis vor Steuern − Zinssaldo                           (nur ohne Zinsaufwand; Näherung: Zinserträge
+                                                                          fallen aus dem EBIT; negativer Saldo = Aufwand)
+        langfristige Finanzschulden = 0 nur ohne gemeldeten Schuldenbegriff ≠ 0 (`meldet_schulden`), sonst fehlend.
+
+    Quelle: wissen/01 (EBIT, Unternehmenswert), Diagnose docs/berichte/2026-12-17_diagnose_vollstaendigkeit.md.
+    Die Näherungen stehen zusätzlich in `naeherung` („art@jahr“).
+    """
     t = t.copy()
     markiert: list[str] = []
+    naeherung = naeherung if naeherung is not None else []
 
     def setzen(name, ersatz):
         alt = _spalte(t, name)
@@ -159,13 +232,23 @@ def _ableiten(t: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
             markiert.extend(f"{name}@{e.date()}" for e in t.index[fehlt])
         elif name not in t.columns:
             t[name] = alt
+        return fehlt
 
     setzen("bruttoergebnis", _spalte(t, "umsatz") - _spalte(t, "umsatzkosten"))
     setzen("vertriebs_verwaltungskosten", _spalte(t, "vertriebskosten") + _spalte(t, "verwaltungskosten"))
     setzen("verbindlichkeiten", _spalte(t, "bilanzsumme") - _spalte(t, "eigenkapital_inkl_minderheiten"))
+    if korrektur:
+        neu = setzen("ergebnis_vor_steuern", _spalte(t, "jahresueberschuss") + _spalte(t, "ertragsteuern"))
+        naeherung.extend(f"ergebnis_vor_steuern_aus_jahresueberschuss@{e.date()}" for e in t.index[neu])
     setzen("operatives_ergebnis", _spalte(t, "ergebnis_vor_steuern") + _spalte(t, "zinsaufwand"))
+    if korrektur:
+        neu = setzen("operatives_ergebnis", _spalte(t, "ergebnis_vor_steuern") - _spalte(t, "zinssaldo"))
+        naeherung.extend(f"ebit_zinssaldo@{e.date()}" for e in t.index[neu])
     teil, kredite = _spalte(t, "langfristige_schulden_kurzfristiger_teil"), _spalte(t, "kurzfristige_kredite")
     summe = teil.fillna(0) + kredite.fillna(0)
     setzen("kurzfristige_finanzschulden", summe.where(teil.notna() | kredite.notna()))
-    setzen("langfristige_finanzschulden", pd.Series(0.0, index=t.index).where(_spalte(t, "bilanzsumme").notna()))
+    null = _spalte(t, "bilanzsumme").notna()
+    if korrektur:
+        null &= _spalte(t, MELDET_SCHULDEN).fillna(0.0) == 0
+    setzen("langfristige_finanzschulden", pd.Series(0.0, index=t.index).where(null))
     return t, markiert

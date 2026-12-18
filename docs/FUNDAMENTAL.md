@@ -1072,3 +1072,31 @@ der Tabelle „Pay versus Performance“ im DEF 14A vom 07.10.2026; eine einzeln
 - **Quittung (Jakob 07.12.2026):** CLX „weg“ steht als quittierte erwartete Abweichung in `config/betrieb.yaml`
   (`bewertung_vergleich_quittiert`); der versiegelte Vergleich meldet seitdem „identisch (… 1 quittierte Abweichungen: CLX
   weg …)“. Nicht quittierte oder anders auftretende Abweichungen bleiben „NICHT identisch“; Referenz unverändert.
+
+## Datenkorrektur Bewertung (Plan freigegeben von Jakob 18.12.2026, festgehalten vor dem Lauf)
+
+Grundlage: `docs/berichte/2026-12-17_diagnose_vollstaendigkeit.md`. Eine Datenkorrektur, keine neue Variante, übernommen
+unabhängig vom Ergebnis. Parameter in `config/fundamental.yaml`, Abschnitt `bewertung_korrektur`; Code
+`engines/fundamental/kennzahlen.py` (`jahreswerte_firma(..., korrektur=...)`, `abschluesse_am(..., korrektur=True)`).
+Die Listen unter `kennzahlen` bleiben unverändert; die neuen Begriffe werden hinten angehängt.
+
+1. **Langfristige Schulden:** feste Rangfolge `LongTermDebtNoncurrent`, `LongTermDebt`, `LongTermDebtAndCapitalLeaseObligations`,
+   `LongTermNotesPayable`, `ConvertibleLongTermNotesPayable`, `ConvertibleDebtNoncurrent`, `SeniorLongTermNotes`. Ohne Wert
+   aus dieser Rangfolge gilt 0 nur, wenn die Firma im Jahr (Bilanzstichtag des Geschäftsjahres, point-in-time) keinen Begriff
+   der Liste `meldet_schulden` mit einem Wert ungleich 0 meldet, auch keinen kurzfristigen (Jakob 18.12.2026). Sonst „fehlt“:
+   kein EV, kein EBIT/EV (Median), kein Piotroski-Signal ΔLEVER, kein Beneish-LVGI (Beneish übersprungen). Ein Begriff mit
+   gemeldetem Wert 0 zählt nicht als „meldet Schulden“. Die Liste `meldet_schulden` umfasst die Rangfolge, kurzfristige
+   Schulden, Gesamtschulden, Anleihen und Wandelanleihen, Kreditlinien und Finance-Leasing.
+2. **Zinsaufwand:** zusätzlich `InterestAndDebtExpense` (GuV-Zeile), `InterestExpenseDebt`, `InterestExpenseOperating`.
+3. **Nur Zinssaldo:** ohne Zinsaufwand EBIT = Ergebnis vor Steuern − Zinssaldo (`InterestIncomeExpenseNet`,
+   `InterestIncomeExpenseNonoperatingNet`); Näherung, gekennzeichnet (`ebit_naeherung = ebit_zinssaldo`).
+4. **Ergebnis vor Steuern:** fehlt es, Jahresüberschuss + `IncomeTaxExpenseBenefit`; Näherung, gekennzeichnet
+   (`ergebnis_vor_steuern_aus_jahresueberschuss`).
+5. **Jahreswerte:** ein 12-Monats-Wert gilt nur aus 10-K, 10-KT, 20-F, 40-F (auch „/A“) oder mit `fp = FY` (Ergebnismeldung
+   im 8-K); 12-Monats-Werte aus 10-Q machen weder einen Wert noch ein Geschäftsjahr bekannt (AMZN, EMR).
+
+**Wirkung:** im Betrieb ab `bewertung_korrektur.ab` = 04.01.2027 (Auswahl A/B und Fundamental-Veto, zusammen mit EQ_OFFER
+und Marktwert; die Spalten `bewertung_korrektur_aktiv` und `ebit_naeherung` erscheinen erst dann). Im Backtest nur mit
+`tools/auswertung_scores.py --bewertung-korrektur` (Cache-Zusatz `_bewertung`); der c3-Cache vom 02.12.2026 und sein Bericht
+bleiben. Index-Nachbau, Gegenprobe und Benchmark nutzen keine Kennzahlen und sind nicht betroffen. Tests:
+`tests/engines/test_bewertung_korrektur.py`.

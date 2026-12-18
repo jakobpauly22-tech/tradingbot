@@ -71,10 +71,15 @@ def main(argv=None) -> int:
                    help="c2 (2), Jakob 15.11.2026: Marktwert aus unbereinigten Rohkursen (Weg A), schließt --marktwert-korrektur ein; "
                         "Rückfall auf Teil b je Firma ohne abgenommene Rohreihe; eigener Cache-Schlüssel (Zusatz „_roh“). "
                         "Sperre c3: startet nur, wenn jede Reihe eine Abnahme hat (tools/pruefe_rohkurse.py)")
+    a.add_argument("--bewertung-korrektur", action="store_true",
+                   help="Datenkorrektur Bewertung (Jakob 18.12.2026, config bewertung_korrektur): Schulden- und Zinsbegriffe, "
+                        "Zinssaldo, Ergebnis vor Steuern abgeleitet, Jahreswerte nur aus Jahresformularen; eigener Cache-Schlüssel "
+                        "(Zusatz „_bewertung“)")
     a.add_argument("--probe", action="store_true",
                    help="mit --marktwert-rohkurse: Teilabdeckung erlaubt (Zusatz „_probe“); zählt nie als c3")
     argumente = a.parse_args(argv)
     korrektur, mw_korrektur, mw_roh = argumente.eq_offer_splitbereinigt, argumente.marktwert_korrektur, argumente.marktwert_rohkurse
+    bw_korrektur = argumente.bewertung_korrektur
     mw_korrektur = mw_korrektur or mw_roh
     if mw_roh and not argumente.probe:
         from tradingbot.daten import rohkurse_marktwert as rm
@@ -104,7 +109,7 @@ def main(argv=None) -> int:
         try:
             zeile = daten.relevant[daten.relevant["cik"] == firma].iloc[0]
             erst = zusammenlegen([cache.lesen("sec_erstmeldungen", cik10(c))[0] for c in ciks_der_zeile(zeile)])
-            werte[firma] = jahreswerte_firma(erst, kennzahlen)
+            werte[firma] = jahreswerte_firma(erst, kennzahlen, korrektur=konfig["bewertung_korrektur"] if bw_korrektur else None)
             if korrektur:
                 aktienfakten[firma] = lade_aktienfakten(ciks_der_zeile(zeile), cache=cache)
             a = kennzahl_jahreswerte(erst, kennzahlen["aktien_ausstehend"], "2100-01-01") if len(erst) else pd.DataFrame()
@@ -128,9 +133,11 @@ def main(argv=None) -> int:
             sic = sic_am(daten.sic.get(firma, []), tag)
             if sic is None or 6000 <= sic <= 6999:
                 continue
-            t, info = abschluesse_am(werte[firma], tag, aktualitaet_monate=aktualitaet)
+            t, info = abschluesse_am(werte[firma], tag, aktualitaet_monate=aktualitaet, korrektur=bw_korrektur)
             z = {"stichtag": tag, "firma": firma, "sic": sic, "ende_t": info["ende_t"], "veraltet": info["veraltet"],
                  "abgeleitet": len(info["abgeleitet"])}
+            if bw_korrektur and info["ende_t"] is not None:
+                z["ebit_naeherung"] = ";".join(n.split("@")[0] for n in info["naeherung"] if n.endswith(f"@{info['ende_t'].date()}")) or None
             if t.empty or info["veraltet"]:
                 z["grund"] = info["grund"]
                 zeilen.append(z)
@@ -200,13 +207,14 @@ def main(argv=None) -> int:
     tabelle = tabelle.merge(pd.concat(raenge)[["stichtag", "firma", "gruppe_ep", "rang_ep", "gruppe_ebit_ev", "rang_ebit_ev"]],
                             on=["stichtag", "firma"], how="left")
     schluessel = ("scores" + ("_eq_offer" if korrektur else "") + ("_marktwert" if mw_korrektur else "") + ("_roh" if mw_roh else "")
-                  + ("_probe" if mw_roh and argumente.probe else ""))
+                  + ("_bewertung" if bw_korrektur else "") + ("_probe" if mw_roh and argumente.probe else ""))
     cache.schreiben("fundamental", schluessel, tabelle.astype({"firma": "int64"}),
                     {"stichtage": len(stichtage), "zeitraum": list(ABNAHME_ZEITRAUM),
                      "datenkorrekturen": (["Piotroski EQ_OFFER splitbereinigt (Jakob 13.11.2026)"] if korrektur else [])
                      + (["Marktwert: Abspaltungen, Ersatz-Aktienzahl, Kursreihe E. I. du Pont gekappt (Jakob 13.11.2026)"] if mw_korrektur else [])
                      + (["Marktwert aus Rohkursen, Weg A (Jakob 15.11.2026)" + (" – PROBE, zählt nicht als c3" if argumente.probe else "")]
-                        if mw_roh else [])})
+                        if mw_roh else [])
+                     + (["Bewertung: Schulden, Zinsen, Zinssaldo, Ergebnis vor Steuern, Jahresformulare (Jakob 18.12.2026)"] if bw_korrektur else [])})
 
     # --- Bericht ------------------------------------------------------------------------------
     b = tabelle.assign(jahr=tabelle["stichtag"].dt.year)
@@ -265,7 +273,7 @@ def main(argv=None) -> int:
     ziel = PROJEKT_WURZEL / "daten" / "fundamental"
     ziel.mkdir(parents=True, exist_ok=True)
     # eigener Bericht je Schalter (scores_eq_offer, scores_marktwert, scores_marktwert_roh[_probe]); Basisbericht bleibt
-    (ziel / (f"auswertung_{schluessel}.md" if (korrektur or mw_korrektur) else "auswertung_scores.md")).write_text("\n".join(text), encoding="utf-8")
+    (ziel / (f"auswertung_{schluessel}.md" if (korrektur or mw_korrektur or bw_korrektur) else "auswertung_scores.md")).write_text("\n".join(text), encoding="utf-8")
     print("\n".join(text))
     return 0
 

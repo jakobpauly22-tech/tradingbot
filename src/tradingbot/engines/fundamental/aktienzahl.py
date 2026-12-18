@@ -204,3 +204,11 @@ def marktwert_korrektur_aktiv(tag, konfig: dict | None = None) -> bool:
 
     ab = ((konfig or lade_konfiguration("fundamental")).get("marktwert_korrektur") or {}).get("ab")
     return ab is not None and pd.Timestamp(tag).normalize() >= pd.Timestamp(str(ab))
+
+
+def bewertung_korrektur_aktiv(tag, konfig: dict | None = None) -> bool:
+    """Gilt die Datenkorrektur Bewertung im Betrieb am Tag `tag`? Ab `bewertung_korrektur.ab` (04.01.2027, Jakob 18.12.2026)."""
+    from tradingbot.konfiguration import lade_konfiguration
+
+    ab = ((konfig or lade_konfiguration("fundamental")).get("bewertung_korrektur") or {}).get("ab")
+    return ab is not None and pd.Timestamp(tag).normalize() >= pd.Timestamp(str(ab))
