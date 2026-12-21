@@ -314,3 +314,80 @@ bei höchstens rund ±0,013. Ursache laut Einordnung im Bericht: Das Modell lern
   Vorwärtsmodell nur protokolliert (`vorwaertsmodell.json`, Prüfsumme im Manifest).
 - Eintrag in `daten/prognose/varianten.csv`: eine gewertete Zeile und drei Diagnosen.
 - Der Tresor bleibt zu.
+
+## Nachtrag 21.12.2026 (2): Vorwärtsprotokoll erweitert, Gleichgewichtung, Reservierung 2012–2016 (Entscheidungen Jakob)
+
+Festgelegt nach dem Urteil und vor den ersten Daten ab dem 04.01.2027. Beides ist **reine Diagnose**: Es hat keinen
+Einfluss auf gewertete Ergebnisse, Kriterien, Handel, Freigaben, Risk-Manager oder Journal. Version 1 (eingefrorener
+Code, Prüfsummen-Test `tests/prognose/test_prognose_festlegung.py`) bleibt unverändert; die Erweiterungen stehen in
+eigenen Modulen (`prognose/vorwaerts.py`, `prognose/gleichgewicht.py`, `engines/fundamental/gleichgewicht.py`) und rufen
+den eingefrorenen Code nur auf.
+
+**Reservierung 2012–2016.** Prognose-Daten (Merkmale, Labels, Vorhersagen, Prüfmaße) für Stichtage vor dem 01.10.2016
+werden **nicht berechnet und nicht angesehen**. Sie bleiben für den Test einer Version 2 reserviert. Die neuen Module
+verweigern solche Stichtage (`ReserviertFuerVersion2`, Test). Die bestehenden Vorlaufdaten der Fundamental- und
+Technik-Backtests ab 2012 (Indikatoren, nicht gewerteter Vorlauf) sind davon nicht betroffen; aus ihnen wird keine
+Prognose-Größe gerechnet.
+
+### V1. Vorwärtsprotokoll (Phase 1b), Inhalt je Stichtag und Titel
+
+- **Stichtage:** jeder Monats-Schnappschuss ab 04.01.2027 (Schritt S, erster NYSE-Handelstag des Monats). Die
+  Quartals-Stichtage (Januar, April, Juli, Oktober; Schnappschuss mit `quartalsstichtag: true`) sind die Hauptreihe.
+- **Gerechnet nur aus dem Schnappschuss** (Prüfsummen des Schnappschusses vorher geprüft; nichts nachgeladen):
+  - Modell-Universum: gefilterte Rangliste wie Buch A aus `bewertung.parquet` (nicht ausgeschlossen, mit Symbol;
+    Gesamtscore A mit der Konfiguration `fundamental`, Variante A).
+  - Die sechs Merkmale nach 2.4 mit dem Code aus Phase 1: Qualität und Bewertung aus dem Gesamtscore, Größe =
+    `marktwert_usd`, `verfuegbar_ab` der Fundamentalmerkmale = `bekannt_ab` (fehlt es: Stichtag, gezählt); Momentum,
+    Crossover-Abstand und Volatilität aus `kurse.parquet`, Signaltag = Stichtag (Schluss). Je Merkmal Rohwert, Rang,
+    `fehlt`.
+  - p des eingefrorenen Vorwärtsmodells (`daten/prognose/20261221T102210_walkforward/vorwaertsmodell.json`, SHA-256
+    675b276e8d3238e0…, gegen das Manifest geprüft).
+  - Kombination k = (r_Q + r_B + r_Mom + r_Cross)/4 und p_k mit der Platt-Kalibrierung von k aus derselben Datei
+    (geschätzt auf allen 33 Stichtagen des gewerteten Laufs); Grundrate 0,4992 aus derselben Datei.
+  - Rang von p und Rang von k im Modell-Universum ((r − 1)/(N − 1)).
+- **Label (Änderung 1 Jakob: exakt wie im Training, `prognose/ziel.label_faktor`):**
+  - e = nächster NYSE-Handelstag nach dem Stichtag t (Ausführung), e' = nächster NYSE-Handelstag nach dem dritten
+    folgenden Monats-Stichtag (Horizont drei Monate wie im Training, auch für Monats-Stichtage; Entscheidung b).
+  - F von der Eröffnung an e bis zur Eröffnung an e', Dividenden reinvestiert, in USD; y = 1, wenn F über dem Median aller
+    F des Stichtags liegt (Gleichstand 0).
+  - **Ausgeschiedene Titel:** Endet die Kursreihe vor dem letzten NYSE-Handelstag vor e' und ist der Abgang aus dem
+    Betriebsuniversum belegt (`bis` ≤ e'), gilt die Regel des Trainings: F bis zum letzten verfügbaren Kurs L, mal
+    (1 + Delisting-Rendite) nach `daten/delisting.py` (Übernahme/Fusion 0 %, also Abfindung zum letzten Kurs wie CELG
+    in Phase 1; Pleite, Performance oder unbekannt −30 %). Grund wie im Training über
+    `delisting_grund_mit_korrektur` (SEC-Einreichungen, Abgangsgrund, `config/universum_korrekturen.yaml`).
+  - Kein Eröffnungskurs an e' (Handelsaussetzung): F endet zum Schluss des letzten Kurstags davor, wie im Training.
+  - **Kein Label** nur, wenn auch das nicht bestimmbar ist: kein Eröffnungskurs an e, keine Kurse, oder die Reihe endet
+    vor e' ohne belegten Abgang (Datenlücke). Diese Fälle werden je Grund gezählt und im Tageslauf gemeldet.
+  - Kurse für Labels: Kurscache des Betriebs (dieselbe Quelle wie Schnappschuss und Bücher), hart auf e' abgeschnitten.
+  - Gerechnet im ersten Tageslauf, dessen NYSE-Sitzung e' oder später ist.
+- **Ablage:** `daten/betrieb/prognose/vorwaerts/<stichtag>/prognose/` und `…/label/`, je mit `manifest.json`
+  (SHA-256 je Datei, Git-Stand, Prüfsumme des Schnappschusses bzw. der Prognose). Unveränderlich: Liegt ein Ordner vor,
+  wird nichts geschrieben. In der Probe nur über die Schicht.
+- **Ablauf (Änderung 2 Jakob):** Im Tageslauf direkt nach Schritt S. Fehlertolerant: Ein Fehler wird als Sofortmeldung
+  (Telegram) und im Log gemeldet und blockiert weder Schnappschuss noch Handel. Zusätzlich manuell:
+  `tools/prognose_vorwaerts.py` (Betriebsmodus; `--probe` nur in der Probe-Schicht).
+
+### V2. Auswertungsregel des Vorwärtsprotokolls (Entscheidung a)
+
+- **Vorher nur Zählung:** Solange weniger als **12 Quartals-Stichtage** ein Label haben, werden keine IC-Werte, keine
+  Log-Losses und keine Renditen gerechnet oder angesehen. Erlaubt ist nur die Zählung (Stichtage, Titel, Labels, kein
+  Label je Grund). Der Code verweigert die Auswertung vorher. Der 12. Quartals-Stichtag ist der 01.10.2029, sein Label
+  endet im Januar 2030; frühestens dann gibt es **eine** Auswertung.
+- **Inhalt der Auswertung:** Rang-IC (Spearman des Rangs gegen F je Stichtag, `auswertung.rang_ic`) je Merkmal, für k und
+  für p: Mittel, t-Wert, Anteil positiver Stichtage. Log-Loss von p und p_k gegen die Grundrate.
+- **Hauptauswertung** nur über die Quartals-Stichtage (Horizonte ohne Überlappung). Die Monats-Stichtage ergänzend,
+  wegen der Überlappung ohne t-Wert.
+- **Folgen:** Diagnose ohne Urteil, Eintrag in `daten/prognose/varianten.csv`. Was daraus folgt (z. B. Version 2),
+  entscheidet Jakob danach.
+
+### V3. Gleichgewichteter Vergleichsmaßstab (nur Information)
+
+- **Prognose-Berichte:** zusätzlich die Rendite der Gleichgewichtung des Modell-Universums: je Stichtag Mittel der
+  Label-Faktoren F aller Titel mit Label (Eröffnung bis Eröffnung, Dividenden reinvestiert, USD, vor Kosten), verkettet,
+  p.a. ganz und je Hälfte. Für den Walk-forward-Bericht vom 21.12.2026 als datierter Nachtrag; Kennzahlen, Kriterien
+  und Urteil dort bleiben unverändert. Gezählt als Diagnose in `varianten.csv`.
+- **Fundamental-Backtest** (`tools/backtest_fundamental.py`): zusätzliche Zeile „Gleichgewichtung investierbares
+  Universum (vor Filtern, ohne Kosten, vor Steuern)“: Rechenweg des Kontrollportfolios auf allen bewertbaren Titeln
+  (nicht veraltet, vor Piotroski-, Altman- und Beneish-Filter). Das Kontrollportfolio (nach Filtern) bleibt. Kriterien
+  unverändert; alte Läufe werden nicht neu gerechnet.
+- **Quartals-Review:** Nachtrag in `docs/BETRIEB.md` (Abschnitt Quartals-Review, Nachtrag 21.12.2026).

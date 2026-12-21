@@ -1963,3 +1963,35 @@ Entscheidungen zu Punkten, die Q1 bis Q7 offenließen; sie gelten vor dem ersten
 Weitere Festlegung aus der Umsetzung (Sitzung 1, ohne Widerspruch): In der Einordnung zählen nur Quartale, deren erster
 Xetra-Handelstag im gewerteten Zeitraum des Laufs liegt und deren letzter Xetra-Handelstag nicht nach dessen Ende liegt
 (regime_V1 beginnt am 31.10.2012, Q4/2012 entfällt; Läufe bis 30.12.2024 behalten Q4/2024).
+
+### Nachtrag 21.12.2026 (Jakob): Gleichgewichtung des Universums als Information (Q3)
+
+Zusatz zum eingefrorenen Abschnitt, vor dem ersten Review. Kennzahlen (Q2), Benchmarks und Differenzen (Q3),
+Abweichungen (Q4), Übersicht (Q5) und Kriterien bleiben unverändert; die neue Zeile geht in keine Differenz, keine
+Übersicht und kein Kriterium ein.
+
+- **Nur für `fundamental_a` und `fundamental_b`:** zusätzliche Zeile `info_gleichgewichtung` im Abschnitt Q2/Q3:
+  Rendite der Gleichgewichtung des **ungefilterten** Betriebsuniversums (Entscheidung c), nicht annualisiert.
+- **Universum:** alle Titel der Bewertungstabelle (`bewertung.parquet`, mit Symbol, vor Piotroski-, Altman- und
+  Beneish-Filter; S&P 500 des Betriebsstands ohne Finanzwerte) aus dem Prognose-Schnappschuss des ersten
+  Quartals-Stichtags im Quartal (`daten/betrieb/prognose/eingaenge/`, Prüfsummen geprüft). Gibt es ihn nicht (Q4/2026,
+  Schnappschüsse erst ab 04.01.2027), steht „fehlt (kein Schnappschuss)“.
+- **Rechenweg:** gleiche Gewichte zum Schluss am Anfang des Zeitraums des Buchs (derselbe Tag wie bei den Benchmarks),
+  danach Kauf und Halten bis zum Stichtag S, ohne Kosten, Dividenden zum Schluss des Ex-Tags wieder angelegt, ohne
+  Quellensteuer, in EUR (Schluss EURUSD=X am jeweiligen Tag). Je Titel der letzte Schluss bis einschließlich des Tags.
+  R = Mittel_i [TRI_i(S) / TRI_i(A) · FX(A) / FX(S)] − 1. Ohne Einzahlungsgewichtung (reine Marktgröße).
+- **Kurse** nur aus dem Betriebs-Kurscache. Ein Titel ohne Kurs am Anfang oder mit letztem Kurs vor S wird ausgelassen
+  und in der Zeile gezählt; nichts wird geschätzt oder nachgeladen.
+
+## Prognose-Vorwärtsprotokoll im Tageslauf (Nachtrag 21.12.2026, Jakob)
+
+Festlegungen in `docs/PROGNOSE.md`, Nachtrag 21.12.2026 (2), V1 und V2.
+
+- **Schritt:** direkt nach dem Prognose-Schnappschuss (Schritt S), auch an Tagen ohne Schnappschuss. Er rechnet die
+  Prognose für jeden Schnappschuss, zu dem noch keine abgelegt ist, und die Labels aller Stichtage, deren e' erreicht ist
+  (`betrieb/prognose_vorwaerts.py`, Ablage `daten/betrieb/prognose/vorwaerts/`).
+- **Fehlertolerant:** Der Schritt wirft nie. Ein Fehler steht als Sofortmeldung (Telegram) und in den Meldungen des
+  Laufs; Schnappschuss, Vorschläge, Freigaben und Senden laufen weiter. Der nächste Tageslauf versucht es erneut.
+- **Meldung:** Erfolg eine Zeile in der Kurzfassung (Stichtag, Titel, Labels, kein Label je Grund). Vor dem Januar 2030
+  nur Zählungen, keine Kennzahlen (PROGNOSE.md V2).
+- **Manuell:** `tools/prognose_vorwaerts.py` (gleiche Funktion, Betriebsmodus), `--probe` nur in der Probe-Schicht.
