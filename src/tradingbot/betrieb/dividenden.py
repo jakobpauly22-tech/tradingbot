@@ -249,14 +249,20 @@ def flex_im_fenster(journal, waehrung: str, von: str, bis: str) -> tuple[float, 
     return round(netto, 2), round(brutto, 2), len({z["beleg_id"] for z in zeilen})
 
 
-def einheiten_fuer_uebernahme(journal, waehrung: str, von: str, bis: str, uebernommen: str | None) -> list[dict]:
+def einheiten_fuer_uebernahme(journal, waehrung: str, von: str, bis: str, uebernommen: str | None,
+                              vorher: list[str] | None = None) -> list[dict]:
     """Gebuchte Belege in `waehrung` als Einheiten (Dividende mit ihrer Quellensteuer über actionID zusammen, netto über
     alle Bücher), deren Zeitraum Zahltag bis Gutschriftstag das Fenster (von, bis] berührt und die nicht vor der
-    Übernahme (`uebernommen`, Zeitstempel) gebucht wurden – vorher gebuchte standen schon in den Büchern."""
+    Übernahme (`uebernommen`, Zeitstempel) gebucht wurden – vorher gebuchte standen schon in den Büchern. Neue Einträge
+    tragen die Belege-IDs, die bei der Übernahme schon gebucht waren (`vorher`); sie schließen aus, auch bei gleicher
+    Sekunde (Fehler 18.12.2026: DPZ, am 17.12. um 22:22:14 im selben Lauf gebucht, erklärte die „vermutet“-Übernahme
+    USD +4,00, obwohl sie die DIS-Dividende war). Ältere Einträge ohne `vorher`: nur der Zeitstempel (strikt früher)."""
     zeilen = journal.kassenbuchungen("waehrung=? AND zahltag<=? AND COALESCE(gutschrift, zahltag)>?", (waehrung, bis, von))
     einheiten: dict[str, dict] = {}
     for z in zeilen:
-        if uebernommen and z["gebucht"] < uebernommen:
+        if vorher is not None and z["beleg_id"] in vorher:
+            continue
+        if vorher is None and uebernommen and z["gebucht"] < uebernommen:
             continue
         schluessel = z["action_id"] or z["beleg_id"]
         x = einheiten.setdefault(schluessel, {"ticker": z["ticker"], "netto": 0.0, "belege": [],
@@ -474,7 +480,7 @@ def vormerkungen_klaeren(journal, b: dict, heute: date, toleranz: float) -> Klae
             w, betrag = p["waehrung"], float(p["betrag"])
             if w in e.setdefault("belegt", []):
                 continue
-            kandidaten = [x for x in einheiten_fuer_uebernahme(journal, w, e["von"], e["tag"], e.get("zeit"))
+            kandidaten = [x for x in einheiten_fuer_uebernahme(journal, w, e["von"], e["tag"], e.get("zeit"), e.get("belege_vorher"))
                           if not set(x["belege"]) & verbraucht]
             loesungen = teilsummen(kandidaten, betrag, toleranz)
             if not loesungen:

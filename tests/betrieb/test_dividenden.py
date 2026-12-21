@@ -328,3 +328,25 @@ def test_tageslauf_ohne_dividendenbeleg_laeuft_wie_bisher(umgebung):
     flex.bargeld = lambda: ([{"transactionID": "D1", "type": "Deposits/Withdrawals", "amount": "1000", "currency": "EUR"}], "Flex Test")
     e = lauf(j, rm, broker=KontoAttrappe({"EUR": 1_000_000.0}), flex=flex)
     assert e.gestoppt is None and e.abgleich == "ok"
+
+
+def test_im_selben_lauf_gebuchter_beleg_erklaert_keine_vermutet_uebernahme(journal):
+    """Fehler 18.12.2026: Beleg und „vermutet“-Übernahme tragen dieselbe Sekunde (Lauf 17.12. 22:22:14); der verbrauchte
+    Beleg erklärte die Übernahme, sie wurde zurückgenommen und sofort neu übernommen."""
+    ko_bestand(journal)
+    buchen(journal, [zeile("T1", "Dividends", 8.16), zeile("T2", "Withholding Tax", -1.22)])
+    gebucht = journal.kassenbuchungen()[0]["gebucht"]
+    netto = round(sum(z["betrag"] for z in journal.kassenbuchungen()), 2)
+    journal.zustand_speichern("_konto", {"kassenbasis": {"USD": netto}, "buchungen_ohne_buchbezug": [
+        {"tag": "2026-12-01", "betraege": [f"USD +{netto:.2f}"], "posten": [{"waehrung": "USD", "betrag": netto}],
+         "von": "2026-11-30", "zeit": gebucht, "belegt": [],
+         "belege_vorher": sorted({z["beleg_id"] for z in journal.kassenbuchungen()})}]})
+    k = dv.vormerkungen_klaeren(journal, konfig(scharf=False, ausweis="unbekannt"), date(2026, 12, 2), TOL)
+    assert k.meldungen == []
+    konto = journal.zustand("_konto")
+    assert konto["kassenbasis"]["USD"] == netto and konto["buchungen_ohne_buchbezug"][0]["belegt"] == []
+    # ein nach der Übernahme gebuchter Beleg darf dagegen erklären
+    konto["buchungen_ohne_buchbezug"][0]["belege_vorher"] = []
+    journal.zustand_speichern("_konto", konto)
+    k = dv.vormerkungen_klaeren(journal, konfig(scharf=False, ausweis="unbekannt"), date(2026, 12, 2), TOL)
+    assert any("aus der Kassenbasis zurückgenommen" in m for m in k.meldungen)

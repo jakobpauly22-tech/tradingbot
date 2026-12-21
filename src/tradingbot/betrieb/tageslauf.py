@@ -435,7 +435,8 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
             journal.ereignis("dividende", "Erwartete Dividende vorgemerkt, Flex-Beleg folgt: " + dividenden.erwartet_text(e))
     if uebernommen:
         konto.setdefault("buchungen_ohne_buchbezug", []).append({"tag": heute_text, "betraege": uebernommen, "posten": posten, "von": von,
-                                                                "zeit": datetime.now().isoformat(timespec="seconds"), "belegt": []})
+                                                                "zeit": datetime.now().isoformat(timespec="seconds"), "belegt": [],
+                                                                "belege_vorher": sorted({z["beleg_id"] for z in journal.kassenbuchungen()})})
         journal.ereignis("kassenbasis", "Buchung ohne Buchbezug (Zinsen/Kontogebühren vermutet) in die Kassenbasis: " + ", ".join(uebernommen))
     if zinsbuchungen:
         konto.setdefault("zinsbuchungen", []).append({"tag": heute_text, "betraege": zinsbuchungen})
