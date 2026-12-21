@@ -271,3 +271,34 @@ Volatilität und die VaR-Kontrolle (Verlust über VaR des Vortags) zählen den T
   S6-Toleranz (Faktor +3,2 %, +3,4 Pp. am Ex-Tag); ob er in eine Version 2 kommt, entscheidet Jakob.
 - **Nur vorgemerkt:** JCI, XRX, VAR, TGNA (als Dividende) für die Prognose Version 2.
 - **G1 (vorläufiger Anspruch im Buchwert):** Plan an Jakob, nicht umgesetzt.
+
+**Nachtrag 21.12.2026 (Jakob, nach Abnahme der Korrekturschicht):**
+- **DD 03.06.2019 an den Tiingo-Rohkursen gegengeprüft.** Tiingo `close` (unbereinigt, nicht `adjClose`) zeigt DD
+  30,52 am 31.05.2019 (DowDuPont vor dem Reverse-Split) und 76,10 am 03.06.2019 (nach dem Reverse-Split, splitFactor
+  0,333333 genau an diesem Tag); also 76,10 / 3 = 25,37 je alte Aktie. CTVA zeigt am 03.06.2019 24,81 (Tiingo, in
+  `daten/abspaltungen/tochterkurse`). Alle Werte gleichen den Yahoo-Rohkursen; beide Eingangswerte sind unbereinigt.
+  - Die auffälligen +10,2 % entstehen im Handelsverlauf des ersten Tages: DD eröffnet bei 65,67 und schließt bei 76,10,
+    CTVA fällt von 26,54 auf 24,81. Zur Eröffnung ergibt die Summe (65,67 + 26,54) / 3 gegen 30,52 nur +0,7 %.
+  - Die Folgetage bestätigen das Niveau von DD (74,11 und 74,86).
+  - Keine Abweichung, der Korrektureintrag (Version 1) bleibt unverändert.
+- **Regel für Korrekturen (Jakob 21.12.2026):** Korrigiert wird nur, was deutlich über der Unschärfe der Methode liegt.
+  - Richtwert: **5 Pp. Differenz der Ex-Tag-Rendite** (Reihe gegen Handrechnung aus unbereinigten Schlusskursen).
+  - Begründung: Auch bei richtigem Faktor entstehen Differenzen, z. B. WYN −2,0 Pp. und T +1,5 Pp. (Yahoo bereinigt mit
+    dem Vortagesschluss, die Handrechnung reinvestiert zum Ex-Tag).
+  - Darunter wird nur vermerkt. **FBHS 15.12.2022 (+3,4 Pp.) wird deshalb nicht korrigiert**, nur vermerkt.
+  - Die korrigierten Fälle liegen alle darüber: RTX −13,0, DD +7,6, BIIB −8,0, K +6,7 Pp.
+
+## 8. G1 vorläufiger Anspruch ab Ex-Tag (umgesetzt 21.12.2026, Freigabe Jakob, Plan Schritte 1–7)
+
+- **Anlass:** Nach S8a gilt G1 (Scheinverlust im Buchwert zwischen Ex-Tag und Flex-Buchung). Der Anspruch macht ihn
+  sichtbar und gleicht ihn aus. Code `betrieb/abspaltung_anspruch.py`, Betrieb in `docs/BETRIEB.md` (Vorwarnung
+  Abspaltung, „Vorläufiger Anspruch“).
+- **Bewertung:** Bestand der Mutter vor dem Ex-Tag × Verhältnis laut Vorwarnung × Schlusskurs der Tochter, nur im
+  Buchwert; abgelöst durch die Flex-Buchung (A4/S7).
+- **Abnahme nachgestellt** (Test `tests/betrieb/test_abspaltung_anspruch.py`) mit CMCSA/Versant: 22 × 0,04 = 0,88 VSNT ×
+  33,27 USD / 1,10 = 26,62 € im Buchwert. Nach der Buchung ist der Anspruch 0; das verhindert eine Doppelzählung.
+- **Grenzen:**
+  - Zwei Töchter (UTC-Muster) liefern kein eindeutiges Verhältnis; dann nur Meldung.
+  - Das Verhältnis wird aus dem Text gelesen; Fehllesungen fallen spätestens beim Vergleich mit der Flex-Buchung auf.
+  - Eine quittierte Vorwarnung beendet den Anspruch.
+- Kein Einfluss auf Backtests, c3, Prognose V1 oder Quartals-Review.

@@ -1074,6 +1074,18 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         except Exception as f:  # noqa: BLE001 – Prüfung darf den Lauf nicht abbrechen
             erg.meldungen.append(f"{n}: Prüfung Tochter ohne Conid nicht möglich ({type(f).__name__}: {f})")
 
+    # Vorläufiger Anspruch aus einer Abspaltung zwischen Ex-Tag und Flex-Buchung (G1, Jakob 21.12.2026): nur im Buchwert
+    if vorwarnung and werte_buch:
+        try:
+            from tradingbot.betrieb import abspaltung_anspruch as _aa
+            zu, zeilen_aa = _aa.ansprueche(journal, list(werte_buch), _av.lies(_av.VORWARNUNGEN), tag, nyse, kurse_laden, eurusd,
+                                           b.get("abspaltung_vorwarnung_quittiert") or [])
+            for n, w in zu.items():
+                werte_buch[n] += w
+            erg.meldungen += zeilen_aa
+        except Exception as f:  # noqa: BLE001 – nur Meldung, der Lauf geht weiter
+            erg.meldungen.append(f"Vorläufiger Anspruch aus Abspaltung nicht berechnet ({type(f).__name__}: {f})")
+
     # Devisentausch je Buch vor den USD-Käufen (Entscheidung Jakob 03.11.2026)
     puffer = float(b.get("waehrung", {}).get("tausch_puffer", 0.02))
     for n in werte_buch:

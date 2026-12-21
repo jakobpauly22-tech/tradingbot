@@ -713,6 +713,30 @@ Festlegungen und Herleitung in `docs/ABSPALTUNGEN.md` (Festlegungen 4–6, Stand
   3. Der Buchstopp bleibt dann mit „Abweichung ohne gebuchten Beleg verschwunden“ stehen; ihn in der Oberfläche
      quittieren (wie jeden Buchstopp ohne Beleg).
 
+### Vorläufiger Anspruch zwischen Ex-Tag und Flex-Buchung (G1, Jakob 21.12.2026)
+
+Code `betrieb/abspaltung_anspruch.py`; Herleitung in `docs/ABSPALTUNGEN.md`, Abschnitt 8.
+
+- **Vorwarnung:** Sie liest jetzt zusätzlich das Verhältnis aus dem 8-K („one share of … for every N shares“) und das
+  Tochtersymbol aus dem Form 10 („under the symbol …“). Beides steht in der Meldung: „(VSNT, Verhältnis 0.04)“. Bei zwei
+  Töchtern (UTC-Muster) oder widersprüchlichen Angaben gibt es kein Verhältnis.
+- **Ab dem Ex-Tag zählt der Anspruch im Buchwert.** Ex-Tag ist das Yahoo-Ereignis der Mutter bis 3 Handelstage um den
+  erwarteten Tag, sonst der erste NYSE-Handelstag nach dem Verteilungstag. Je Buch, das die Mutter vor dem Ex-Tag hielt:
+  - Wert = Bestand × Verhältnis × letzter Schlusskurs der Tochter (USD) / EURUSD des Laufs.
+  - Er wirkt auf Buchwert, Monatsrendite und Abstand vom Hoch im Risk-Manager.
+  - Er ist weder Bestand noch Kasse und begründet keine Orders.
+  - Ablage in der Journal-Tabelle `abspaltung_ansprueche` (je Buch, Lauftag, Mutter), Meldung „<Buch>: vorläufiger
+    Anspruch Abspaltung …“.
+- **Ende:** Der Anspruch endet, sobald die Abspaltung im Buch laut Flex gebucht ist (A4). Weicht das Verhältnis laut Flex
+  ab, gibt es eine Meldung; die Buchung gilt.
+  - Ohne Beleg bleibt der Anspruch bestehen; die Meldung trägt dann „– noch kein Flex-Beleg“, und Regel 5 stoppt das
+    Buch wie bisher.
+  - Er endet auch, wenn Jakob die Vorwarnung quittiert (`abspaltung_vorwarnung_quittiert`) oder wenn sie nach 180 Tagen
+    aus der Ablage fällt.
+- **Fehlt etwas** (Verhältnis, Tochtersymbol oder Schlusskurs der Tochter), gibt es keinen Anspruch, nur die Meldung
+  „kein vorläufiger Anspruch (…); Buchwert … zeigt bis zur Flex-Buchung einen Scheinverlust“.
+- Nichts wird rückwirkend gebucht. Ein Fehler in der Berechnung erzeugt nur eine Meldung.
+
 ## Eigener Kurs-Cache des Betriebs (Befund 5, Jakob 16./17.11.2026)
 
 - **Anlass:** Tageslauf, Senden, Fundamental-Bewertung und Regimebuch luden Kurse über `daten/cache/kurse`, den auch die
