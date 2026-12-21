@@ -241,9 +241,9 @@ Frage: Lohnt es, das ganze Universum nach der Wahrscheinlichkeit leicht umzugewi
 | --- | --- | --- |
 | S | Eingangs-Schnappschuss im Tageslauf (2.9), monatlich, mit Tests für Unveränderlichkeit und Prüfsummen | umgesetzt 15.12.2026 |
 | 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen; Teil 1 umgesetzt 21.12.2026 (`prognose/schnittstelle.py`, `rang.py`, `fundamental.py`, `ziel.py`, `config/prognose.yaml`); Teil 2 umgesetzt 21.12.2026 (`prognose/kursmerkmale.py`, `tools/prognose_phase1.py`; Lauf `daten/prognose/20261221T095357_phase1`, Bericht `docs/berichte/2026-12-21_prognose_phase1_abdeckung.md`: 11.541 Zeilen, fehlend höchstens 2,7 % je Stichtag (Größe), Look-ahead 0 Abweichungen, 32 Delisting-Labels, 0 Grenzfälle); Handrechnung abgenommen 21.12.2026. **Phase 1 fertig** |
-| 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen; Teil A (Code, Tests, Einfrieren, blinder Trockenlauf) umgesetzt 21.12.2026; Vorwärtsmodell entsteht im gewerteten Lauf |
+| 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen; Teil A (Code, Tests, Einfrieren, blinder Trockenlauf) umgesetzt 21.12.2026; Vorwärtsmodell im gewerteten Lauf abgelegt |
 | 1b | Vorwärtsprotokoll: Prognosen aus den Schnappschüssen ab 04.01.2027 rechnen und ablegen (2.9) | 1–2 Sitzungen |
-| 3 | Ein gewerteter Walk-forward-Lauf, Bericht `docs/berichte/`, Urteil | 1 Sitzung |
+| 3 | Ein gewerteter Walk-forward-Lauf, Bericht `docs/berichte/`, Urteil | 1 Sitzung; gelaufen 21.12.2026: **nicht bestanden** (Urteil unten) |
 | 4 | Bei Bestehen: Schattenbuch „prognose“ (10.000 €) im Tageslauf | 2–3 Sitzungen |
 | 5 | Weitere Engines (News, Smart Money) und Anlageklassen über dieselbe Schnittstelle; Tresor nur auf Anweisung | offen |
 
@@ -290,3 +290,27 @@ Prüfsummen-Test `tests/prognose/test_prognose_festlegung.py`, Konfiguration `co
     `daten/backtests/20261116T100449_regime_V1/verlauf_V1.csv` (SHA-256 in der Konfiguration).
   - Eingang: Phase-1-Ablage `daten/prognose/20261221T095357_phase1` (Manifest-SHA-256 in der Konfiguration) und der
     Score-Cache mit derselben SHA-256 wie dort.
+
+## Urteil 21.12.2026: Walk-forward nicht bestanden
+
+Der eine gewertete Lauf lief am 21.12.2026 auf Git 6db9873. Ablage: `daten/prognose/20261221T102210_walkforward`.
+Bericht: `docs/berichte/2026-12-21_prognose_walkforward.md`. Vorab-Sicherung der Vorhersagen nach Jakobs Regel:
+`daten/prognose/20261221T102132_walkforward_vorab`, inhaltlich identisch.
+
+| Kriterium | Modell | Vergleich | Ergebnis |
+| --- | --- | --- | --- |
+| (a) Log-Loss < Grundrate und < kalibriertes k | 0,6960 | 0,6931 bzw. 0,6938 | verfehlt |
+| (a) Kalibrierung, größte Abweichung ≤ 5 Pp. | 8,21 Pp. | 5 Pp. | verfehlt |
+| (b) Top 20 nach p > Vergleichsportfolio, Hälfte 1 / 2 (p.a.) | 4,40 % / 2,40 % | 12,42 % / 14,51 % | verfehlt |
+| (c) Top 20 nach p ≥ S&P 500 ohne Finanzwerte (p.a.) | 3,36 % | 16,43 % | verfehlt |
+
+Rang-IC des Modells: −0,044 (t = −1,13; positiv in 40 % der Stichtage). Die Einzelränge liegen außerhalb der Stichprobe
+bei höchstens rund ±0,013. Ursache laut Einordnung im Bericht: Das Modell lernt aus den korrelierten Rängen Momentum und Crossover
+(0,74) die Differenz „Crossover minus Momentum“, und die trägt außerhalb der Stichprobe nicht.
+
+**Folgen nach 2.8 (vor dem Lauf festgelegt):**
+- Es gibt nur diesen Bericht: kein Schattenbuch „prognose“, kein Umbau auf denselben Daten, nichts nachjustiert.
+- Phase 1b läuft trotzdem: Ab dem 04.01.2027 werden Prognosen aus den Schnappschüssen mit dem eingefrorenen
+  Vorwärtsmodell nur protokolliert (`vorwaertsmodell.json`, Prüfsumme im Manifest).
+- Eintrag in `daten/prognose/varianten.csv`: eine gewertete Zeile und drei Diagnosen.
+- Der Tresor bleibt zu.
