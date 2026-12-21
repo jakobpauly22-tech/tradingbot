@@ -165,6 +165,7 @@ class Quellen:
     risiko_ordner: Path | None = None        # enthält uebersicht.parquet und stress.parquet
     referenzlaeufe: Path | None = None       # daten/backtests
     entwicklung_kurscache: Path | None = None   # Wurzel des Entwicklungs-Caches (nur SPYI.DE, Referenzlauf real)
+    prognose_eingaenge: Path | None = None   # Prognose-Schnappschüsse (Universum für info_gleichgewichtung, Nachtrag 21.12.2026)
 
 
 def sha256(pfad: Path) -> str:
@@ -239,6 +240,28 @@ class _Leser:
             df = self._parquet(Path(self.q.entwicklung_kurscache), ticker)
             self._kurse[schluessel] = None if df is None else df[df.index < pd.Timestamp(self.tresor_ab)]
         return self._kurse[schluessel]
+
+    def quartals_schnappschuss(self, q: "Quartal") -> tuple[str, pd.DataFrame] | None:
+        """(Name, Bewertungstabelle) des Prognose-Schnappschusses am ersten Quartals-Stichtag im Quartal, Prüfsummen geprüft;
+        None ohne Ordner oder Schnappschuss (Nachtrag 21.12.2026)."""
+        from tradingbot.betrieb import prognose_schnappschuss as ps
+        from tradingbot.daten.schicht import aktive_schicht, lesepfad, schreibpfad
+
+        if self.q.prognose_eingaenge is None:
+            return None
+        basis = Path(self.q.prognose_eingaenge)
+        orte = [basis] + ([schreibpfad(basis)] if aktive_schicht() is not None else [])
+        namen = sorted({o.name for b in orte if b.exists() for o in b.iterdir() if o.is_dir() and len(o.name) == 10
+                        and q.beginn.isoformat() <= o.name <= q.ende.isoformat()})
+        for name in namen:
+            ordner = lesepfad(basis / name)
+            manifest, teile = ps.lesen(ordner)
+            if not manifest.get("quartalsstichtag"):
+                continue
+            for d in [ps.MANIFEST, *manifest["dateien"]]:
+                self.merke(ordner / d)
+            return name, teile["bewertung.parquet"]
+        return None
 
     def risiko(self, name: str) -> pd.DataFrame | None:
         from tradingbot.daten.schicht import lesepfad
@@ -733,6 +756,8 @@ def _buch_review(buch: str, bk: dict, q: Quartal, j: dict[str, pd.DataFrame], le
             erg.fehlt_zeile(f"differenz:{bm}", "pp", "Betriebs-Kurscache", str(f))
     if buch not in BENCHMARKS:
         erg.fehlt_zeile("benchmark_twr", "Anteil", "Q3", "kein Benchmark festgelegt")
+    if buch in GLEICHGEWICHT_BUECHER:                     # nur Information (Nachtrag 21.12.2026), in keiner Differenz
+        _gleichgewicht_zeile(erg, leser, q, anker_tag if index is not None else None)
 
     # Kosten, Umschlag (Q2), Abweichungen (Q4)
     a = j["ausfuehrungen"]
@@ -877,6 +902,38 @@ def _buch_review(buch: str, bk: dict, q: Quartal, j: dict[str, pd.DataFrame], le
     # Einordnung gegen den Referenzlauf (Q4)
     _einordnen(erg, leser, buch)
     return erg
+
+
+GLEICHGEWICHT_BUECHER = ("fundamental_a", "fundamental_b")
+
+
+def _gleichgewicht_zeile(erg: BuchErgebnis, leser: _Leser, q: Quartal, anker_tag) -> None:
+    """Zeile `info_gleichgewichtung` (docs/BETRIEB.md, Quartals-Review, Nachtrag 21.12.2026): Gleichgewichtung des
+    ungefilterten Betriebsuniversums vom Anfang des Zeitraums bis S, ohne Kosten, in EUR, nur Information."""
+    from tradingbot.engines.fundamental.gleichgewicht import gleichgewicht_zeitraum
+    from tradingbot.konfiguration import lade_konfiguration
+    from tradingbot.prognose.vorwaerts import vorheriger_nyse_tag
+
+    kennzahl, quelle = "info_gleichgewichtung", "Prognose-Schnappschuss, Betriebs-Kurscache"
+    try:
+        if anker_tag is None or erg.stichtag is None:
+            raise Fehlt("TWR des Buchs fehlt")
+        gefunden = leser.quartals_schnappschuss(q)
+        if gefunden is None:
+            raise Fehlt("kein Prognose-Schnappschuss zum Quartals-Stichtag")
+        name, bewertung = gefunden
+        symbole = sorted({str(s) for s in bewertung["symbol"] if isinstance(s, str) and s})
+        fx_ticker = lade_konfiguration("daten")["kurse"]["wechselkurse"].get("USD", "EURUSD=X")
+        s_tag = pd.Timestamp(erg.stichtag)
+        r, info = gleichgewicht_zeitraum({s: leser.kurse(s) for s in symbole}, leser.kurse(fx_ticker), anker_tag, s_tag,
+                                         vorheriger_nyse_tag(s_tag + pd.Timedelta(days=1)))
+        erg.add(kennzahl, r, "Anteil", quelle,
+                f"Gleichgewichtung ungefiltertes Universum, nur Information: {info['verwendet']} von {info['titel']} Titeln "
+                f"(Schnappschuss {name}; ausgelassen ohne Kurs am Anfang {len(info['ohne_kurs_am_anfang'])}, Kurs endet vor S "
+                f"{len(info['kurs_endet_vor_s'])}), {pd.Timestamp(anker_tag):%d.%m.%Y} bis {s_tag:%d.%m.%Y}, ohne Kosten, EUR, "
+                f"nicht annualisiert")
+    except (Fehlt, ValueError) as f:
+        erg.fehlt_zeile(kennzahl, "Anteil", quelle, str(f))
 
 
 def _einordnen(erg: BuchErgebnis, leser: _Leser, buch: str):
@@ -1039,7 +1096,7 @@ def _tabelle(zeilen: list[Zeile]) -> list[str]:
     return out
 
 
-ABSCHNITT_Q2 = ("twr_", "benchmark_twr", "differenz:", "mittlerer_buchwert", "kosten", "summe_", "ausfuehrungen", "umschlag",
+ABSCHNITT_Q2 = ("twr_", "benchmark_twr", "info_gleichgewichtung", "differenz:", "mittlerer_buchwert", "kosten", "summe_", "ausfuehrungen", "umschlag",
                 "orders:", "verfallquote", "max_drawdown", "volatilitaet", "var_", "groesste_position", "kasse_anteil",
                 "top5_anteil", "hhi", "effektive_titel", "klumpen:", "stress", "limits:")
 UEBERSICHT = ("twr_zeitraum", "twr_seit_messbeginn", "differenz:SPYI.DE", "differenz:IUSA.DE", "differenz:zwilling",
@@ -1208,7 +1265,8 @@ def betriebsquellen(journal_datei: Path) -> Quellen:
 
     basis = betriebspfad()
     return Quellen(journal=Path(journal_datei), kurscache=basis / "cache", risiko_ordner=basis / "risiko",
-                   referenzlaeufe=PROJEKT_WURZEL / "daten" / "backtests", entwicklung_kurscache=standard_cache().wurzel)
+                   referenzlaeufe=PROJEKT_WURZEL / "daten" / "backtests", entwicklung_kurscache=standard_cache().wurzel,
+                   prognose_eingaenge=basis / "prognose" / "eingaenge")
 
 
 def konfiguration() -> dict:

@@ -588,7 +588,7 @@ def kontext(journal, buch: str, tag, wert: float, *, offene=(), fundamental=None
 def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundamental_bewertung=None, risk: RiskManager | None = None,
               konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto",
               briefing_stand="auto", risiko_uebersicht="auto", vorwarnung="auto", prognose_schnappschuss="auto",
-              quartalsreview="auto") -> Laufergebnis:
+              quartalsreview="auto", prognose_vorwaerts="auto") -> Laufergebnis:
     """Ein Tageslauf. `kurse_laden(ticker, bis, art) -> DataFrame` (EUR-Kurse) und `fundamental_bewertung(tag)` sind
     austauschbar (Tests); Standard sind Yahoo-Kurse und engines/fundamental/aktuell.py. `flex`: Beleg-Quelle für
     Ausführungen außerhalb des API-Zeitfensters („env“ = Flex-Abfrage aus .env, None = keine, sonst Funktion).
@@ -605,6 +605,9 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     `prognose_schnappschuss` (Prognose-Engine Schritt S, docs/PROGNOSE.md 2.9, betrieb/prognose_schnappschuss.py):
     „auto“ = im Betriebsmodus am ersten NYSE-Handelstag jedes Monats (Nachtrag 15.12.2026), „simulieren“ = nur in der Probe, aktuelle NYSE-Sitzung gilt als Stichtag
     (nur für diesen Schritt), None = aus. Läuft auch bei gestopptem Abgleich; ein Fehler wird nur gemeldet.
+    `prognose_vorwaerts` (docs/BETRIEB.md, „Prognose-Vorwärtsprotokoll im Tageslauf“, betrieb/prognose_vorwaerts.py): direkt
+    nach Schritt S, nur Diagnose; „auto“ = im Betriebsmodus, eine Funktion `(journal, erg, nyse, jetzt)` (Tests), None = aus.
+    Ein Fehler wird nur gemeldet (Sofortmeldung), Schnappschuss und Handel laufen weiter.
     `quartalsreview` (docs/BETRIEB.md, Quartals-Review Q1/Q7, betrieb/quartalsreview.py): letzter Schritt nach der
     Journal-Sicherung; „auto“ = im Betriebsmodus mit Auslöser (erster echter Lauf nach dem Rebalancing-Lauf, solange das
     Review fehlt), ein Datum = simuliertes Quartalsende (nur Probe), eine Funktion `(journal, erg, jetzt)` (Tests), None = aus.
@@ -629,11 +632,15 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     if prognose_schnappschuss == "auto":
         from tradingbot.backtest.tresor import im_betriebsmodus
         prognose_schnappschuss = "auto" if im_betriebsmodus() else None
+    if prognose_vorwaerts == "auto":
+        from tradingbot.backtest.tresor import im_betriebsmodus
+        prognose_vorwaerts = "auto" if im_betriebsmodus() else None
     bewertung_roh = None                                  # Rohtabelle der Fundamental-Bewertung, falls heute gerechnet
 
     def _schnappschuss():
         """Prognose-Schnappschuss (Schritt S); nutzt die Bewertung des Laufs oder rechnet sie selbst. Wirft nie."""
         if prognose_schnappschuss is None:
+            _vorwaerts()
             return
         uhr.abschnitt("Prognose-Schnappschuss")
         from tradingbot.betrieb import prognose_schnappschuss as _ps
@@ -645,6 +652,22 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             return _fundamental_bewertung(t, km_s.flex_splits_je_symbol(journal), km_s.flex_abspaltungen_je_symbol(journal))
         _ps.im_tageslauf(journal, erg, nyse, jetzt, betrieb=b, bewertung_roh=bewertung_roh, bewertung_fn=_bewertung_fn,
                          simulieren=prognose_schnappschuss == "simulieren")
+        _vorwaerts()
+
+    def _vorwaerts():
+        """Prognose-Vorwärtsprotokoll direkt nach Schritt S (Nachtrag 21.12.2026). Wirft nie; Fehler nur als Meldung."""
+        if prognose_vorwaerts is None:
+            return
+        uhr.abschnitt("Prognose-Vorwärtsprotokoll")
+        try:
+            from tradingbot.betrieb import prognose_vorwaerts as _pv
+            schritt = prognose_vorwaerts if callable(prognose_vorwaerts) else _pv.im_tageslauf
+            schritt(journal, erg, nyse, jetzt)
+        except Exception as f:  # noqa: BLE001 – darf weder Schnappschuss noch Handel blockieren
+            text = f"Prognose-Vorwärtsprotokoll fehlgeschlagen ({type(f).__name__}: {str(f)[:200]}) – Lauf geht weiter"
+            erg.sofort.append(text)
+            erg.meldungen.append(text)
+            erg.prognose.append(text)
     if vorwarnung == "auto":
         from tradingbot.backtest.tresor import im_betriebsmodus
         vorwarnung = im_betriebsmodus()

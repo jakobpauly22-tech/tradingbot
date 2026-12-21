@@ -1,0 +1,9 @@
+# Vorwärtsprotokoll der Prognose-Engine, Phase 1b (docs/PROGNOSE.md, Nachtrag 21.12.2026 (2), V1 und V2;
+# docs/BETRIEB.md, Abschnitt „Prognose-Vorwärtsprotokoll im Tageslauf“). Reine Diagnose, kein Handel.
+# config/prognose.yaml ist eingefroren (Prüfsummen-Test); deshalb steht die Erweiterung hier.
+
+modell_lauf: daten/prognose/20261221T102210_walkforward       # gewerteter Lauf vom 21.12.2026 (Version 1, eingefroren)
+modell_sha256: 675b276e8d3238e04fda4a43f2032c680cbe7956313215e18e79f0464d80ebbe   # vorwaertsmodell.json
+horizont_monate: 3                     # Label wie im Training: bis zur Ausführung nach dem dritten folgenden Monats-Stichtag
+auswertung_ab_quartals_labels: 12      # V2: vorher nur Zählung (frühestens Januar 2030)
+ablage: prognose/vorwaerts             # unter dem Betriebsbereich (config/betrieb.yaml daten.betriebsbereich)
