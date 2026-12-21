@@ -80,13 +80,16 @@ def prognose_ablegen(stichtag: str, schnappschuss: Path, ziel: Path, *, k: dict,
 
 
 def label_ablegen(stichtag: str, prognose_ordner: Path, ziel: Path, *, horizont: int, kurse_quelle: Callable, abgang: Callable,
-                  git: dict, jetzt: datetime, schreibschutz: bool) -> dict:
+                  git: dict, jetzt: datetime, schreibschutz: bool, abspaltungen: list[dict] | None = None) -> dict:
     """Label eines Stichtags rechnen und ablegen (erst wenn e' erreicht ist; das prüft der Aufrufer)."""
     vw.pruefe_nicht_reserviert(stichtag)
     p_manifest, teile = ps.lesen(prognose_ordner)
     e, e2 = vw.label_termine(stichtag, horizont)
-    labels = vw.labels_rechnen(teile["prognose.parquet"][["datum", "firma", "ticker"]], e, e2, kurse_quelle=kurse_quelle, abgang=abgang)
+    labels = vw.labels_rechnen(teile["prognose.parquet"][["datum", "firma", "ticker"]], e, e2, kurse_quelle=kurse_quelle, abgang=abgang,
+                               abspaltungen=vw.abspaltungen_je_firma(abspaltungen))
     zaehl = {"titel": int(len(labels)), "mit_label": int(labels["y"].notna().sum()),
+             "abspaltung_markiert": int(labels["abspaltung"].notna().sum()),
+             "abspaltung_ergaenzt": int(((labels["faktor"] - labels["faktor_roh"]).abs() > 0).sum()),
              "ende_art": {str(a): int(n) for a, n in labels["ende_art"].value_counts().sort_index().items()}}
     manifest = {"art": "Label des Vorwärtsprotokolls (Phase 1b), nur Diagnose", "stichtag": stichtag,
                 "quartalsstichtag": bool(p_manifest.get("quartalsstichtag")), "ausfuehrung": str(e), "ausfuehrung_naechste": str(e2),
@@ -147,11 +150,13 @@ def verarbeiten(nyse, jetzt: datetime, *, k: dict | None = None, eingaenge: Path
             if nyse >= e2 and not lesepfad(l_ordner).exists():
                 m = label_ablegen(name, lesepfad(p_ordner), schreibpfad(l_ordner), horizont=int(kv["horizont_monate"]),
                                   kurse_quelle=kurse_quelle or ps._standard_kurse, abgang=abgang or _standard_abgang(k["fundamental"]),
-                                  git=git, jetzt=jetzt, schreibschutz=schreibschutz)
+                                  git=git, jetzt=jetzt, schreibschutz=schreibschutz, abspaltungen=kv.get("abspaltungen") or [])
                 z = m["zaehlung"]
                 ohne = {a: n for a, n in z["ende_art"].items() if a in vw.KEIN_LABEL}
                 meldungen.append(f"Prognose-Vorwärtsprotokoll {pd.Timestamp(name):%d.%m.%Y}: Labels für {z['mit_label']} von {z['titel']} "
-                                 f"Titeln" + (f", kein Label: {', '.join(f'{a} {n}' for a, n in ohne.items())}" if ohne else ""))
+                                 f"Titeln" + (f", kein Label: {', '.join(f'{a} {n}' for a, n in ohne.items())}" if ohne else "")
+                                 + (f", Abspaltung im Horizont markiert {z['abspaltung_markiert']} (ergänzt {z['abspaltung_ergaenzt']})"
+                                    if z.get("abspaltung_markiert") else ""))
         except Exception as f:  # noqa: BLE001 – ein Stichtag darf die anderen nicht blockieren
             fehler.append(f"Prognose-Vorwärtsprotokoll {name}: {type(f).__name__}: {str(f)[:200]}")
             log.exception("Prognose-Vorwärtsprotokoll %s", name)

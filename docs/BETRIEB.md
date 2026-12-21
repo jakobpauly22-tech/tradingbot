@@ -1995,3 +1995,7 @@ Festlegungen in `docs/PROGNOSE.md`, Nachtrag 21.12.2026 (2), V1 und V2.
 - **Meldung:** Erfolg eine Zeile in der Kurzfassung (Stichtag, Titel, Labels, kein Label je Grund). Vor dem Januar 2030
   nur Zählungen, keine Kennzahlen (PROGNOSE.md V2).
 - **Manuell:** `tools/prognose_vorwaerts.py` (gleiche Funktion, Betriebsmodus), `--probe` nur in der Probe-Schicht.
+- **Abspaltung im Labelzeitraum (G2, Nachtrag 21.12.2026 (3) in PROGNOSE.md):** Bestätigte Abspaltungen stehen in
+  `config/prognose_vorwaerts.yaml` unter `abspaltungen` (Eintrag erst nach Jakobs Prüfung, z. B. nach einer S6-Meldung
+  „ohne Yahoo-Ereignis“). Betroffene Labels haben `faktor_roh` und `faktor` (um den Tochterwert ergänzt, maßgeblich) und
+  die Markierung `abspaltung`; die Meldung nennt „Abspaltung im Horizont markiert n (ergänzt m)“.

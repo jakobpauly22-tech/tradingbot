@@ -18,6 +18,12 @@ Ausgeschiedener Titel (Reihe endet vor dem letzten NYSE-Handelstag vor e', Abgan
 (1 + Delisting-Rendite) nach `daten/delisting.py` (Übernahme 0 %, sonst −30 %). Kein Label nur, wenn auch das nicht
 bestimmbar ist (keine Kurse, kein Eröffnungskurs an e, Datenlücke ohne belegten Abgang); gezählt je Grund.
 
+Abspaltung im Horizont (G2, Nachtrag 21.12.2026 (3)): Für eine bestätigte Abspaltung (Liste `abspaltungen` in
+config/prognose_vorwaerts.yaml) mit Ex-Tag in (e, e'] werden `faktor_roh` (Reihe wie geladen) und `faktor` (Tochterwert als
+Ausschüttung am Ex-Tag ergänzt, wie `daten/sp500_nachbau.buche_abspaltungen`) gespeichert, dazu `y_roh` und die Markierung
+`abspaltung`. Die Auswertung nutzt `faktor`/`y`. Führt die Reihe am Ex-Tag (±3 Handelstage) schon ein Ereignis, wird nichts
+ergänzt (sonst doppelt), nur markiert.
+
 Reservierung: Stichtage vor dem 01.10.2016 werden verweigert (Daten 2012–2016 für Version 2 reserviert).
 Auswertung (V2) erst ab 12 Quartals-Stichtagen mit Label; vorher nur `zaehlung`.
 """
@@ -222,9 +228,34 @@ def _normiert(k: pd.DataFrame | None) -> pd.DataFrame | None:
     return k
 
 
-def labels_rechnen(prognose: pd.DataFrame, e, e2, *, kurse_quelle: Callable, abgang: Callable) -> pd.DataFrame:
+EREIGNIS_FENSTER = 3                   # Handelstage um den Ex-Tag, in denen ein Ereignis der Reihe als „schon bereinigt“ gilt
+
+
+def abspaltungen_je_firma(eintraege: list[dict] | None) -> Callable:
+    """`abspaltungen(firma, symbol)` → Liste der bestätigten Abspaltungen der Firma (config/prognose_vorwaerts.yaml,
+    `abspaltungen`: firma (CIK), ticker, datum (Ex-Tag), kursfaktor, quelle). Ein Eintrag ohne Kursfaktor > 1 ist ein Fehler."""
+    je: dict[int, list[dict]] = {}
+    for e in eintraege or []:
+        if not float(e.get("kursfaktor") or 0) > 1:
+            raise ValueError(f"Abspaltung {e}: Kursfaktor fehlt oder ≤ 1")
+        je.setdefault(int(e["firma"]), []).append(dict(e))
+    return lambda firma, symbol: je.get(int(firma), [])
+
+
+def _hat_ereignis(k: pd.DataFrame, tag: pd.Timestamp, fenster: int = EREIGNIS_FENSTER) -> bool:
+    if "split" not in k.columns or k.empty:
+        return False
+    s = k["split"].fillna(0.0).astype(float)
+    i = int(k.index.searchsorted(tag))
+    teil = s.iloc[max(0, i - fenster):i + fenster + 1]
+    return bool(((teil != 0.0) & (teil != 1.0)).any())
+
+
+def labels_rechnen(prognose: pd.DataFrame, e, e2, *, kurse_quelle: Callable, abgang: Callable,
+                   abspaltungen: Callable | None = None) -> pd.DataFrame:
     """Label je Titel der Prognose. `kurse_quelle(symbol, start, ende)` → Tageskerzen; `abgang(firma, symbol, letzter_tag, e2)`
-    → `Abgang` oder None (kein belegter Abgang = Datenlücke)."""
+    → `Abgang` oder None (kein belegter Abgang = Datenlücke); `abspaltungen(firma, symbol)` → bestätigte Abspaltungen (G2)."""
+    from tradingbot.daten.sp500_nachbau import buche_abspaltungen
     from tradingbot.prognose.ziel import label_faktor
 
     e, e2 = pd.Timestamp(e), pd.Timestamp(e2)
@@ -233,7 +264,8 @@ def labels_rechnen(prognose: pd.DataFrame, e, e2, *, kurse_quelle: Callable, abg
     for _, z in prognose.iterrows():
         firma, symbol = int(z["firma"]), str(z["ticker"])
         zeile = {"datum": z["datum"], "firma": firma, "ticker": symbol, "ausfuehrung": e, "ausfuehrung_naechste": e2,
-                 "faktor": np.nan, "ende_art": None, "letzter_kurstag": pd.NaT, "abgang_grund": None, "abgang_beleg": None}
+                 "faktor": np.nan, "faktor_roh": np.nan, "abspaltung": None, "ende_art": None, "letzter_kurstag": pd.NaT,
+                 "abgang_grund": None, "abgang_beleg": None}
         k = _normiert(kurse_quelle(symbol, (e - pd.Timedelta(days=10)).date(), e2.date()))
         k = None if k is None else k.loc[:e2]
         if k is None or k.empty:
@@ -250,13 +282,26 @@ def labels_rechnen(prognose: pd.DataFrame, e, e2, *, kurse_quelle: Callable, abg
                 continue
             zeile["abgang_grund"], zeile["abgang_beleg"] = dl.grund, dl.beleg
         f, art = label_faktor(k, e, e2, e2, delisting=dl)
-        zeile["faktor"], zeile["ende_art"] = (np.nan if f is None else f), art
+        zeile["faktor_roh"] = zeile["faktor"] = np.nan if f is None else f
+        zeile["ende_art"] = art
+        im_horizont = [a for a in (abspaltungen(firma, symbol) if abspaltungen else [])
+                       if e < pd.Timestamp(str(a["datum"])) <= e2]
+        if im_horizont:
+            schon = [a for a in im_horizont if _hat_ereignis(k, pd.Timestamp(str(a["datum"])))]
+            ergaenzen = [a for a in im_horizont if a not in schon]
+            texte = [f"{pd.Timestamp(str(a['datum'])).date()} f={float(a['kursfaktor']):g} yahoo_ereignis ({a.get('quelle', '')})" for a in schon]
+            texte += [f"{pd.Timestamp(str(a['datum'])).date()} f={float(a['kursfaktor']):g} ergaenzt ({a.get('quelle', '')})" for a in ergaenzen]
+            zeile["abspaltung"] = "; ".join(texte)
+            if ergaenzen and f is not None:
+                f2, _ = label_faktor(buche_abspaltungen(k, [a | {"ticker": symbol} for a in ergaenzen]), e, e2, e2, delisting=dl)
+                zeile["faktor"] = np.nan if f2 is None else f2
         zeilen.append(zeile)
     t = pd.DataFrame(zeilen)
-    mit = t["faktor"].notna()
-    median = float(t.loc[mit, "faktor"].median()) if mit.any() else np.nan
-    t["median"] = median
-    t["y"] = np.where(mit, (t["faktor"] > median).astype(float), np.nan)
+    for spalte, ziel in (("faktor", ("median", "y")), ("faktor_roh", ("median_roh", "y_roh"))):
+        mit = t[spalte].notna()
+        median = float(t.loc[mit, spalte].median()) if mit.any() else np.nan
+        t[ziel[0]] = median
+        t[ziel[1]] = np.where(mit, (t[spalte] > median).astype(float), np.nan)
     return t
 
 

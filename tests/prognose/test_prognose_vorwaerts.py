@@ -159,6 +159,40 @@ def test_labels_wie_im_training_mit_abgang():
     assert t2["faktor"].iloc[0] > t.loc["A", "faktor"]
 
 
+def test_abspaltung_im_horizont_roh_und_ergaenzt():
+    """G2 (Nachtrag 21.12.2026 (3)): Ex-Tag in (e, e'] → faktor_roh wie geladen, faktor mit Tochterwert als Ausschüttung
+    (wie buche_abspaltungen), markiert; Reihe mit Ereignis → nur markiert; Auswertung nutzt faktor/y."""
+    e, e2 = pd.Timestamp("2027-01-05"), pd.Timestamp("2027-04-02")
+    tage = pd.bdate_range("2026-12-20", "2027-04-05")
+    ex = pd.Timestamp("2027-02-16")
+    a = _kerzen(tage, schritt=0.0)                                   # Mutter A: APTV-Muster, Kurs fällt am Ex-Tag um 20 %
+    a.loc[a.index >= ex, ["open", "close"]] *= 0.8
+    b = _kerzen(tage, schritt=0.0).assign(split=0.0)                 # Mutter B: Yahoo führt das Ereignis, Reihe bereinigt
+    b.loc[ex, "split"] = 1.25
+    c, d = _kerzen(tage, schritt=0.05), _kerzen(tage, schritt=0.02)
+    kurse = {"A": a, "B": b, "C": c, "D": d}
+    prognose = pd.DataFrame({"datum": pd.Timestamp("2027-01-04"), "firma": [1, 2, 3, 4], "ticker": ["A", "B", "C", "D"]})
+    liste = [{"firma": 1, "ticker": "A", "datum": "2027-02-16", "kursfaktor": 1.25, "quelle": "test"},
+             {"firma": 2, "ticker": "B", "datum": "2027-02-16", "kursfaktor": 1.25, "quelle": "test"},
+             {"firma": 3, "ticker": "C", "datum": "2027-04-05", "kursfaktor": 1.1, "quelle": "nach e'"}]
+    t = vw.labels_rechnen(prognose, e, e2, kurse_quelle=lambda s, x, y: kurse.get(s), abgang=lambda *x: None,
+                          abspaltungen=vw.abspaltungen_je_firma(liste)).set_index("ticker")
+    roh_a = a.loc[e2, "open"] / a.loc[e, "open"]
+    assert t.loc["A", "faktor_roh"] == pytest.approx(roh_a) and roh_a == pytest.approx(0.8 * 99.5 / 99.5)
+    # Tochterwert D = 100 · (1 − 1/1,25) = 20 am Ex-Tag, reinvestiert zum Schluss 80 → Faktor 0,8 · (1 + 20/80) = 1,0
+    assert t.loc["A", "faktor"] == pytest.approx(roh_a * (1 + 20 / 80)) and "ergaenzt" in t.loc["A", "abspaltung"]
+    assert t.loc["B", "faktor"] == t.loc["B", "faktor_roh"] and "yahoo_ereignis" in t.loc["B", "abspaltung"]
+    assert pd.isna(t.loc["C", "abspaltung"]) and t.loc["C", "faktor"] == t.loc["C", "faktor_roh"]    # Ex-Tag nach e'
+    assert pd.isna(t.loc["D", "abspaltung"])
+    assert t.loc["A", "y_roh"] == 0.0 and t["y"].sum() == 2 and t["y_roh"].sum() == 2
+    assert t["median"].iloc[0] == pytest.approx(t["faktor"].median())
+    assert t["median_roh"].iloc[0] == pytest.approx(t["faktor_roh"].median())
+    ohne = vw.labels_rechnen(prognose, e, e2, kurse_quelle=lambda s, x, y: kurse.get(s), abgang=lambda *x: None)
+    assert ohne["abspaltung"].isna().all() and (ohne["faktor"] == ohne["faktor_roh"]).all()
+    with pytest.raises(ValueError):
+        vw.abspaltungen_je_firma([{"firma": 1, "datum": "2027-02-16", "kursfaktor": 1.0}])
+
+
 def test_abgang_aus_dem_betriebsuniversum():
     u = pd.DataFrame({"cik": [10, 20, 30, 30], "ticker": ["X", "Y", "Z", "Z"],
                       "von": pd.to_datetime(["2010-01-01", "2010-01-01", "2010-01-01", "2020-01-01"]),

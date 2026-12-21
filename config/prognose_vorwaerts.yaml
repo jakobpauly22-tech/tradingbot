@@ -7,3 +7,10 @@ modell_sha256: 675b276e8d3238e04fda4a43f2032c680cbe7956313215e18e79f0464d80ebbe 
 horizont_monate: 3                     # Label wie im Training: bis zur Ausführung nach dem dritten folgenden Monats-Stichtag
 auswertung_ab_quartals_labels: 12      # V2: vorher nur Zählung (frühestens Januar 2030)
 ablage: prognose/vorwaerts             # unter dem Betriebsbereich (config/betrieb.yaml daten.betriebsbereich)
+
+# G2 (docs/PROGNOSE.md, Nachtrag 21.12.2026 (3)): bestätigte Abspaltungen für die Labels. Liegt der Ex-Tag im Labelzeitraum
+# (e, e'], speichert das Label `faktor_roh` und das um den Tochterwert ergänzte `faktor` (Auswertung) und markiert die Zeile;
+# führt die Kursreihe dort schon ein Ereignis, wird nur markiert. Eintrag erst nach Prüfung durch Jakob, Kursfaktor aus den
+# unbereinigten Schlusskursen am Ex-Tag wie S6: f = (C_Mutter + r · C_Tochter) / C_Mutter.
+# Form: - {firma: <CIK>, ticker: <Mutter>, datum: JJJJ-MM-TT, kursfaktor: <f>, quelle: "<Beleg, Datum, Jakob>"}
+abspaltungen: []

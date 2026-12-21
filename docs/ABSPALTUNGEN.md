@@ -202,3 +202,54 @@ nicht belegt; deshalb Festlegung 5.
   (Stufe 2) den tatsächlichen Ex-Tag bestimmen (Verteilungstag aus Form 10/8-K) und prüfen, ob Yahoo dort ein Ereignis
   führt. Fehlt eines, ist das ein echter L4-Fall. USB dabei nachholen (Form-10-Suche scheiterte am Backslash im SEC-Namen
   „US BANCORP \DE\“).
+
+## 6. S8a Gegenprobe von der Ereignisseite (Freigabe Jakob 21.12.2026)
+
+Festlegungen vor dem Lauf:
+- **Nur lesend:** keine Datenkorrektur, kein Vergleichslauf, kein Eintrag in `varianten.csv`. Bericht und Fallliste gehen
+  an Jakob; erst danach wird unter S8b entschieden, was korrigiert wird.
+- **Zeitraum:** Ex-Tage 01.10.2016 bis 31.12.2024 (Tresorgrenze). Muttern: alle Firmen des eingefrorenen Universums mit
+  Kursreihe, die am Ex-Tag Mitglied waren. Plus die 16 Stufe-2-Firmen aus S2 und USB (Form-10-Suche ohne Backslash).
+- **Fälle:** Form 10-12B/10-12G eines anderen Einreichers, in dem die Mutter als Verteilerin an ihre Aktionäre steht
+  (`mutter_als_verteilerin`, wie S2); Ex-Tag = erster NYSE-Handelstag nach dem Verteilungstag aus den 8-K der Mutter
+  (`termin_aus_text`, wie S5). Ergänzend bekannte Fälle aus der Bestandsaufnahme vom 21.12.2026.
+- **Einordnung je Fall** (Yahoo- bzw. Tiingo-Reihe wie im Backtest, bis ±3 Handelstage um den Ex-Tag):
+  *passt* (Ereignis vorhanden, Faktor plausibel), *Faktor fraglich* (Ereignis, aber Eröffnung·f/Vortagesschluss weicht
+  über 3 % ab bzw. Faktor gegen Tochterkurs über 3 %), *als Dividende* (kein Ereignis, Dividende ≥ 2 % des
+  Vortagesschlusses), *fehlt* (weder noch), *nicht prüfbar* (keine Reihe, Ex-Tag nicht bestimmbar).
+- Wirkung nur benannt: welche Messungen den Tag enthalten (Backtest A/B, Index-Nachbau, Prognose V1 Merkmale/Labels).
+- **Ungeprüft bleibt der Zeitraum 01.01. bis 30.09.2016 des Index-Nachbaus** (z. B. Fortive 05.07.2016); er wird im
+  Bericht benannt. Abspaltungen 2012–2016 nur als spätere Einordnung vor dem Test der Prognose Version 2
+  (`docs/PROGNOSE.md`, Nachtrag 21.12.2026 (3)).
+
+Bestandsaufnahme 21.12.2026 (vor S8a, 34 bekannte Fälle aus dem Gedächtnis): 25 mit Ereignis am Ex-Tag, ILMN einen Tag
+später; **JCI 31.10.2016 als Dividende** (4,70 USD, Schluss −7,9 %, Gesamtrendite +2,9 %); **HWM/Arconic 01.04.2020
+ohne Ereignis** (+7,2 % bei fallendem Markt, Verdacht Faktor in der Reihe vorher); DD 03.06.2019 (+17,8 %, kombiniert mit
+Reverse-Split) und RTX 03.04.2020 (−7,8 %) zu prüfen.
+
+**G1 (Betrieb, Prüfung 21.12.2026, aus dem Code):** Der Buchwert je Buch ist Kasse + Σ Stück × Yahoo-Schluss
+(`tageslauf.py`, `werte_buch`). Zwischen Ex-Tag und Buchung der Abspaltung (Flex-Beleg frühestens am Folgetag, Buchung
+nach Bestätigung) fehlt die Tochter im Buch, die Mutter steht schon zum Ex-Kurs: **Scheinverlust im Buchwert**, der mit
+der Buchung zurückkommt. Über ein Quartal hebt sich das in der TWR auf, außer der Stichtag S liegt dazwischen; Max-Drawdown,
+Volatilität und die VaR-Kontrolle (Verlust über VaR des Vortags) zählen den Tag. Keine rückwirkende Buchung; Lösung
+(Hinweis im Review bzw. Markierung der Tage) nach S8a mit Jakob.
+
+**Stand S8a (21.12.2026, nur lesend, Bericht `docs/berichte/2026-12-21_abspaltungen_s8a_gegenprobe.md`, Liste
+`daten/abspaltungen/s8a_fallliste.csv`):**
+- Umfang: 652 Muttern; 40 Form-10-Einreicher bestätigt. Geprüft wurden 51 Fälle mit Prüftag (37 aus der Bestandsaufnahme;
+  die Form-10-Suche fand davon 21) und 14 weitere.
+- Ergebnis von Werkzeug und Nachrechnung: Vier Befunde sind Kandidaten für S8b.
+  - **RTX 03.04.2020:** Faktor zu klein, Scheinverlust −13,0 Pp.
+  - **DD 03.06.2019:** Faktor zu groß, Scheingewinn +7,6 Pp.
+  - **BIIB 02.02.2017:** Ereignis fehlt, Scheinverlust etwa −6 %.
+  - **K 02.10.2023 (Tiingo):** Tochter doppelt gezählt, Scheingewinn etwa +6 Pp.
+- Vier Fälle sind als Dividende gebucht (JCI, XRX, VAR, TGNA): Die Gesamtrendite stimmt, nur der Schlusskurs ist
+  betroffen.
+- Bei HWM 01.04.2020 fehlt die Ereigniszeile, die Bereinigung ist aber angewandt.
+- Backtest A ist nicht betroffen.
+- Nach dem ersten Lauf geändert (vor jeder Korrektur, im Werkzeug vermerkt):
+  - nur 10-12B und ein Vorfilter für Einreicher (Laufzeit);
+  - Prüftag über ein Fenster statt über den Text-Tag;
+  - Klassen „doppelt“ und „sprung_ohne_ereignis“;
+  - fünf weitere bekannte Fälle.
+- Keine Datenänderung. Über S8b entscheidet Jakob.

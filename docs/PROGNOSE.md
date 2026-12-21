@@ -391,3 +391,33 @@ Prognose-Größe gerechnet.
   (nicht veraltet, vor Piotroski-, Altman- und Beneish-Filter). Das Kontrollportfolio (nach Filtern) bleibt. Kriterien
   unverändert; alte Läufe werden nicht neu gerechnet.
 - **Quartals-Review:** Nachtrag in `docs/BETRIEB.md` (Abschnitt Quartals-Review, Nachtrag 21.12.2026).
+
+## Nachtrag 21.12.2026 (3): Abspaltungen im Label des Vorwärtsprotokolls, bekannte Datenschwäche von Version 1 (Entscheidungen Jakob)
+
+Festgelegt vor dem ersten Label des Vorwärtsprotokolls (frühestens April 2027). Hintergrund und Fälle in
+`docs/ABSPALTUNGEN.md`, Abschnitt 6 (S8a).
+
+**G2: Label bei Abspaltung im Horizont.** Fehlt im Kurscache des Betriebs das Ereignis einer Abspaltung (APTV-Muster),
+fällt F um den Wert der Tochter zu niedrig aus. Deshalb gilt für jeden Titel mit einer **bestätigten Abspaltung** im
+Labelzeitraum (Ex-Tag d mit e < d ≤ e'):
+- Gespeichert werden **beide** Faktoren: `faktor_roh` (Kursreihe wie geladen) und `faktor` (um den Tochterwert
+  ergänzt, Rechenweg wie `daten/sp500_nachbau.buche_abspaltungen`: zusätzliche Ausschüttung am Ex-Tag
+  D = Vortagesschluss · (1 − 1/f), f = Kursfaktor). Dazu `y_roh` (Median über die rohen Faktoren) und die Markierung
+  `abspaltung` mit Ex-Tag, Faktor und Quelle.
+- **Die Auswertung (V2) nutzt das ergänzte Label `faktor`/`y`; das rohe bleibt nur zur Kontrolle.**
+- Führt die Kursreihe am Ex-Tag (±3 Handelstage) bereits ein Yahoo-Ereignis, ist der Tochterwert schon enthalten: Es wird
+  nichts ergänzt (sonst doppelt), die Zeile wird nur markiert („yahoo_ereignis“), `faktor_roh` = `faktor`.
+- Quelle der bestätigten Abspaltungen: `config/prognose_vorwaerts.yaml`, Liste `abspaltungen` (Firma/Ticker, Ex-Tag,
+  Kursfaktor aus unbereinigten Schlusskursen am Ex-Tag wie in S6, Quelle). Eingetragen wird erst nach Prüfung durch
+  Jakob (Anlass z. B. S5-Vorwarnung, S6-Meldung, Flex-Beleg). Ohne Eintrag bleibt das Label wie in V1 (unmarkiert).
+
+**Bekannte Datenschwäche von Version 1 (für Version 2 vorgemerkt).** Yahoo führt manche Abspaltungen nicht als
+Ereignis, sondern als Dividende in Höhe des Tochterwerts (z. B. JCI/Adient 31.10.2016: Dividende 4,70 USD, Schlusskurs
+−7,9 %, Gesamtrendite +2,9 %). Gesamtrenditen und Labels sind dann richtig, aber der **Schlusskurs zeigt einen
+Scheinverlust**. Das betrifft die Kursmerkmale **Momentum 12−1 und Crossover-Abstand** (und die Volatilität) der
+Version 1. Version 1 bleibt eingefroren, Urteil und Kennzahlen unverändert; die Fälle stehen in der Fallliste von S8a.
+Version 2 muss die Kursmerkmale aus einer um solche Ereignisse bereinigten Reihe rechnen.
+
+**Vorgemerkt vor dem Test von Version 2 (nicht jetzt umgesetzt):** eine Gegenprobe der Abspaltungen 2012–2016,
+**ausschließlich als Einordnung der Ereignisse** (passt / falscher Faktor / als Dividende / fehlt). Dabei werden keine
+Renditen, Merkmale oder Labels berechnet; die Reservierung 2012–2016 (Nachtrag (2)) bleibt sonst unberührt.
