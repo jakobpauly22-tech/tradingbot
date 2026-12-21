@@ -16,7 +16,9 @@ nicht im Bestand. Ohne Ausgleich zeigt der Buchwert einen Scheinverlust (Monatsr
 5. **Ablösung:** Ist im Buch eine Abspaltung der Mutter laut Flex gebucht (Stichtag ±10 Tage um den Verteilungstag), endet
    der Anspruch; der Buchwert zählt dann die gebuchte Tochter bzw. den Barausgleich. Weicht das Verhältnis laut Flex ab,
    Meldung; die Buchung gilt. Ohne Beleg bleibt der Anspruch mit Meldung bestehen (Regel 5 stoppt das Buch wie bisher),
-   bis Jakob die Vorwarnung quittiert (`abspaltung_vorwarnung_quittiert`) oder sie nach 180 Tagen aus der Ablage fällt.
+   bis Jakob die Abspaltung als abgesagt einträgt (`config/betrieb.yaml` `abspaltung_abgesagt`: mutter, datum, grund) oder
+   die Vorwarnung nach 180 Tagen aus der Ablage fällt. Eine Quittung (`abspaltung_vorwarnung_quittiert`) heißt nur „gesehen,
+   in Ordnung“ und beendet den Anspruch nicht (Jakob 21.12.2026).
 Nichts wird rückwirkend gebucht.
 """
 from __future__ import annotations
@@ -26,7 +28,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from tradingbot.betrieb.abspaltung_vorwarnung import AUFBEWAHREN_TAGE, FLEX_FENSTER_TAGE, ex_tag
+from tradingbot.betrieb.abspaltung_vorwarnung import AUFBEWAHREN_TAGE, FLEX_FENSTER_TAGE, abgesagt, ex_tag
 
 ZAHLWORT = {"one": 1.0, "a": 1.0, "an": 1.0, "two": 2.0, "three": 3.0, "four": 4.0, "five": 5.0, "six": 6.0, "seven": 7.0,
             "eight": 8.0, "nine": 9.0, "ten": 10.0, "eleven": 11.0, "twelve": 12.0, "fifteen": 15.0, "twenty": 20.0,
@@ -77,8 +79,8 @@ def gespeichert(journal, buch: str | None = None) -> pd.DataFrame:
     return pd.DataFrame([dict(z) for z in journal.db.execute(sql + " ORDER BY tag, buch, mutter", p)])
 
 
-def _ankuendigungen(stand: dict | None, heute: date, quittiert: set[str]) -> dict[str, dict]:
-    """Je Mutter die jüngste nicht quittierte Vorwarnung mit Verteilungstag (bis 180 Tage zurück) und die Angaben aller
+def _ankuendigungen(stand: dict | None, heute: date, abgesagt_liste: list[dict] | None) -> dict[str, dict]:
+    """Je Mutter die jüngste nicht abgesagte Vorwarnung mit Verteilungstag (bis 180 Tage zurück) und die Angaben aller
     Einreichungen zur selben Abspaltung (Verteilungstag ±10 Tage oder ohne Termin)."""
     grenze = heute - timedelta(days=AUFBEWAHREN_TAGE)
     je: dict[str, list[dict]] = {}
@@ -90,7 +92,7 @@ def _ankuendigungen(stand: dict | None, heute: date, quittiert: set[str]) -> dic
         if not mit:
             continue
         haupt = max(mit, key=lambda x: (x["filed"], x["termin"]))
-        if haupt["schluessel"] in quittiert:
+        if abgesagt(haupt, abgesagt_liste):
             continue
         termin = date.fromisoformat(haupt["termin"])
         dazu = [e for e in liste if not e.get("termin") or abs((date.fromisoformat(e["termin"]) - termin).days) <= FLEX_FENSTER_TAGE]
@@ -115,7 +117,7 @@ def _flex_gebucht(journal, buch: str, mutter: str, termin: date):
 
 
 def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungstag, kurse_laden, eurusd: float,
-               quittiert: list[dict] | None = None) -> tuple[dict[str, float], list[str]]:
+               abgesagt_liste: list[dict] | None = None) -> tuple[dict[str, float], list[str]]:
     """Vorläufige Ansprüche des Laufs: ({Buch: Wert in EUR}, Meldungen). Schreibt die Ablage für `tag` neu.
     `kurse_laden(ticker, bis, art)` wie im Tageslauf (close, split; USD für "aktie_usd"); `bewertungstag` = NYSE-Schlusstag."""
     from tradingbot.betrieb import kapitalmassnahmen as km
@@ -125,10 +127,9 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
     tag_s = str(pd.Timestamp(tag).date())
     bewertungstag = pd.Timestamp(bewertungstag).date()
     journal.db.execute(f"DELETE FROM {TABELLE} WHERE tag=?", (tag_s,))
-    q = {x["schluessel"] for x in quittiert or []}
     werte: dict[str, float] = {}
     meldungen: list[str] = []
-    for mutter, a in sorted(_ankuendigungen(stand, pd.Timestamp(tag).date(), q).items()):
+    for mutter, a in sorted(_ankuendigungen(stand, pd.Timestamp(tag).date(), abgesagt_liste).items()):
         ex_vorwarnung = ex_tag(a["termin"])
         if ex_vorwarnung > bewertungstag + timedelta(days=5):        # Ex-Tag noch nicht erreicht (Yahoo-Ereignis höchstens 3 Tage früher)
             continue

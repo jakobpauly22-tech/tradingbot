@@ -3,6 +3,8 @@
 Nachgestellt mit CMCSA/Versant wie die Abnahme S7: 22 CMCSA in Buch A, 1 VSNT je 25 CMCSA, Ex-Tag 05.01.2026 (Yahoo-
 Ereignis), VSNT schließt am 07.01.2026 bei 33,27 USD. Handrechnung: 22 × 0,04 = 0,88 VSNT × 33,27 = 29,2776 USD / 1,10
 = 26,616 € im Buchwert."""
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -25,9 +27,9 @@ def stand(verhaeltnis=0.04, symbol="VSNT", termin="2026-01-02", zusatz=()):
          "ausschnitt": "", "url": ""}, *zusatz]}
 
 
-def rechne(j, st=None, tag="2026-01-07", kurse=None, quittiert=None, buecher=("crossover", "fundamental_a")):  # noqa: F811
+def rechne(j, st=None, tag="2026-01-07", kurse=None, abgesagt=None, buecher=("crossover", "fundamental_a")):  # noqa: F811
     zwei = kurse or kurse_s7()                                     # S7-Attrappen nehmen (Ticker, Tag); Tageslauf (Ticker, Tag, Art)
-    return aa.ansprueche(j, list(buecher), stand() if st is None else st, tag, tag, lambda t, bis, art: zwei(t, bis), 1.10, quittiert)
+    return aa.ansprueche(j, list(buecher), stand() if st is None else st, tag, tag, lambda t, bis, art: zwei(t, bis), 1.10, abgesagt)
 
 
 @pytest.mark.parametrize("text, wert", [
@@ -98,12 +100,51 @@ def test_ohne_vollstaendige_angaben_nur_meldung(j, st, kurse, erwartet):  # noqa
     assert werte == {} and any(erwartet in x and "Scheinverlust" in x for x in m), m
 
 
-def test_ohne_vorwarnung_bestand_oder_nach_quittung_nichts(j):  # noqa: F811
+def test_ohne_vorwarnung_bestand_oder_nach_absage_nichts(j):  # noqa: F811
     assert rechne(j) == ({}, [])                                     # kein Bestand
     kauf_vor_ex(j)
     assert rechne(j, st={"eintraege": []}) == ({}, [])
     assert rechne(j)[0] != {}                                        # Gegenprobe: mit Vorwarnung gibt es einen
-    assert rechne(j, quittiert=[{"schluessel": "0001166691-25-000999"}]) == ({}, [])
+    absage = [{"mutter": "CMCSA", "datum": "2026-01-06", "grund": "Abspaltung abgesagt (Test)"}]
+    assert rechne(j, abgesagt=absage) == ({}, [])                    # abgesagt: Anspruch endet
+    assert rechne(j, abgesagt=[{**absage[0], "datum": "2025-12-01"}])[0] != {}   # Absage vor der Vorwarnung zählt nicht
+    assert rechne(j, abgesagt=[{**absage[0], "mutter": "XYZ"}])[0] != {}
+
+
+def test_quittierte_echte_abspaltung_behaelt_anspruch_bis_flex_abgesagte_endet(j, monkeypatch):  # noqa: F811
+    """Jakob 21.12.2026: quittiert = gesehen, in Ordnung; nur `abspaltung_abgesagt` beendet Anspruch, Meldung und Regel 5."""
+    kauf_vor_ex(j)
+    quittiert = [{"schluessel": "0001166691-25-000999", "symbol": "CMCSA", "grund": "gesehen", "datum": "2026-01-06", "von": "Jakob"}]
+    absage = [{"mutter": "CMCSA", "datum": "2026-01-06", "grund": "abgesagt"}]
+    ziele = {"titel": {"CMCSA": {"cik": 1166691, "gruende": ["Bestand fundamental_a"]}}}
+    # Meldung und Regel 5: quittiert meldet weiter (mit „quittiert“), abgesagt meldet nicht mehr
+    heute = pd.Timestamp("2026-01-09").date()
+    assert any("quittiert" in x for x in av.meldungen(stand(), ziele, heute, quittiert))
+    assert not any("CMCSA" in x for x in av.meldungen(stand(), ziele, heute, quittiert, absage))
+    assert av.regel5(j, ["fundamental_a"], stand(), ziele, heute, [], {}) and not av.regel5(j, ["fundamental_a"], stand(), ziele, heute, [], {}, absage)
+    # Anspruch: quittiert ändert nichts (bleibt bis zur Flex-Buchung), abgesagt beendet
+    assert rechne(j)[0] != {} and rechne(j, abgesagt=absage)[0] == {}
+    # Tageslauf reicht nur die Absage an den Anspruch weiter, nicht die Quittung
+    from tradingbot.betrieb import tageslauf as tl
+    gesehen = {}
+    monkeypatch.setattr(aa, "ansprueche", lambda *a, **k: gesehen.update(abgesagt=a[-1]) or ({}, []))
+    monkeypatch.setattr(av, "lies", lambda relativ: None)
+    monkeypatch.setattr(av, "schreibe", lambda relativ, inhalt: None)
+    monkeypatch.setattr(tl, "_vorwarnung_ziele_ablegen", lambda *a, **k: None)
+    from test_tageslauf import KOSTEN, lauf
+    from tradingbot.betrieb.journal import Journal
+    from tradingbot.konfiguration import lade_konfiguration
+    from tradingbot.risiko.manager import RiskManager
+
+    ordner = Path(j.datei).parent
+    for zusatz, erwartet in (({"abspaltung_vorwarnung_quittiert": quittiert}, []), ({"abspaltung_abgesagt": absage}, absage)):
+        konfig = {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
+        konfig["betrieb"].update(zusatz)
+        jj = Journal(ordner / f"lauf{len(erwartet)}.sqlite")
+        rm = RiskManager(lade_konfiguration("risiko"), lade_konfiguration("betrieb"), KOSTEN, ordner / f"rm{len(erwartet)}")
+        lauf(jj, rm, vorwarnung=True, konfig=konfig)
+        assert gesehen["abgesagt"] == erwartet
+        jj.schliessen()
 
 
 def test_vorwarnung_text_nennt_symbol_und_verhaeltnis():

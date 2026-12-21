@@ -345,6 +345,7 @@ class Review:
     fassung: int = 1
     grund: str = ERSTE_FASSUNG
     hinweise: list[str] = field(default_factory=list)
+    pruefliste: list[dict] = field(default_factory=list)   # PROGNOSE.md Nachtrag 21.12.2026 (5): ungeprüfte Abspaltungen
 
 
 # --- Tage aus den Quellen (Q1) ----------------------------------------------------------------------------------------
@@ -1159,6 +1160,13 @@ def review_md(r: Review) -> str:
     z += _tabelle(r.gesamt)
     z += ["", "Go-Live-Kriterium 5: Perzentile je Buch im Abschnitt Q4. Die Schwelle für „starke Abweichung“ wird getrennt "
           "vor dem Review Q2/2027 festgelegt.", ""]
+    if r.pruefliste:
+        z += ["## Zur Bestätigung durch Jakob (nicht gewertet)", "",
+              "Abspaltungen, die der Tageslauf aus dem Flex-Beleg in config/prognose_vorwaerts.yaml eingetragen hat "
+              "(docs/PROGNOSE.md, Nachtrag 21.12.2026 (5)). Die Labels nutzen sie schon; bestätigen mit `status: bestätigt`.", "",
+              "| Mutter | CIK | Ex-Tag | Kursfaktor | Quelle |", "| --- | --- | --- | --- | --- |"]
+        z += [f"| {x.get('ticker')} | {x.get('firma')} | {x.get('datum')} | {float(x.get('kursfaktor')):.6f} | {x.get('quelle', '')} |"
+              for x in r.pruefliste] + [""]
     return "\n".join(z) + "\n"
 
 
@@ -1276,7 +1284,8 @@ def konfiguration() -> dict:
 
     backtest = lade_konfiguration("backtest")
     return {"betrieb": lade_konfiguration("betrieb"), "etfs": [e["ticker"] for e in lade_konfiguration("technik")["universum"]["etfs"]],
-            "kosten": Kostenmodell.aus_konfig(backtest), "tresor_ab": pd.Timestamp(str(backtest["tresor"]["gesperrt_ab"])).date()}
+            "kosten": Kostenmodell.aus_konfig(backtest), "tresor_ab": pd.Timestamp(str(backtest["tresor"]["gesperrt_ab"])).date(),
+            "prognose_vorwaerts": lade_konfiguration("prognose_vorwaerts")}
 
 
 def erster_nyse_tag(q: Quartal) -> date:
@@ -1348,6 +1357,11 @@ def erstellen(q: Quartal, journal_datei: Path, jetzt: datetime, *, fassung: int 
     r = berechnen(q, quellen or betriebsquellen(journal_datei), betrieb=k["betrieb"], etfs=k["etfs"], kosten=k["kosten"],
                   jetzt=jetzt, git=git if git is not None else git_stand(PROJEKT_WURZEL), tresor_ab=k["tresor_ab"])
     r.fassung, r.grund = fassung, grund
+    try:                                                     # Nachtrag 21.12.2026 (5): nur Liste, keine Kennzahl
+        from tradingbot.betrieb.prognose_vorwaerts import ungepruefte_abspaltungen
+        r.pruefliste = ungepruefte_abspaltungen(k.get("prognose_vorwaerts") or {})
+    except Exception as f:  # noqa: BLE001
+        r.hinweise.append(f"Prüfliste Abspaltungen nicht lesbar ({type(f).__name__}: {f})")
     ziel = schreiben(r, ordner or ablageordner(q), schreibschutz=aktive_schicht() is None)
     return r, ziel / dateinamen(fassung)[0]
 

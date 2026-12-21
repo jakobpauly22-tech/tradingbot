@@ -216,7 +216,10 @@ abspaltung_kursreihe_toleranz: 0.03     # S6 (Abspaltungen, Jakob 07.12.2026): Y
                                        # am ersten gemeinsamen Handelstag; mehr Abweichung → Meldung „unplausibel“ (3 %, Jakob
                                        # 07.12.2026: nur Meldung, kein Stopp, deshalb empfindlich)
 abspaltung_vorwarnung_quittiert: []     # S5, Festlegung 5: Vorwarnungen, für die Jakob den Stopp aufhebt; je Eintrag schluessel
-                                       # (Accession-Nummer der Vorwarnung), symbol, grund, datum, von
+                                       # (Accession-Nummer der Vorwarnung), symbol, grund, datum, von. Quittiert = gesehen, in
+                                       # Ordnung: ein vorläufiger Anspruch (G1) bleibt bis zur Flex-Buchung (Jakob 21.12.2026)
+abspaltung_abgesagt: []                # Jakob 21.12.2026: abgesagte Abspaltung beendet Vorwarnung, Regel 5 und vorläufigen
+                                       # Anspruch; je Eintrag mutter (Yahoo-Symbol), datum (Vorwarnungen bis zu diesem Tag), grund
 bewertung_vergleich_quittiert:          # quittierte erwartete Abweichungen von tools/bewertung_vergleich.py gegen die Referenz vom
                                        # 18.11.2026 (Jakob 07.12.2026): passt nur bei gleicher Firma und Art (bei „geändert“ genau
                                        # diese Spalten); alles andere bleibt „NICHT identisch“

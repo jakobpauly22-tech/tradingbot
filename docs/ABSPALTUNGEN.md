@@ -300,5 +300,8 @@ Volatilität und die VaR-Kontrolle (Verlust über VaR des Vortags) zählen den T
 - **Grenzen:**
   - Zwei Töchter (UTC-Muster) liefern kein eindeutiges Verhältnis; dann nur Meldung.
   - Das Verhältnis wird aus dem Text gelesen; Fehllesungen fallen spätestens beim Vergleich mit der Flex-Buchung auf.
-  - Eine quittierte Vorwarnung beendet den Anspruch.
+  - Eine Quittung beendet den Anspruch nicht (gesehen, in Ordnung). Nur ein Eintrag unter `abspaltung_abgesagt`
+    (mutter, datum, grund) beendet Anspruch und Vorwarnung (Jakob 21.12.2026).
+  - Bestätigte Abspaltungen trägt der Tageslauf aus dem Flex-Beleg als „ungeprüft“ in `config/prognose_vorwaerts.yaml`
+    ein (PROGNOSE.md, Nachtrag (5)); der Quartals-Review listet sie zur Bestätigung.
 - Kein Einfluss auf Backtests, c3, Prognose V1 oder Quartals-Review.

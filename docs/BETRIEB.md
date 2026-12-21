@@ -731,8 +731,12 @@ Code `betrieb/abspaltung_anspruch.py`; Herleitung in `docs/ABSPALTUNGEN.md`, Abs
   ab, gibt es eine Meldung; die Buchung gilt.
   - Ohne Beleg bleibt der Anspruch bestehen; die Meldung trägt dann „– noch kein Flex-Beleg“, und Regel 5 stoppt das
     Buch wie bisher.
-  - Er endet auch, wenn Jakob die Vorwarnung quittiert (`abspaltung_vorwarnung_quittiert`) oder wenn sie nach 180 Tagen
-    aus der Ablage fällt.
+  - Eine Quittung (`abspaltung_vorwarnung_quittiert`) heißt nur „gesehen, in Ordnung“ und beendet ihn nicht (Jakob
+    21.12.2026).
+  - **Abgesagte Abspaltung:** Eintrag in `config/betrieb.yaml` unter `abspaltung_abgesagt` mit `mutter` (Yahoo-Symbol),
+    `datum` und `grund`. Er beendet für alle Vorwarnungen zu dieser Mutter, die bis zu diesem Datum eingereicht sind,
+    Meldung, Regel 5 und Anspruch.
+  - Sonst endet der Anspruch, wenn die Vorwarnung nach 180 Tagen aus der Ablage fällt.
 - **Fehlt etwas** (Verhältnis, Tochtersymbol oder Schlusskurs der Tochter), gibt es keinen Anspruch, nur die Meldung
   „kein vorläufiger Anspruch (…); Buchwert … zeigt bis zur Flex-Buchung einen Scheinverlust“.
 - Nichts wird rückwirkend gebucht. Ein Fehler in der Berechnung erzeugt nur eine Meldung.
@@ -1987,6 +1991,12 @@ Entscheidungen zu Punkten, die Q1 bis Q7 offenließen; sie gelten vor dem ersten
 Weitere Festlegung aus der Umsetzung (Sitzung 1, ohne Widerspruch): In der Einordnung zählen nur Quartale, deren erster
 Xetra-Handelstag im gewerteten Zeitraum des Laufs liegt und deren letzter Xetra-Handelstag nicht nach dessen Ende liegt
 (regime_V1 beginnt am 31.10.2012, Q4/2012 entfällt; Läufe bis 30.12.2024 behalten Q4/2024).
+
+### Nachtrag 21.12.2026 (Jakob, 2): Ungeprüfte Abspaltungen zur Bestätigung
+
+Am Ende des Reviews steht der Abschnitt „Zur Bestätigung durch Jakob (nicht gewertet)“, wenn es ihn braucht. Er listet
+alle Einträge in `config/prognose_vorwaerts.yaml` mit `status: ungeprüft` (PROGNOSE.md, Nachtrag 21.12.2026 (5)). Er
+ändert keine Kennzahl, keine Übersicht und kein Kriterium. Bestätigen heißt: `status: bestätigt` setzen und committen.
 
 ### Nachtrag 21.12.2026 (Jakob): Gleichgewichtung des Universums als Information (Q3)
 

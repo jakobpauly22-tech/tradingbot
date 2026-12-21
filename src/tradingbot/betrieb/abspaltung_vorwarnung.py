@@ -429,14 +429,24 @@ def xetra_tage_nach(tag: date, heute: date) -> int:
     return n
 
 
-def relevant(stand: dict | None, ziele: dict | None, heute: date) -> list[dict]:
-    """Vorwarnungen zu heutigen Zielen: Termin ab heute − 10 Tage, ohne Termin eingereicht in den letzten 90 Tagen."""
+def abgesagt(e: dict, liste: list[dict] | None) -> dict | None:
+    """Eintrag aus `config/betrieb.yaml` `abspaltung_abgesagt` (Jakob 21.12.2026: mutter, datum, grund), der diese Vorwarnung
+    beendet: gleiche Mutter, Vorwarnung eingereicht bis zum Datum der Absage. Sonst None."""
+    for a in liste or []:
+        if str(a.get("mutter")) == e.get("symbol") and str(e.get("filed")) <= str(a.get("datum")):
+            return a
+    return None
+
+
+def relevant(stand: dict | None, ziele: dict | None, heute: date, abgesagt_liste: list[dict] | None = None) -> list[dict]:
+    """Vorwarnungen zu heutigen Zielen: Termin ab heute − 10 Tage, ohne Termin eingereicht in den letzten 90 Tagen; abgesagte
+    (`abspaltung_abgesagt`) nicht."""
     if not stand or not ziele:
         return []
     titel = ziele.get("titel") or {}
     aus = []
     for e in stand.get("eintraege", []):
-        if e["symbol"] not in titel:
+        if e["symbol"] not in titel or abgesagt(e, abgesagt_liste):
             continue
         if e.get("termin"):
             if date.fromisoformat(e["termin"]) >= heute - timedelta(days=MELDEN_NACH_TERMIN_TAGE):
@@ -446,7 +456,8 @@ def relevant(stand: dict | None, ziele: dict | None, heute: date) -> list[dict]:
     return aus
 
 
-def meldungen(stand: dict | None, ziele: dict | None, heute: date, quittiert: list[dict]) -> list[str]:
+def meldungen(stand: dict | None, ziele: dict | None, heute: date, quittiert: list[dict],
+              abgesagt_liste: list[dict] | None = None) -> list[str]:
     if not stand:
         return ["Vorwarnung Abspaltung: noch kein Abruf im SEC-Lauf"]
     aus = []
@@ -456,7 +467,7 @@ def meldungen(stand: dict | None, ziele: dict | None, heute: date, quittiert: li
     q = {x["schluessel"] for x in quittiert or []}
     gruende = (ziele or {}).get("titel") or {}
     je = {}
-    for e in relevant(stand, ziele, heute):
+    for e in relevant(stand, ziele, heute, abgesagt_liste):
         je.setdefault(e["symbol"], []).append(e)
     for symbol, liste in sorted(je.items()):
         mit_termin = [e for e in liste if e.get("termin")]
@@ -468,11 +479,11 @@ def meldungen(stand: dict | None, ziele: dict | None, heute: date, quittiert: li
 
 
 def regel5(journal, buecher: list[str], stand: dict | None, ziele: dict | None, heute: date, quittiert: list[dict],
-           flex_abspaltungen: dict[str, list[str]]) -> list[tuple[str, str, str]]:
-    """Festlegung 5: (Buch, Titel, Text) je zu stoppendem Buch."""
+           flex_abspaltungen: dict[str, list[str]], abgesagt_liste: list[dict] | None = None) -> list[tuple[str, str, str]]:
+    """Festlegung 5: (Buch, Titel, Text) je zu stoppendem Buch; abgesagte Abspaltungen nicht."""
     q = {x["schluessel"] for x in quittiert or []}
     aus = []
-    for e in relevant(stand, ziele, heute):
+    for e in relevant(stand, ziele, heute, abgesagt_liste):
         if not e.get("termin") or e["schluessel"] in q:
             continue
         ex = ex_tag(e["termin"])

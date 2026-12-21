@@ -429,3 +429,24 @@ Renditen, Merkmale oder Labels berechnet; die Reservierung 2012–2016 (Nachtrag
   `docs/berichte/2026-12-21_abspaltungen_s8a_gegenprobe.md`), werden dabei wie ein Kursfaktor behandelt.
 - Für Labels und Renditen kann Version 2 die Korrekturschicht `config/kurskorrekturen.yaml` nutzen (ab Version 1: RTX,
   DD, BIIB, K). Version 1 bleibt ohne sie, eingefroren und reproduzierbar.
+
+## Nachtrag 21.12.2026 (5): Abspaltungen für die Labels automatisch aus dem Flex-Beleg (Entscheidung Jakob, vor dem Code)
+
+- **Automatischer Eintrag:** Ist eine Abspaltung laut Flex im Betrieb gebucht (A4/S7), trägt der Tageslauf sie selbst in
+  `config/prognose_vorwaerts.yaml` unter `abspaltungen` ein, mit `status: ungeprüft`. Er schreibt nur im Betriebsmodus,
+  nie in einer Probe (dort nur Meldung) und nie in Tests.
+  - firma: CIK der Mutter (Ziele der Vorwarnung, sonst Betriebsuniversum).
+  - ticker: Mutter.
+  - datum: Kurstag der Einstandsaufteilung, also der Ex-Tag.
+  - kursfaktor: f = (C_Mutter + r · C_Tochter) / C_Mutter aus den unbereinigten Schlusskursen der Buchung.
+  - quelle: Flex-Beleg mit Buchungstag.
+  - Eine Abspaltung mit schon vorhandenem Eintrag (gleiche Mutter, Ex-Tag ±3 Tage) wird nicht noch einmal eingetragen.
+- **Auswertung:** Sie nutzt den Eintrag sofort, auch ungeprüft (wie Nachtrag (3): Label ergänzt, Rohlabel zur Kontrolle).
+- **Bestätigung:** Das Quartals-Review listet alle ungeprüften Einträge in einem eigenen Abschnitt „Zur Bestätigung durch
+  Jakob“. Der Abschnitt ist nicht gewertet und ändert keine Kennzahl des Reviews. Jakob bestätigt, indem er
+  `status: bestätigt` setzt; das kommt mit einem Commit in Git. Bei einem falschen Eintrag korrigiert er den Kursfaktor
+  oder löscht den Eintrag. Labels, die schon abgelegt sind, bleiben unverändert (nie überschrieben).
+- **Grenze:** Erfasst werden nur Abspaltungen gehaltener Titel, denn nur dafür gibt es Flex-Belege. Abspaltungen anderer
+  Titel des Prognose-Universums bleiben Handeinträge nach Prüfung.
+- Der Tageslauf schreibt dabei in eine Datei, die in Git liegt. Bis Jakob sie committet, steht sie in `git status` als
+  geändert; das ist gewollt und zeigt den offenen Eintrag.

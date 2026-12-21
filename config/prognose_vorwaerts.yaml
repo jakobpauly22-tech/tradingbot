@@ -10,7 +10,10 @@ ablage: prognose/vorwaerts             # unter dem Betriebsbereich (config/betri
 
 # G2 (docs/PROGNOSE.md, Nachtrag 21.12.2026 (3)): bestätigte Abspaltungen für die Labels. Liegt der Ex-Tag im Labelzeitraum
 # (e, e'], speichert das Label `faktor_roh` und das um den Tochterwert ergänzte `faktor` (Auswertung) und markiert die Zeile;
-# führt die Kursreihe dort schon ein Ereignis, wird nur markiert. Eintrag erst nach Prüfung durch Jakob, Kursfaktor aus den
-# unbereinigten Schlusskursen am Ex-Tag wie S6: f = (C_Mutter + r · C_Tochter) / C_Mutter.
-# Form: - {firma: <CIK>, ticker: <Mutter>, datum: JJJJ-MM-TT, kursfaktor: <f>, quelle: "<Beleg, Datum, Jakob>"}
+# führt die Kursreihe dort schon ein Ereignis, wird nur markiert. Kursfaktor aus den unbereinigten Schlusskursen am Ex-Tag
+# wie S6: f = (C_Mutter + r · C_Tochter) / C_Mutter.
+# Nachtrag 21.12.2026 (5): Gebuchte Abspaltungen laut Flex trägt der Tageslauf (Betriebsmodus, nicht in der Probe) selbst
+# mit status: ungeprüft an; die Auswertung nutzt sie sofort, der Quartals-Review listet sie zur Bestätigung (Jakob setzt
+# status: bestätigt). Handeinträge mit status: bestätigt. Diese Liste muss der letzte Schlüssel der Datei bleiben.
+# Form: - {firma: <CIK>, ticker: <Mutter>, datum: JJJJ-MM-TT, kursfaktor: <f>, status: <ungeprüft|bestätigt>, quelle: "<Beleg>"}
 abspaltungen: []

@@ -770,7 +770,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                     for buch_r5, titel_r5, text_r5 in _av.regel5(journal, list(b["buecher"]), _av.lies(_av.VORWARNUNGEN),
                                                                 _av.lies(_av.ZIELE), jetzt.date(),
                                                                 b.get("abspaltung_vorwarnung_quittiert") or [],
-                                                                kapitalmassnahmen.flex_abspaltungen_je_symbol(journal)):
+                                                                kapitalmassnahmen.flex_abspaltungen_je_symbol(journal),
+                                                                b.get("abspaltung_abgesagt") or []):
                         buchstopp.eintragen(je_buch, buch_r5, titel_r5, [], text_r5)
                         erg.meldungen.append(f"Buch {buch_r5}: {text_r5}")
                 except Exception as f:  # noqa: BLE001 – Prüfung darf den Abgleich nicht abbrechen
@@ -826,7 +827,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     if vorwarnung:
         try:
             erg.meldungen += _av.meldungen(_av.lies(_av.VORWARNUNGEN), _av.lies(_av.ZIELE), jetzt.date(),
-                                           b.get("abspaltung_vorwarnung_quittiert") or [])
+                                           b.get("abspaltung_vorwarnung_quittiert") or [], b.get("abspaltung_abgesagt") or [])
         except Exception as f:  # noqa: BLE001
             erg.meldungen.append(f"Vorwarnung Abspaltung nicht lesbar ({type(f).__name__}: {f})")
 
@@ -1079,7 +1080,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         try:
             from tradingbot.betrieb import abspaltung_anspruch as _aa
             zu, zeilen_aa = _aa.ansprueche(journal, list(werte_buch), _av.lies(_av.VORWARNUNGEN), tag, nyse, kurse_laden, eurusd,
-                                           b.get("abspaltung_vorwarnung_quittiert") or [])
+                                           b.get("abspaltung_abgesagt") or [])
             for n, w in zu.items():
                 werte_buch[n] += w
             erg.meldungen += zeilen_aa
