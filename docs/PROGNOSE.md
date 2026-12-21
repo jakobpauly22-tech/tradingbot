@@ -421,3 +421,11 @@ Version 2 muss die Kursmerkmale aus einer um solche Ereignisse bereinigten Reihe
 **Vorgemerkt vor dem Test von Version 2 (nicht jetzt umgesetzt):** eine Gegenprobe der Abspaltungen 2012–2016,
 **ausschließlich als Einordnung der Ereignisse** (passt / falscher Faktor / als Dividende / fehlt). Dabei werden keine
 Renditen, Merkmale oder Labels berechnet; die Reservierung 2012–2016 (Nachtrag (2)) bleibt sonst unberührt.
+
+## Nachtrag 21.12.2026 (4): Abspaltungen für Version 2 vorgemerkt (Entscheidung Jakob, S8b)
+
+- Version 2 rechnet Kursmerkmale (Momentum, Crossover-Abstand, Volatilität) aus einer **selbst bereinigten Reihe**
+  statt aus dem Rohschlusskurs. Abspaltungen, die als Dividende gebucht sind (JCI, XRX, VAR, TGNA, siehe
+  `docs/berichte/2026-12-21_abspaltungen_s8a_gegenprobe.md`), werden dabei wie ein Kursfaktor behandelt.
+- Für Labels und Renditen kann Version 2 die Korrekturschicht `config/kurskorrekturen.yaml` nutzen (ab Version 1: RTX,
+  DD, BIIB, K). Version 1 bleibt ohne sie, eingefroren und reproduzierbar.

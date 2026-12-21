@@ -219,10 +219,12 @@ def kappe_reihe(k: pd.DataFrame, firma, ticker: str, kappung: dict, kappung_tick
 
 
 def lade_firmendaten(universum: pd.DataFrame, status: pd.DataFrame, sic_historien: dict, *, von=VORLAUF, bis=ENDE,
-                     mitglied_ab=START, tiingo=None, rohkurse: bool = False) -> Firmendaten:
+                     mitglied_ab=START, tiingo=None, rohkurse: bool = False, kurskorrektur: int | None = None) -> Firmendaten:
     """Kurse, Streubesitz (roh und geprüft) und SIC-Historie je Firma; Fehlerschwelle 5 % beim Laden der Kurse.
     `rohkurse` (c2 (2), nur Backtest-Auswertung): zusätzlich unbereinigte Reihen je Firma, nur wenn jede Teilreihe der
-    Firma eine bestandene Abnahme hat (daten/rohkurse_marktwert.py); sonst Grund in `rohkurse_status`. Nur lokale Dateien."""
+    Firma eine bestandene Abnahme hat (daten/rohkurse_marktwert.py); sonst Grund in `rohkurse_status`. Nur lokale Dateien.
+    `kurskorrektur` (S8b, Jakob 21.12.2026): Version der Korrekturschicht `daten/kurskorrekturen.py`; None (Standard) = keine
+    Korrektur, damit c3 und Prognose V1 exakt reproduzierbar bleiben."""
     from tradingbot.daten.tiingo import TiingoClient
     from tradingbot.konfiguration import lade_konfiguration
 
@@ -287,6 +289,12 @@ def lade_firmendaten(universum: pd.DataFrame, status: pd.DataFrame, sic_historie
             fehler = f"{z['ticker']}: {type(f).__name__}"
         schwelle.zaehle(fehler)
     schwelle.pruefe()
+    if kurskorrektur is not None:                         # S8b (Jakob 21.12.2026): nur auf ausdrückliche Anforderung
+        from tradingbot.daten.kurskorrekturen import buche_kurskorrekturen, lade_version
+
+        for firma, eintraege in lade_version(kurskorrektur).items():
+            if kurse.get(firma) is not None:
+                kurse[firma] = buche_kurskorrekturen(kurse[firma].sort_index(), eintraege)
 
     roh, gueltig, verworfen, sic = {}, {}, [], {}
     for firma in kurse:

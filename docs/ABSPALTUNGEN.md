@@ -253,3 +253,21 @@ Volatilität und die VaR-Kontrolle (Verlust über VaR des Vortags) zählen den T
   - Klassen „doppelt“ und „sprung_ohne_ereignis“;
   - fünf weitere bekannte Fälle.
 - Keine Datenänderung. Über S8b entscheidet Jakob.
+
+## 7. S8b Korrektur über eine versionierte Korrekturschicht (Nachtrag 21.12.2026, Entscheidung Jakob)
+
+- **Belegt und korrigiert:** RTX 03.04.2020, DD 03.06.2019, BIIB 02.02.2017 und K 02.10.2023. Je Fall gibt es einen
+  SEC-8-K und eine Handrechnung (`docs/berichte/2026-12-21_abspaltungen_s8b.md`).
+- **Korrekturschicht:** `config/kurskorrekturen.yaml`, Version 1, Code `daten/kurskorrekturen.py`. Gebucht wird eine
+  zusätzliche Ausschüttung am Ex-Tag, die Schlusskurse bleiben unverändert. Die Schicht wirkt nur mit
+  `lade_firmendaten(..., kurskorrektur=1)`. Der Kurscache bleibt unverändert, c3 und Prognose V1 sind exakt
+  reproduzierbar (Nachbau ohne Korrektur identisch mit dem c3-Lauf).
+- **Vergleichslauf Nachbau** (`docs/berichte/2026-12-21_abspaltungen_s8b_vergleich.md`):
+  - annualisiert +0,0067 Pp. p.a. (15,0438 % → 15,0505 %);
+  - Gegenprobe weiter bestanden, nur als Information (Abweichung annualisiert +0,141 → +0,148 Pp.).
+  - Keine neue Variante, Urteile unverändert.
+  - Backtest A ist nicht betroffen (kein Bestand an den Ex-Tagen).
+- **Grenzfälle:** WYN (−2,0 Pp.) und T (+1,5 Pp.) liegen im Rahmen der Methode. FBHS 15.12.2022 liegt knapp über der
+  S6-Toleranz (Faktor +3,2 %, +3,4 Pp. am Ex-Tag); ob er in eine Version 2 kommt, entscheidet Jakob.
+- **Nur vorgemerkt:** JCI, XRX, VAR, TGNA (als Dividende) für die Prognose Version 2.
+- **G1 (vorläufiger Anspruch im Buchwert):** Plan an Jakob, nicht umgesetzt.

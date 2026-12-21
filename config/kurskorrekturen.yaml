@@ -1,0 +1,74 @@
+# Versionierte Korrekturschicht für Kursreihen (src/tradingbot/daten/kurskorrekturen.py; docs/ABSPALTUNGEN.md, S8b).
+# Wirkt nur, wenn ein Aufrufer die Version ausdrücklich anfordert (lade_firmendaten(..., kurskorrektur=<Version>)).
+# Eine veröffentlichte Version wird NIE geändert (Prüfsummen-Test tests/test_kurskorrekturen.py); Ergänzungen = neue Version.
+# Felder: reihe_* = Werte der Reihe wie geladen (Schutz gegen Cache-Änderung); *_roh = unbereinigte Schlusskurse
+# (Mutter: c3-Rohreihe bzw. Tiingo-Rohdaten; Töchter: Kurscache bzw. Tiingo in daten/abspaltungen/tochterkurse);
+# verhaeltnis = Tochteraktien je Mutteraktie laut SEC-Beleg; reverse_split = neue Aktien je alte am selben Tag.
+
+versionen:
+  1:
+    stand: 2026-12-21
+    freigabe: "Jakob 21.12.2026 (S8b: RTX, DD, BIIB, K nach Beleg und Handrechnung)"
+    bericht: docs/berichte/2026-12-21_abspaltungen_s8b.md
+    eintraege:
+      - cik: 101829
+        ticker: RTX
+        quelle: yfinance
+        symbol: RTX
+        datum: 2020-04-03
+        reihe_vortag: 54.12838363647461
+        reihe_ex: 49.93000030517578
+        reihe_dividende_ex: 0.0
+        vortag_roh: 86.01
+        mutter_roh: 49.93
+        reverse_split: 1.0
+        toechter:
+          - {symbol: CARR, verhaeltnis: 1.0, kurs_roh: 16.92, kursquelle: "Yahoo-Rohreihe"}
+          - {symbol: OTIS, verhaeltnis: 0.5, kurs_roh: 47.32, kursquelle: "Yahoo-Rohreihe"}
+        beleg: "8-K UTC/RTX 08.04.2020 (0001140361-20-008397): je UTC-Aktie eine Carrier- und eine halbe Otis-Aktie"
+        befund: "Yahoo-Faktor 1,589 statt 1,813 (Schlusskurse Ex-Tag): Reihe −7,76 % statt +5,23 %"
+      - cik: 1666700
+        ticker: DD
+        quelle: yfinance
+        symbol: DD
+        datum: 2019-06-03
+        reihe_vortag: 81.07856750488281
+        reihe_ex: 95.52301025390625
+        reihe_dividende_ex: 0.0
+        vortag_roh: 30.52
+        mutter_roh: 76.1
+        reverse_split: 0.3333333333333333
+        toechter:
+          - {symbol: CTVA, verhaeltnis: 0.3333333333333333, kurs_roh: 24.81, kursquelle: "Yahoo-Rohreihe"}
+        beleg: "8-K DowDuPont 03.06.2019 (0001193125-19-163322): eine Corteva-Aktie je drei DowDuPont-Aktien, danach Reverse-Split 1:3"
+        befund: "Yahoo-Faktor 0,4725 statt 0,4420 (Schlusskurse Ex-Tag): Reihe +17,82 % statt +10,21 %"
+      - cik: 875045
+        ticker: BIIB
+        quelle: yfinance
+        symbol: BIIB
+        datum: 2017-02-02
+        reihe_vortag: 281.69000244140625
+        reihe_ex: 264.2300109863281
+        reihe_dividende_ex: 0.0
+        vortag_roh: 281.69
+        mutter_roh: 264.23
+        reverse_split: 1.0
+        toechter:
+          - {symbol: BIVV, verhaeltnis: 0.5, kurs_roh: 44.98, kursquelle: "Tiingo (daten/abspaltungen/tochterkurse)"}
+        beleg: "8-K Biogen 02.02.2017 (0000875045-17-000007): eine Bioverativ-Aktie je zwei Biogen-Aktien"
+        befund: "kein Ereignis in der Reihe: −6,20 % statt +1,79 %"
+      - cik: 55067
+        ticker: K
+        quelle: tiingo
+        symbol: K
+        datum: 2023-10-02
+        reihe_vortag: 55.87793427230047
+        reihe_ex: 52.5
+        reihe_dividende_ex: 3.67
+        vortag_roh: 59.51
+        mutter_roh: 52.5
+        reverse_split: 1.0
+        toechter:
+          - {symbol: KLG, verhaeltnis: 0.25, kurs_roh: 13.35, kursquelle: "Tiingo (daten/abspaltungen/tochterkurse)"}
+        beleg: "8-K Kellanova 02.10.2023 (0001193125-23-249062): eine WK-Kellogg-Aktie je vier Kellanova-Aktien"
+        befund: "Tiingo bereinigt mit splitFactor 1,065 und bucht zusätzlich divCash 3,67: Reihe +0,52 % statt −6,17 %"
