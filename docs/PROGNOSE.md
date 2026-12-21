@@ -240,8 +240,8 @@ Frage: Lohnt es, das ganze Universum nach der Wahrscheinlichkeit leicht umzugewi
 | Phase | Inhalt | Aufwand |
 | --- | --- | --- |
 | S | Eingangs-Schnappschuss im Tageslauf (2.9), monatlich, mit Tests für Unveränderlichkeit und Prüfsummen | umgesetzt 15.12.2026 |
-| 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen; Teil 1 umgesetzt 21.12.2026 (`prognose/schnittstelle.py`, `rang.py`, `fundamental.py`, `ziel.py`, `config/prognose.yaml`); Teil 2 umgesetzt 21.12.2026 (`prognose/kursmerkmale.py`, `tools/prognose_phase1.py`; Lauf `daten/prognose/20261221T095357_phase1`, Bericht `docs/berichte/2026-12-21_prognose_phase1_abdeckung.md`: 11.541 Zeilen, fehlend höchstens 2,7 % je Stichtag (Größe), Look-ahead 0 Abweichungen, 32 Delisting-Labels, 0 Grenzfälle); Handrechnung bei Jakob offen. **Phase 1 fertig bis auf die Abnahme der Handrechnung** |
-| 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen |
+| 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen; Teil 1 umgesetzt 21.12.2026 (`prognose/schnittstelle.py`, `rang.py`, `fundamental.py`, `ziel.py`, `config/prognose.yaml`); Teil 2 umgesetzt 21.12.2026 (`prognose/kursmerkmale.py`, `tools/prognose_phase1.py`; Lauf `daten/prognose/20261221T095357_phase1`, Bericht `docs/berichte/2026-12-21_prognose_phase1_abdeckung.md`: 11.541 Zeilen, fehlend höchstens 2,7 % je Stichtag (Größe), Look-ahead 0 Abweichungen, 32 Delisting-Labels, 0 Grenzfälle); Handrechnung abgenommen 21.12.2026. **Phase 1 fertig** |
+| 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen; Teil A (Code, Tests, Einfrieren, blinder Trockenlauf) umgesetzt 21.12.2026; Vorwärtsmodell entsteht im gewerteten Lauf |
 | 1b | Vorwärtsprotokoll: Prognosen aus den Schnappschüssen ab 04.01.2027 rechnen und ablegen (2.9) | 1–2 Sitzungen |
 | 3 | Ein gewerteter Walk-forward-Lauf, Bericht `docs/berichte/`, Urteil | 1 Sitzung |
 | 4 | Bei Bestehen: Schattenbuch „prognose“ (10.000 €) im Tageslauf | 2–3 Sitzungen |
@@ -258,3 +258,35 @@ Das gilt überall, wo oben „c3-Cache“ steht (Bestandsaufnahme, Merkmale 1, 2
 Datenfehler behoben (langfristige Schulden als 0, fehlende Zins- und Vorsteuerbegriffe, AMZN-Geschäftsjahr aus
 10-Q-Werten), bevor Phase 2 gelaufen ist. Es gibt noch kein geschätztes Modell und keine Vorab-Festlegung, die sich damit
 ändert. Der Betrieb rechnet ab 04.01.2027 mit derselben Korrektur, Training und Vorwärtsprotokoll passen also zusammen.
+
+## Nachtrag 21.12.2026: Phase 1 abgenommen, Festlegungen für den Walk-forward (Entscheidungen Jakob)
+
+Phase 1 abgenommen (Handrechnung bestätigt, `docs/berichte/2026-12-21_prognose_phase1_abdeckung.md`). Für den
+Walk-forward gelten zusätzlich zu Abschnitt 2 die folgenden Entscheidungen. Sie sind zusammen mit dem Code eingefroren:
+Prüfsummen-Test `tests/prognose/test_prognose_festlegung.py`, Konfiguration `config/prognose.yaml` Abschnitt `walkforward`.
+
+- **A. Fensterregel:** Mit Labels von Eröffnung zu Eröffnung (Präzisierung 2.1) endet das Label von Stichtag t − 1 erst
+  nach dem Signal von t. Die Regel aus 2.7 gilt deshalb unverändert: Ins Training gehen nur Labels, die vor dem
+  Prognose-Stichtag enden. Das erste Training hat **7 Stichtage (10/2016–04/2018)** statt 8; die 25 Prüf-Stichtage
+  bleiben.
+- **B. Kriterium (b):** Rendite p.a. nach Kosten, vor Steuern, je Hälfte. Grenze ist der Schluss des Ausführungstags zum
+  Stichtag 01.10.2021: Hälfte 1 bis einschließlich dieses Tags, Hälfte 2 ab diesem Tag. „Schlägt“ heißt strikt größer.
+  (c) heißt „mindestens“ (≥), Rendite p.a. vom Start bis 31.12.2024.
+- **C. Begriffe:** Das Vergleichsportfolio ist Top 20 nach der Kombination k (2.6 Nr. 4), gerankt nach k selbst, nicht
+  nach der Platt-Wahrscheinlichkeit. Das Kontrollportfolio von Buch A dient nur zur Information.
+- **D. Ablauf:** Teil A (Code, Tests, Einfrieren, Determinismus, blinder Trockenlauf ohne Kennzahlen) am 21.12.2026.
+  Teil B, der eine gewertete Lauf (Phase 3 der Tabelle), erst nach Jakobs ausdrücklichem Okay:
+  `tools/prognose_walkforward.py --gewertet`. Phase 1b folgt nach dem 04.01.2027.
+- **E. Kosten Top-minus-Flop (Diagnose):** 2 · Umschlag · (halber Spread Aktie + Slippage) je Bein aus
+  `config/backtest.yaml`. Umschlag = Σ max(wₜ − wₜ₋₁, 0) bei Gleichgewichtung; der Aufbau im ersten Quartal zählt 1.
+- **Umsetzung:**
+  - Schätzung: eigener Newton-Raphson-Schätzer (`prognose/modell.py`, scipy und statsmodels sind nicht installiert),
+    Abbruch statt Ersatzwert bei fehlender Konvergenz.
+  - Prüfmaße: `prognose/auswertung.py`. Kalibrierung in 10 Klassen gleicher Besetzung über alle Prüfbeobachtungen,
+    sortiert nach p; Gleichstand nach Stichtag, dann Firma.
+  - Walk-forward: `prognose/walkforward.py`; Portfolios: `prognose/portfolio.py` mit `FundamentalSchatten` und
+    Simulator von Buch A, 10.000 €.
+  - Rang-IC nach Regime V1 (Diagnose): Zustand `risiko_aus` am letzten Monatsende vor dem Stichtag, aus
+    `daten/backtests/20261116T100449_regime_V1/verlauf_V1.csv` (SHA-256 in der Konfiguration).
+  - Eingang: Phase-1-Ablage `daten/prognose/20261221T095357_phase1` (Manifest-SHA-256 in der Konfiguration) und der
+    Score-Cache mit derselben SHA-256 wie dort.

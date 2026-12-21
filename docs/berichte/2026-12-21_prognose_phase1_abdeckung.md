@@ -141,3 +141,9 @@ Warnschwelle 10 % fehlend an einem Stichtag: nirgends überschritten.
 - **Prüfpunkte für Jakob:** Werte und Kurse je Fall in `handrechnung/<Ticker>_<Stichtag>_werte.csv` und `_kurse.csv`
   (Kurse in USD, splitbereinigt, mit TRI). Label-Faktor:
   F = TRI(V)/TRI(e) · C(e)/O(e) · O(e')/C(V), beim Delisting TRI(L)/TRI(e) · C(e)/O(e) · (1 + r).
+
+## Abnahme (Jakob 21.12.2026)
+
+Phase 1 ist abgenommen. Jakob und Claude haben die Handrechnung für AAPL 01.10.2020, XOM 01.04.2020, CELG 01.10.2019
+und den Label-Median am 01.10.2018 sowie die Momentum-Rohwerte nachgerechnet: alles stimmt. DOW 01.10.2019 und CTVA
+01.04.2020 zeigen die fehlenden Kursmerkmale korrekt (Rang 0,5).

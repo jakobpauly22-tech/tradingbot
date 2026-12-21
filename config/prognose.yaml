@@ -33,3 +33,23 @@ kurse:
   vorlauf_tage: 550                      # Kurse ab erstem Stichtag − 550 Tage (≥ 13 Monatsenden, ≥ 252 Renditen)
 
 ablage: daten/prognose                   # je Lauf ein Ordner <lauf>/ mit manifest.json (nicht in Git)
+
+# Phase 2: Walk-forward (docs/PROGNOSE.md 2.4–2.8, 2.10; Nachtrag 21.12.2026 mit Entscheidungen A–E). Vor dem Lauf
+# eingefroren (tests/prognose/test_prognose_festlegung.py); nach dem Lauf wird nichts nachjustiert.
+walkforward:
+  phase1_lauf: daten/prognose/20261221T095357_phase1
+  phase1_manifest_sha256: b9ad11240ff938d5172fab4a30b7b11ab0b5e72c601eb980117dda03853ba08b
+  pruef_ab: 2018-10-01                  # erster Prüf-Stichtag (2.7)
+  pruef_stichtage: 25                   # 01.10.2018–01.10.2024
+  erstes_training_stichtage: 7          # Fensterregel 2.7 bei Labels Eröffnung bis Eröffnung (Entscheidung A, 21.12.2026)
+  haelfte_grenze: 2021-10-01            # Hälfte 2 ab diesem Stichtag; Portfolio-Grenze = dessen Ausführungstag (B)
+  newton: {toleranz: 1.0e-10, max_iter: 50}
+  kriterien:
+    a_max_abweichung_pp: 5.0            # keine der Kalibrierungsklassen weicht mehr ab
+    a_klassen: 10
+    # (b) Top 20 nach p, Rendite p.a. nach Kosten vor Steuern, > Vergleichsportfolio (Top 20 nach k) in beiden Hälften
+    # (c) Top 20 nach p, Rendite p.a. nach Kosten vor Steuern, ≥ S&P 500 ohne Finanzwerte (EUR), ganzer Zeitraum
+  diagnosen:
+    top_minus_flop_gruppen: 5           # Kosten: 2 · Umschlag · (halber Spread Aktie + Slippage), config/backtest.yaml (E)
+    regime_verlauf: daten/backtests/20261116T100449_regime_V1/verlauf_V1.csv
+    regime_verlauf_sha256: 2dd55dbd80827f210ef1aea09e5de9e1e91e6f2bb243f66d1cafb0fb07985f1b
