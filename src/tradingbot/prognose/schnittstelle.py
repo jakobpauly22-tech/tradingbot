@@ -115,8 +115,10 @@ def _sha256(pfad: Path) -> str:
     return h.hexdigest()
 
 
-def ablegen(tabellen: dict[str, pd.DataFrame], ordner: Path, manifest: dict, *, signaltage: dict | None = None) -> Path:
+def ablegen(tabellen: dict[str, pd.DataFrame], ordner: Path, manifest: dict, *, signaltage: dict | None = None,
+            zusatz: dict[str, pd.DataFrame] | None = None) -> Path:
     """Legt je Merkmal `<ordner>/merkmale/<merkmal>.parquet` ab und schreibt `manifest.json` mit SHA-256 je Datei.
+    `zusatz`: weitere Tabellen (z. B. `ziel`) als `<ordner>/<name>.parquet`, ebenfalls mit Prüfsumme.
 
     Jede Tabelle wird vorher mit `pruefe_tabelle` geprüft. Ein bestehender Lauf-Ordner wird nie überschrieben (Fehler).
     In einer Probe (Befund 20) geht alles in die Schicht (`schreibpfad`). Gibt den tatsächlichen Ordner zurück.
@@ -134,6 +136,10 @@ def ablegen(tabellen: dict[str, pd.DataFrame], ordner: Path, manifest: dict, *, 
         pfad = ziel / "merkmale" / f"{name}.parquet"
         t[SPALTEN].reset_index(drop=True).to_parquet(pfad, index=False)
         dateien[f"merkmale/{name}.parquet"] = _sha256(pfad)
+    for name, t in (zusatz or {}).items():
+        pfad = ziel / f"{name}.parquet"
+        t.reset_index(drop=True).to_parquet(pfad, index=False)
+        dateien[f"{name}.parquet"] = _sha256(pfad)
     jetzt = datetime.now(timezone.utc)
     inhalt = {**manifest, "erstellt_utc": jetzt.isoformat(timespec="seconds"), "dateien": dateien}
     temporaer = ziel / "manifest.json.tmp"
@@ -142,11 +148,12 @@ def ablegen(tabellen: dict[str, pd.DataFrame], ordner: Path, manifest: dict, *, 
     return ziel
 
 
-def lesen(ordner: Path, merkmal: str) -> pd.DataFrame:
-    """Liest ein abgelegtes Merkmal; prüft die SHA-256 gegen `manifest.json` (beschädigt → Fehler)."""
+def lesen(ordner: Path, merkmal: str, *, zusatz: bool = False) -> pd.DataFrame:
+    """Liest ein abgelegtes Merkmal (oder mit `zusatz=True` eine Zusatztabelle wie `ziel`); prüft die SHA-256 gegen
+    `manifest.json` (beschädigt → Fehler)."""
     ordner = Path(ordner)
     manifest = json.loads((ordner / "manifest.json").read_text(encoding="utf-8"))
-    rel = f"merkmale/{merkmal}.parquet"
+    rel = f"{merkmal}.parquet" if zusatz else f"merkmale/{merkmal}.parquet"
     if rel not in manifest["dateien"]:
         raise KeyError(f"Merkmal {merkmal} nicht im Lauf {ordner}")
     if _sha256(ordner / rel) != manifest["dateien"][rel]:

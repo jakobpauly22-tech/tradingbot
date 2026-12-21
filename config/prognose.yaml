@@ -19,11 +19,17 @@ rang:                                    # 2.4 Standardisierung
   fehlend: 0.5                           # neutraler Rang für fehlende Werte (gezählt je Merkmal und Stichtag)
 
 # Merkmale (2.4): engine = Herkunft (Spalte engine_version), quelle = Spalte bzw. Rechenweg.
-# Teil 1 (21.12.2026): Merkmale der Fundamental-Engine. Kursmerkmale 3, 4, 6 folgen in Teil 2 mit den Parametern der
-# ETF-Engine aus config/technik.yaml (strategien.momentum, strategien.crossover), nicht hier dupliziert.
+# Kursmerkmale (prognose/kursmerkmale.py) nutzen die Parameter der ETF-Engine aus config/technik.yaml
+# (strategien.momentum 12/1, strategien.crossover 50/200), nicht hier dupliziert.
 merkmale:
   qualitaet: {engine: fundamental, quelle: qualitaet}     # ½ Rang Piotroski + ½ Rang −Accruals je SIC-Gruppe
   bewertung: {engine: fundamental, quelle: bewertung}     # ½ Rang E/P + ½ Rang EBIT/EV je SIC-Gruppe
+  momentum_12_1: {engine: technik, quelle: momentum_12_1}            # C(Ende M−2)/C(Ende M−13) − 1
+  crossover_abstand: {engine: technik, quelle: crossover_abstand}    # SMA50/SMA200 − 1
   groesse:   {engine: fundamental, quelle: marktwert}     # Marktwert EK am Stichtag (USD)
+  volatilitaet: {engine: markt, quelle: volatilitaet, fenster: 252, min_renditen: 200}   # σ Tagesrenditen TRI
+
+kurse:
+  vorlauf_tage: 550                      # Kurse ab erstem Stichtag − 550 Tage (≥ 13 Monatsenden, ≥ 252 Renditen)
 
 ablage: daten/prognose                   # je Lauf ein Ordner <lauf>/ mit manifest.json (nicht in Git)
