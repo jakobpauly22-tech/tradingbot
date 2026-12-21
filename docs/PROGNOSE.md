@@ -450,3 +450,18 @@ Renditen, Merkmale oder Labels berechnet; die Reservierung 2012–2016 (Nachtrag
   Titel des Prognose-Universums bleiben Handeinträge nach Prüfung.
 - Der Tageslauf schreibt dabei in eine Datei, die in Git liegt. Bis Jakob sie committet, steht sie in `git status` als
   geändert; das ist gewollt und zeigt den offenen Eintrag.
+
+**Zusatz 21.12.2026 (2) zu Nachtrag (5) (Entscheidung Jakob):** Der Tageslauf schreibt ungeprüfte Einträge nicht mehr in
+`config/prognose_vorwaerts.yaml`. Eine geänderte Datei in Git ließe `git pull --rebase` abbrechen. Damit gilt für
+„Automatischer Eintrag“, „Bestätigung“ und den letzten Absatz von Nachtrag (5) das Folgende:
+- **Datendatei:** `daten/betrieb/prognose/abspaltungen_ungeprueft.jsonl` im Betriebsbereich, nicht in Git; in der Probe
+  über die Schicht.
+  - Je Zeile ein Satz: Art „eintrag“ mit firma, ticker, datum, kursfaktor, quelle und erfasst, oder Art „übernommen“.
+  - Die Datei wird nur angehängt. Jede Zeile trägt die SHA-256 aller Bytes davor. Weicht die Kette ab, bricht das Lesen
+    und Erfassen ab, mit Sofortmeldung, ohne Stopp des Laufs.
+- **Konfiguration:** `config/prognose_vorwaerts.yaml` enthält nur bestätigte Einträge.
+- **Labels:** Sie nutzen die Konfiguration und die offenen ungeprüften Einträge der Datendatei. Steht eine Abspaltung in
+  beiden (gleiche Mutter, Ex-Tag ±3 Tage), gilt die Konfiguration.
+- **Bestätigen:** Jakob übernimmt den Eintrag in die Konfiguration und committet. Der nächste Tageslauf hängt dann
+  „übernommen“ an die Datendatei, und der Eintrag verschwindet aus der Liste des Quartals-Reviews.
+- Alles andere aus Nachtrag (5) gilt unverändert: Kursfaktor, Datum, keine Doppel, nur gehaltene Titel.

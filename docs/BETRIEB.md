@@ -1995,8 +1995,10 @@ Xetra-Handelstag im gewerteten Zeitraum des Laufs liegt und deren letzter Xetra-
 ### Nachtrag 21.12.2026 (Jakob, 2): Ungeprüfte Abspaltungen zur Bestätigung
 
 Am Ende des Reviews steht der Abschnitt „Zur Bestätigung durch Jakob (nicht gewertet)“, wenn es ihn braucht. Er listet
-alle Einträge in `config/prognose_vorwaerts.yaml` mit `status: ungeprüft` (PROGNOSE.md, Nachtrag 21.12.2026 (5)). Er
-ändert keine Kennzahl, keine Übersicht und kein Kriterium. Bestätigen heißt: `status: bestätigt` setzen und committen.
+die offenen ungeprüften Abspaltungen aus `daten/betrieb/prognose/abspaltungen_ungeprueft.jsonl` (PROGNOSE.md, Nachtrag
+21.12.2026 (5) mit Zusatz). Er ändert keine Kennzahl, keine Übersicht und kein Kriterium. Bestätigen heißt: den Eintrag
+in `config/prognose_vorwaerts.yaml` übernehmen und committen; der nächste Tageslauf vermerkt ihn in der Datendatei als
+„übernommen“.
 
 ### Nachtrag 21.12.2026 (Jakob): Gleichgewichtung des Universums als Information (Q3)
 

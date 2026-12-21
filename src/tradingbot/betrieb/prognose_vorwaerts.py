@@ -150,7 +150,7 @@ def verarbeiten(nyse, jetzt: datetime, *, k: dict | None = None, eingaenge: Path
             if nyse >= e2 and not lesepfad(l_ordner).exists():
                 m = label_ablegen(name, lesepfad(p_ordner), schreibpfad(l_ordner), horizont=int(kv["horizont_monate"]),
                                   kurse_quelle=kurse_quelle or ps._standard_kurse, abgang=abgang or _standard_abgang(k["fundamental"]),
-                                  git=git, jetzt=jetzt, schreibschutz=schreibschutz, abspaltungen=kv.get("abspaltungen") or [])
+                                  git=git, jetzt=jetzt, schreibschutz=schreibschutz, abspaltungen=abspaltungen_fuer_labels(kv.get("abspaltungen") or []))
                 z = m["zaehlung"]
                 ohne = {a: n for a, n in z["ende_art"].items() if a in vw.KEIN_LABEL}
                 meldungen.append(f"Prognose-Vorwärtsprotokoll {pd.Timestamp(name):%d.%m.%Y}: Labels für {z['mit_label']} von {z['titel']} "
@@ -164,8 +164,71 @@ def verarbeiten(nyse, jetzt: datetime, *, k: dict | None = None, eingaenge: Path
 
 
 KONFIG_DATEI = "config/prognose_vorwaerts.yaml"
-UNGEPRUEFT = "ungeprüft"
+UNGEPRUEFT_DATEI = "prognose/abspaltungen_ungeprueft.jsonl"     # im Betriebsbereich, nicht in Git
 GLEICHER_EX_TAG_TAGE = 3
+
+
+class UngeprueftKontrolle(ValueError):
+    """Die Datendatei der ungeprüften Abspaltungen passt nicht zu ihrer Prüfsummenkette (verändert statt angehängt)."""
+
+
+def ungeprueft_datei() -> Path:
+    from tradingbot.betrieb.speicher import betriebspfad
+
+    return betriebspfad(UNGEPRUEFT_DATEI)
+
+
+def _sha(daten: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(daten).hexdigest()
+
+
+def ungeprueft_lesen(datei: Path) -> list[dict]:
+    """Alle Zeilen der Datendatei; jede trägt `vorher_sha256` = SHA-256 aller Bytes davor. Passt eine nicht:
+    `UngeprueftKontrolle` (die Datei darf nur wachsen)."""
+    if not datei.exists():
+        return []
+    roh = datei.read_bytes()
+    zeilen, pos = [], 0
+    for zeile in roh.splitlines(keepends=True):
+        satz = json.loads(zeile)
+        if satz.get("vorher_sha256") != _sha(roh[:pos]):
+            raise UngeprueftKontrolle(f"{datei.name}: Zeile {len(zeilen) + 1} passt nicht zur Prüfsummenkette")
+        zeilen.append(satz)
+        pos += len(zeile)
+    return zeilen
+
+
+def _ungeprueft_anhaengen(lese: Path, schreibe: Path, saetze: list[dict]) -> None:
+    """Sätze anhängen (nie umschreiben); danach Kontrolle der ganzen Kette."""
+    vorher = lese.read_bytes() if lese.exists() else b""
+    ungeprueft_lesen(lese)
+    if schreibe != lese and vorher and not schreibe.exists():           # Probe-Schicht: Kopie als Ausgangsstand
+        schreibe.parent.mkdir(parents=True, exist_ok=True)
+        schreibe.write_bytes(vorher)
+    inhalt = vorher
+    schreibe.parent.mkdir(parents=True, exist_ok=True)
+    with open(schreibe, "ab") as f:
+        for s in saetze:
+            zeile = (json.dumps({**s, "vorher_sha256": _sha(inhalt)}, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+            f.write(zeile)
+            inhalt += zeile
+    if schreibe.read_bytes() != inhalt:
+        raise UngeprueftKontrolle(f"{schreibe.name}: Kontrolle nach dem Anhängen fehlgeschlagen")
+    ungeprueft_lesen(schreibe)
+
+
+def _gleich(a: dict, b: dict) -> bool:
+    return str(a.get("ticker")) == str(b.get("ticker")) and \
+        abs((pd.Timestamp(str(a.get("datum"))) - pd.Timestamp(str(b.get("datum")))).days) <= GLEICHER_EX_TAG_TAGE
+
+
+def offene_ungepruefte(saetze: list[dict]) -> list[dict]:
+    """Einträge der Datendatei ohne späteren Vermerk „übernommen“."""
+    eintraege = [s for s in saetze if s.get("art") == "eintrag"]
+    uebernommen = [s for s in saetze if s.get("art") == "übernommen"]
+    return [e for e in eintraege if not any(_gleich(e, u) for u in uebernommen)]
 
 
 def _cik_standard(ticker: str) -> int | None:
@@ -182,89 +245,90 @@ def _cik_standard(ticker: str) -> int | None:
     return int(treffer["cik"].iloc[-1]) if len(treffer) else None
 
 
-def abspaltungen_aus_flex(journal, *, datei: Path | None = None, schreiben: bool = True,
-                          cik: Callable[[str], int | None] | None = None) -> list[str]:
-    """Nachtrag 21.12.2026 (5): gebuchte Abspaltungen laut Flex (Einstandsaufteilung A4/S7 im Journal-Zustand) als
-    `status: ungeprüft` in `abspaltungen` der Konfiguration eintragen. Kursfaktor f = (C_M + r · C_T) / C_M aus den
-    unbereinigten Schlusskursen der Buchung, datum = Kurstag (Ex-Tag). Schon vorhanden (gleiche Mutter, Ex-Tag ±3 Tage):
-    nichts. `schreiben=False` (Probe): nur Meldung. Gibt Meldungen zurück."""
-    from ruamel.yaml import YAML
-
+def abspaltungen_aus_flex(journal, *, datei: Path | None = None, schreibdatei: Path | None = None, bestaetigt: list[dict] | None = None,
+                          cik: Callable[[str], int | None] | None = None, jetzt: datetime | None = None) -> list[str]:
+    """Nachtrag 21.12.2026 (5), Zusatz (2): gebuchte Abspaltungen laut Flex (Einstandsaufteilung A4/S7 im Journal-Zustand)
+    als ungeprüfte Einträge an die Datendatei im Betriebsbereich anhängen (nicht in Git). Kursfaktor
+    f = (C_M + r · C_T) / C_M aus den unbereinigten Schlusskursen der Buchung, datum = Kurstag (Ex-Tag). Steht die
+    Abspaltung schon in der Konfiguration (bestätigt; gleiche Mutter, Ex-Tag ±3 Tage) oder in der Datei: kein neuer Eintrag.
+    Offene Einträge, die Jakob in die Konfiguration übernommen hat, bekommen den Vermerk „übernommen“. Gibt Meldungen."""
     from tradingbot.betrieb import kapitalmassnahmen as km
-    from tradingbot.konfiguration import PROJEKT_WURZEL
+    from tradingbot.daten.schicht import lesepfad, schreibpfad
+    from tradingbot.konfiguration import lade_konfiguration
 
-    datei = Path(datei or PROJEKT_WURZEL / KONFIG_DATEI)
-    text = datei.read_text(encoding="utf-8")
-    vorhanden = list((YAML(typ="safe", pure=True).load(text) or {}).get("abspaltungen") or [])
+    if datei is None:
+        roh = ungeprueft_datei()
+        datei, schreibdatei = lesepfad(roh), schreibpfad(roh)
+    schreibdatei = schreibdatei or datei
+    bestaetigt = list(bestaetigt if bestaetigt is not None else lade_konfiguration("prognose_vorwaerts").get("abspaltungen") or [])
+    saetze = ungeprueft_lesen(datei)
+    jetzt_text = (jetzt or datetime.now()).isoformat(timespec="seconds")
     cik = cik or _cik_standard
     neu, meldungen = [], []
+    for e in offene_ungepruefte(saetze):
+        if any(_gleich(e, b) for b in bestaetigt):
+            neu.append({"art": "übernommen", "ticker": e["ticker"], "datum": e["datum"], "erfasst": jetzt_text})
+            meldungen.append(f"Prognose-Abspaltungen: {e['ticker']} Ex-Tag {e['datum']} in {KONFIG_DATEI} übernommen – in der "
+                             "Datendatei als „übernommen“ vermerkt")
+    alle = [s for s in saetze if s.get("art") == "eintrag"]
     for beleg, e in sorted((journal.zustand(km.ABSPALTUNGEN) or {}).items()):
         if not isinstance(e, dict) or "anteil_tochter" not in e or not e.get("mutter") or not e.get("kurstag"):
             continue
-        tag = pd.Timestamp(e["kurstag"])
-        if any(str(x.get("ticker")) == e["mutter"] and abs((pd.Timestamp(str(x.get("datum"))) - tag).days) <= GLEICHER_EX_TAG_TAGE
-               for x in vorhanden + neu):
+        kandidat = {"ticker": e["mutter"], "datum": str(pd.Timestamp(e["kurstag"]).date())}
+        if any(_gleich(kandidat, x) for x in bestaetigt + alle + [n for n in neu if n["art"] == "eintrag"]):
             continue
         c_m, c_t, r = float(e["c_mutter"]), float(e["c_tochter"]), float(e["r"])
         f = (c_m + r * c_t) / c_m
         firma = cik(e["mutter"])
         if firma is None or not f > 1:
-            meldungen.append(f"Prognose-Abspaltungen: {e['mutter']} ({beleg}) nicht eingetragen – "
+            meldungen.append(f"Prognose-Abspaltungen: {e['mutter']} ({beleg}) nicht erfasst – "
                              + ("CIK unbekannt" if firma is None else f"Kursfaktor {f:.6f} nicht > 1") + "; bitte von Hand")
             continue
-        neu.append({"firma": int(firma), "ticker": e["mutter"], "datum": str(tag.date()), "kursfaktor": round(f, 6),
-                    "status": UNGEPRUEFT, "quelle": f"Flex {beleg}, gebucht {str(e.get('gebucht', ''))[:10]}, "
-                                                  f"{e['mutter']} {c_m:.2f} + {r:g} × {e.get('tochter')} {c_t:.2f}"})
-    if not neu:
-        return meldungen
-    for x in neu:
-        meldungen.append(f"Prognose-Abspaltungen: {x['ticker']} Ex-Tag {x['datum']}, Kursfaktor {x['kursfaktor']:.6f} "
-                         + (f"in {KONFIG_DATEI} eingetragen (ungeprüft, Bestätigung im Quartals-Review)" if schreiben
-                            else "– Probe: würde eingetragen (ungeprüft)"))
-    if schreiben:
-        _anhaengen(datei, text, vorhanden, neu)
+        neu.append({"art": "eintrag", "firma": int(firma), **kandidat, "kursfaktor": round(f, 6), "erfasst": jetzt_text,
+                    "quelle": f"Flex {beleg}, gebucht {str(e.get('gebucht', ''))[:10]}, {e['mutter']} {c_m:.2f} + {r:g} × "
+                              f"{e.get('tochter')} {c_t:.2f}"})
+        meldungen.append(f"Prognose-Abspaltungen: {e['mutter']} Ex-Tag {kandidat['datum']}, Kursfaktor {f:.6f} als ungeprüft "
+                         "erfasst (Labels nutzen ihn; Bestätigung im Quartals-Review)")
+    if neu:
+        _ungeprueft_anhaengen(datei, schreibdatei, neu)
     return meldungen
 
 
-def _anhaengen(datei: Path, text: str, vorhanden: list, neu: list) -> None:
-    """Einträge als Zeilen an die Liste `abspaltungen` (letzter Schlüssel der Datei) anhängen; Kommentare bleiben. Danach
-    neu lesen und vergleichen; bei Abweichung bleibt die alte Datei (Fehler)."""
-    from ruamel.yaml import YAML
+def abspaltungen_fuer_labels(bestaetigt: list[dict], datei: Path | None = None) -> list[dict]:
+    """Konfiguration (bestätigt) plus offene ungeprüfte Einträge der Datendatei, die nicht schon bestätigt sind. Außerhalb
+    des Betriebsmodus (Tests, Werkzeuge) gibt es keine Datendatei: nur die Konfiguration."""
+    if datei is None:
+        from tradingbot.betrieb.speicher import BetriebsbereichGesperrt
+        from tradingbot.daten.schicht import lesepfad
 
-    zeilen = text.rstrip("\n").split("\n")
-    oben = [i for i, z in enumerate(zeilen) if z and not z[0].isspace() and not z.startswith("#")]
-    if not oben or not zeilen[oben[-1]].startswith("abspaltungen:"):
-        raise ValueError(f"{datei.name}: „abspaltungen“ ist nicht der letzte Schlüssel – Eintrag von Hand")
-    if zeilen[oben[-1]].split("#")[0].strip() == "abspaltungen: []":
-        zeilen[oben[-1]] = "abspaltungen:" + zeilen[oben[-1]][len("abspaltungen: []"):]
-    for x in neu:
-        zeilen.append(f"  - {{firma: {x['firma']}, ticker: {x['ticker']}, datum: {x['datum']}, kursfaktor: {x['kursfaktor']}, "
-                      f"status: {x['status']}, quelle: {json.dumps(x['quelle'], ensure_ascii=False)}}}")
-    neu_text = "\n".join(zeilen) + "\n"
-    gelesen = (YAML(typ="safe", pure=True).load(neu_text) or {}).get("abspaltungen") or []
-    erwartet = vorhanden + neu
-    if len(gelesen) != len(erwartet) or any(str(g.get("ticker")) != str(e["ticker"]) or abs(float(g["kursfaktor"]) - float(e["kursfaktor"])) > 1e-9
-                                            for g, e in zip(gelesen, erwartet)):
-        raise ValueError(f"{datei.name}: Prüfung nach dem Anhängen fehlgeschlagen – nichts geschrieben")
-    datei.write_text(neu_text, encoding="utf-8")
+        try:
+            datei = lesepfad(ungeprueft_datei())
+        except BetriebsbereichGesperrt:
+            return list(bestaetigt)
+    offen = [{k: v for k, v in e.items() if k in ("firma", "ticker", "datum", "kursfaktor", "quelle")} | {"status": "ungeprüft"}
+             for e in offene_ungepruefte(ungeprueft_lesen(datei)) if not any(_gleich(e, b) for b in bestaetigt)]
+    return list(bestaetigt) + offen
 
 
-def ungepruefte_abspaltungen(konfig: dict | None = None) -> list[dict]:
-    """Einträge mit `status: ungeprüft` (für den Quartals-Review)."""
-    from tradingbot.konfiguration import lade_konfiguration
+def ungepruefte_abspaltungen(datei: Path | None = None) -> list[dict]:
+    """Offene ungeprüfte Einträge (Quartals-Review). Ohne Betriebsmodus (Tests, Werkzeuge außerhalb): leer."""
+    if datei is None:
+        from tradingbot.betrieb.speicher import BetriebsbereichGesperrt
+        from tradingbot.daten.schicht import lesepfad
 
-    kv = konfig if konfig is not None else lade_konfiguration("prognose_vorwaerts")
-    return [dict(x) for x in kv.get("abspaltungen") or [] if str(x.get("status", "")).strip() == UNGEPRUEFT]
+        try:
+            datei = lesepfad(ungeprueft_datei())
+        except BetriebsbereichGesperrt:
+            return []
+    return offene_ungepruefte(ungeprueft_lesen(datei))
 
 
 def im_tageslauf(journal, erg, nyse, jetzt: datetime, **kw) -> None:
     """Schritt im Tageslauf direkt nach Schritt S. Wirft nie; Fehler als Sofortmeldung und Meldung. Davor: gebuchte
-    Abspaltungen aus Flex in die Konfiguration (Nachtrag 21.12.2026 (5); in der Probe nur Meldung)."""
-    from tradingbot.daten.schicht import aktive_schicht
-
+    Abspaltungen aus Flex als ungeprüft in die Datendatei (Nachtrag 21.12.2026 (5) mit Zusatz; Probe: über die Schicht)."""
     vorab, vorab_fehler = [], []
     try:
-        vorab = abspaltungen_aus_flex(journal, schreiben=aktive_schicht() is None)
+        vorab = abspaltungen_aus_flex(journal)
     except Exception as f:  # noqa: BLE001
         vorab_fehler = [f"Prognose-Abspaltungen aus Flex nicht eingetragen ({type(f).__name__}: {str(f)[:200]})"]
     try:

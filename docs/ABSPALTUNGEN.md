@@ -302,6 +302,20 @@ Volatilität und die VaR-Kontrolle (Verlust über VaR des Vortags) zählen den T
   - Das Verhältnis wird aus dem Text gelesen; Fehllesungen fallen spätestens beim Vergleich mit der Flex-Buchung auf.
   - Eine Quittung beendet den Anspruch nicht (gesehen, in Ordnung). Nur ein Eintrag unter `abspaltung_abgesagt`
     (mutter, datum, grund) beendet Anspruch und Vorwarnung (Jakob 21.12.2026).
-  - Bestätigte Abspaltungen trägt der Tageslauf aus dem Flex-Beleg als „ungeprüft“ in `config/prognose_vorwaerts.yaml`
-    ein (PROGNOSE.md, Nachtrag (5)); der Quartals-Review listet sie zur Bestätigung.
+  - Gebuchte Abspaltungen erfasst der Tageslauf aus dem Flex-Beleg als „ungeprüft“ in
+    `daten/betrieb/prognose/abspaltungen_ungeprueft.jsonl`, nicht in Git (PROGNOSE.md, Nachtrag (5) mit Zusatz). Der
+    Quartals-Review listet sie zur Bestätigung.
 - Kein Einfluss auf Backtests, c3, Prognose V1 oder Quartals-Review.
+
+## 9. Vorgemerkt: S5-Vorwarnung für das gesamte Prognose-Universum (Jakob 21.12.2026, nicht umgesetzt)
+
+- **Ziel:** Abspaltungen nicht gehaltener Titel des Prognose-Universums (Betriebsuniversum, ungefiltert) als ungeprüfte
+  Einträge mit Quelle SEC in `daten/betrieb/prognose/abspaltungen_ungeprueft.jsonl` erfassen. Bisher kommen sie nur
+  aus Flex-Belegen, also nur für gehaltene Titel.
+- **Frist:** vor den ersten Labels des Vorwärtsprotokolls am 02.04.2027.
+- **Offen bis zum Plan:**
+  - Abruflast: rund 400 Ziele statt Bestand plus Top 40, SEC höchstens 10 Anfragen je Sekunde.
+  - Kursfaktor ohne Flex-Buchung: aus Verhältnis (8-K) und Schlusskursen am Ex-Tag wie S6.
+  - Kennzeichnung der Quelle „SEC“ gegenüber „Flex“.
+  - Verhalten, wenn später ein Flex-Beleg zum selben Ereignis kommt.
+- Erst Plan, dann Freigabe durch Jakob.

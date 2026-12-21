@@ -12,8 +12,9 @@ ablage: prognose/vorwaerts             # unter dem Betriebsbereich (config/betri
 # (e, e'], speichert das Label `faktor_roh` und das um den Tochterwert ergänzte `faktor` (Auswertung) und markiert die Zeile;
 # führt die Kursreihe dort schon ein Ereignis, wird nur markiert. Kursfaktor aus den unbereinigten Schlusskursen am Ex-Tag
 # wie S6: f = (C_Mutter + r · C_Tochter) / C_Mutter.
-# Nachtrag 21.12.2026 (5): Gebuchte Abspaltungen laut Flex trägt der Tageslauf (Betriebsmodus, nicht in der Probe) selbst
-# mit status: ungeprüft an; die Auswertung nutzt sie sofort, der Quartals-Review listet sie zur Bestätigung (Jakob setzt
-# status: bestätigt). Handeinträge mit status: bestätigt. Diese Liste muss der letzte Schlüssel der Datei bleiben.
-# Form: - {firma: <CIK>, ticker: <Mutter>, datum: JJJJ-MM-TT, kursfaktor: <f>, status: <ungeprüft|bestätigt>, quelle: "<Beleg>"}
+# Nachtrag 21.12.2026 (5) mit Zusatz: Hier stehen nur bestätigte Einträge (von Jakob, committet). Gebuchte Abspaltungen
+# laut Flex erfasst der Tageslauf als ungeprüft in daten/betrieb/prognose/abspaltungen_ungeprueft.jsonl (nicht in Git,
+# nur anhängen, Prüfsummenkette); die Labels nutzen beide, der Quartals-Review listet die ungeprüften. Bestätigen = Eintrag
+# hierher übernehmen und committen; die Datendatei vermerkt dann „übernommen“.
+# Form: - {firma: <CIK>, ticker: <Mutter>, datum: JJJJ-MM-TT, kursfaktor: <f>, quelle: "<Beleg, Datum, Jakob>"}
 abspaltungen: []

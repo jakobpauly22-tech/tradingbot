@@ -528,4 +528,5 @@ Neue Ideen landen zuerst hier und wandern bei Bedarf in die Priorisierungstabell
 - [x] Briefing-Anhang (JSON) bestätigen: Export-Aufgabe läuft täglich um 21:41 (seit 12.11.2026, zuvor 22:40), Archiv in Google Drive (TradingBot/Briefing-Archiv)
 - [ ] Briefing-Archiv ans Repository anbinden (Stufe 2, beim Aufbau des Repositorys)
 - [ ] Mischbenchmark für Multi-Asset festlegen, passend zur tatsächlichen Aufteilung
+- [ ] Vorgemerkt 21.12.2026 (Jakob), Frist vor den ersten Prognose-Labels am 02.04.2027: S5-Vorwarnung auf das gesamte Prognose-Universum erweitern, damit Abspaltungen nicht gehaltener Titel als ungeprüfte Einträge mit Quelle SEC für die Labels erfasst werden (`docs/ABSPALTUNGEN.md`, Abschnitt 9)
 - [x] Vorlesungsunterlagen eingepflegt (Grundlagenwissen, 10 Dateien); Übungen mit Musterlösung als 641 automatische Tests erfasst, davon 264 aus Accounting 1 (11 Testkatalog)
