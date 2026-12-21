@@ -718,7 +718,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             # Ausführungen außerhalb des API-Zeitfensters (verpasste Abende, Jakob 09.11.2026): erst klären, dann verfallen
             stopp = ausfuehrungen_klaeren(journal, b, offen_liste, positionen, broker, xetra, fx, risk, kurse_laden, flex, erg, jetzt)
             if not stopp:                                  # Bardividenden mit Flex-Beleg vor dem Kassenabgleich (A0, 12.11.2026)
-                stopp = dividenden.dividenden_klaeren(journal, b, flex, fx, jetzt.date(), erg.meldungen)
+                stopp = dividenden.dividenden_klaeren(journal, b, flex, fx, jetzt.date(), erg.meldungen, erg.sofort)
             if not stopp:                                  # Zinsgutschriften mit Flex-Beleg bestätigen (Jakob 04.12.2026)
                 from tradingbot.betrieb import zinsen
                 stopp = zinsen.zinsen_klaeren(journal, b, flex, jetzt.date(), erg.meldungen)

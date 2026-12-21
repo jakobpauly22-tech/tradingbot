@@ -532,7 +532,60 @@ def stopptext(k: Klaerung, nicht_verbuchbar: list[str]) -> str | None:
     return None
 
 
-def dividenden_klaeren(journal, b: dict, flex, fx: dict[str, float], heute: date, meldungen: list[str]) -> str | None:
+def vorheriger_handelstag(tag: date) -> date:
+    """Letzter Xetra-Handelstag vor `tag`."""
+    from tradingbot.betrieb.kalender import ist_handelstag
+
+    d = tag - timedelta(days=1)
+    while not ist_handelstag("xetra", d):
+        d -= timedelta(days=1)
+    return d
+
+
+def handelstag_nach_n(tag: str, n: int) -> date:
+    """Der n-te Xetra-Handelstag nach `tag` (n ≥ 1)."""
+    from tradingbot.betrieb.kalender import ist_handelstag
+
+    d, gezaehlt = pd.Timestamp(tag).date(), 0
+    while gezaehlt < n:
+        d += timedelta(days=1)
+        gezaehlt += ist_handelstag("xetra", d)
+    return d
+
+
+def flex_ausfall_zaehlen(journal, b: dict, heute: date, fehler: BaseException | None, sofort: list[str] | None) -> int:
+    """Zähler für Flex-Ausfälle (Jakob 21.12.2026), Zustand `_konto.flex_ausfall` = {"tage": N, "letzter": Datum}.
+    Zählt aufeinanderfolgende Xetra-Handelstage mit Ausfall (mehrere Läufe am selben Tag zählen einmal; ein Ausfall an einem
+    Nicht-Handelstag ändert den Zähler nicht, wird aber als Ereignis protokolliert). Erfolg setzt zurück. Jeder Ausfall und
+    jede Rücksetzung steht als Ereignis „flex_ausfall“ im Journal; ab 2 Handelstagen kommt eine Sofortmeldung mit dem Ende der
+    Frist der ältesten offenen Vormerkung. Gibt den Zählerstand zurück."""
+    from tradingbot.betrieb.kalender import ist_handelstag
+
+    konto = journal.zustand("_konto") or {}
+    alt = konto.get("flex_ausfall") or {"tage": 0, "letzter": None}
+    if fehler is None:
+        if alt["tage"]:
+            journal.ereignis("flex_ausfall", f"Flex wieder erreichbar nach {alt['tage']} Handelstag(en) Ausfall – Zähler zurückgesetzt")
+            konto["flex_ausfall"] = {"tage": 0, "letzter": None}
+            journal.zustand_speichern("_konto", konto)
+        return 0
+    tage, letzter = int(alt["tage"]), alt["letzter"]
+    if ist_handelstag("xetra", heute) and letzter != str(heute):
+        tage = tage + 1 if letzter == str(vorheriger_handelstag(heute)) else 1
+        letzter = str(heute)
+    konto["flex_ausfall"] = {"tage": tage, "letzter": letzter}
+    journal.zustand_speichern("_konto", konto)
+    journal.ereignis("flex_ausfall", f"Flex-Abfrage fehlgeschlagen ({type(fehler).__name__}), Ausfall seit {tage} Handelstag(en)")
+    if tage >= 2 and sofort is not None and letzter == str(heute):
+        frist = einstellungen(b)["frist"]
+        enden = [handelstag_nach_n(v["bis"], frist) for v in konto.get("dividende_vormerkungen", []) + konto.get("dividende_erwartet", [])]
+        ende = f"endet am {min(enden):%d.%m.%Y}" if enden else "keine Vormerkung offen"
+        sofort.append(f"Flex seit {tage} Handelstagen nicht erreichbar; Frist der Vormerkungen {ende}")
+    return tage
+
+
+def dividenden_klaeren(journal, b: dict, flex, fx: dict[str, float], heute: date, meldungen: list[str],
+                      sofort: list[str] | None = None) -> str | None:
     """Ablauf im Tageslauf vor dem Kassenabgleich: Flex-Belege buchen, Vormerkungen und Übernahmen klären. Gibt den
     Stopptext zurück oder None."""
     from tradingbot.broker.ibkr import _ticker_je_conid
@@ -549,7 +602,9 @@ def dividenden_klaeren(journal, b: dict, flex, fx: dict[str, float], heute: date
             zeilen, quelle = bargeld()
         except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: nichts buchen, Frist läuft weiter
             meldungen.append(f"Dividenden: Flex-Abfrage fehlgeschlagen ({type(f).__name__}) – nichts gebucht, Frist der Vormerkungen läuft")
+            flex_ausfall_zaehlen(journal, b, heute, f, sofort)
         else:
+            flex_ausfall_zaehlen(journal, b, heute, None, sofort)
             v = verbuchen(journal, list(b["buecher"]), belege_aus_flex(zeilen), ticker_je_conid=_ticker_je_conid(), fx=fx,
                           toleranz=tol, quelle=quelle)
             meldungen.extend(v.gebucht)

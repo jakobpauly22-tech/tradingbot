@@ -350,3 +350,46 @@ def test_im_selben_lauf_gebuchter_beleg_erklaert_keine_vermutet_uebernahme(journ
     journal.zustand_speichern("_konto", konto)
     k = dv.vormerkungen_klaeren(journal, konfig(scharf=False, ausweis="unbekannt"), date(2026, 12, 2), TOL)
     assert any("aus der Kassenbasis zurückgenommen" in m for m in k.meldungen)
+
+
+class FlexAttrappe:
+    def __init__(self):
+        self.aus = True
+
+    def bargeld(self):
+        if self.aus:
+            raise OSError("Flex weg")
+        return [], "Flex Test"
+
+
+def test_flex_ausfall_zaehler_sofortmeldung_und_ruecksetzen(journal):
+    b = konfig()
+    journal.zustand_speichern("_konto", {"dividende_vormerkungen": [{"waehrung": "USD", "betrag": 4.0, "von": "2026-12-11",
+                                                                    "bis": "2026-12-14", "abnahme": 4.0}]})
+    flex, sofort, meldungen = FlexAttrappe(), [], []
+
+    def lauf_am(tag, **kw):
+        dv.dividenden_klaeren(journal, b, flex, FX, tag, meldungen, sofort)
+        return journal.zustand("_konto")["flex_ausfall"]["tage"]
+
+    assert lauf_am(date(2026, 12, 15)) == 1 and sofort == []                 # Dienstag: erster Tag, keine Sofortmeldung
+    assert lauf_am(date(2026, 12, 15)) == 1                                  # zweiter Lauf am selben Tag zählt nicht
+    assert lauf_am(date(2026, 12, 16)) == 2                                  # Mittwoch: zweiter Handelstag in Folge
+    assert sofort == ["Flex seit 2 Handelstagen nicht erreichbar; Frist der Vormerkungen endet am 17.12.2026"]
+    assert lauf_am(date(2026, 12, 19)) == 2 and len(sofort) == 1             # Samstag: kein Handelstag, Zähler und Meldung unverändert
+    ereignisse = journal.db.execute("SELECT text FROM ereignisse WHERE art='flex_ausfall'").fetchall()
+    assert len(ereignisse) == 4 and "URLError" not in ereignisse[0][0] and "OSError" in ereignisse[0][0]
+    flex.aus = False
+    dv.dividenden_klaeren(journal, b, flex, FX, date(2026, 12, 21), meldungen, sofort)
+    assert journal.zustand("_konto")["flex_ausfall"] == {"tage": 0, "letzter": None}
+    assert "zurückgesetzt" in journal.db.execute("SELECT text FROM ereignisse WHERE art='flex_ausfall' ORDER BY rowid DESC").fetchone()[0]
+    flex.aus = True                                                          # Lücke: nach Erfolg beginnt die Zählung neu
+    assert lauf_am(date(2026, 12, 22)) == 1
+
+
+def test_flex_ausfall_luecke_von_einem_handelstag_setzt_zaehler_auf_eins(journal):
+    b = konfig()
+    flex, sofort = FlexAttrappe(), []
+    for tag in (date(2026, 12, 14), date(2026, 12, 16)):                     # Dienstag fehlt: nicht aufeinanderfolgend
+        dv.dividenden_klaeren(journal, b, flex, FX, tag, [], sofort)
+    assert journal.zustand("_konto")["flex_ausfall"]["tage"] == 1 and sofort == []
