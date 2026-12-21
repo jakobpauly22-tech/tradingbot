@@ -20,15 +20,21 @@ from tradingbot.daten.universum import lade_sic_historien, lade_universum
 from tradingbot.konfiguration import lade_konfiguration
 
 
-def lade_kurse_und_delistings(firmen, start, ende, konfig: dict) -> tuple[dict, dict, pd.Series, dict]:
-    """Gibt (Kurse in EUR je „CIK<nr>“, Delistings je „CIK<nr>“, EURUSD-Kurs, Ticker-Namen je CIK) zurück."""
+def lade_kurse_und_delistings(firmen, start, ende, konfig: dict, *, waehrung: str = "EUR") -> tuple[dict, dict, pd.Series | None, dict]:
+    """Gibt (Kurse je „CIK<nr>“, Delistings je „CIK<nr>“, EURUSD-Kurs, Ticker-Namen je CIK) zurück.
+
+    `waehrung`: „EUR“ (Standard, Backtests) oder „USD“ (Handelswährung, ohne Umrechnung; Prognose-Labels, docs/PROGNOSE.md
+    2.1). Bei „USD“ wird kein Wechselkurs geladen (EURUSD-Kurs None); Delistings sind in beiden Fällen gleich."""
+    if waehrung not in ("EUR", "USD"):
+        raise ValueError(f"waehrung muss EUR oder USD sein, nicht {waehrung!r}")
     start, ende = pd.Timestamp(start), pd.Timestamp(ende)
     universum, _ = lade_universum()
     status = lade_kursstatus(universum)                       # über den Schlüssel (Befund 19, Schritt 2)
     daten = lade_firmendaten(universum, status, lade_sic_historien(universum), mitglied_ab=ABNAHME_ZEITRAUM[0])
     namen = {int(z["cik"]): z["ticker"] for _, z in daten.relevant.sort_values("von", na_position="first").iterrows() if pd.notna(z["cik"])}
     von = start - pd.Timedelta(days=120)
-    fx = lade_kurse(lade_konfiguration("daten")["kurse"]["wechselkurse"].get("USD", "EURUSD=X"), von - pd.Timedelta(days=10), ende)["close"]
+    fx = (lade_kurse(lade_konfiguration("daten")["kurse"]["wechselkurse"].get("USD", "EURUSD=X"), von - pd.Timedelta(days=10), ende)["close"]
+          if waehrung == "EUR" else None)
     kurse, letzter_tag = {}, {}
     for firma in firmen:
         k = daten.kurse.get(firma)
@@ -37,7 +43,7 @@ def lade_kurse_und_delistings(firmen, start, ende, konfig: dict) -> tuple[dict, 
         letzter_tag[firma] = k.index.max()
         k = k.loc[von:ende]
         if not k.empty:
-            kurse[f"CIK{firma}"] = in_euro(k, "USD", fx)
+            kurse[f"CIK{firma}"] = in_euro(k, "USD", fx) if waehrung == "EUR" else k
     us_ende = max(letzter_tag.values())
     client, korrekturen = SecClient(), lade_konfiguration("universum_korrekturen").get("delisting", [])
     delistings, schwelle = {}, Fehlerschwelle("Delisting-Gründe")

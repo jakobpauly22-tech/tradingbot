@@ -32,11 +32,9 @@ from tradingbot.daten.sec import SecClient
 from tradingbot.daten.sp500_nachbau import lade_benchmark_sp500_ohne_finanzwerte, lade_firmendaten
 from tradingbot.daten.universum import lade_sic_historien, lade_universum
 from tradingbot.daten.kursstatus import lade_kursstatus
-from tradingbot.engines.fundamental.filter import anwenden as filter_anwenden
-from tradingbot.engines.fundamental.filter import piotroski_fuer_filter
-from tradingbot.engines.fundamental.gesamtscore import gesamtscore
 from tradingbot.engines.fundamental.multiples import sic_division
 from tradingbot.engines.fundamental.schatten import FundamentalSchatten, kontrollportfolio
+from tradingbot.engines.fundamental.ranglisten import ranglisten_aus_scores  # noqa: F401 (auch von auswertung_eq_offer genutzt)
 from tradingbot.kennzahlen.performance import kennzahlen, risikofreie_tagesrendite
 from tradingbot.kennzahlen.rendite import total_return_index
 from tradingbot.konfiguration import PROJEKT_WURZEL, lade_konfiguration
@@ -46,10 +44,6 @@ NAME = "fundamental_schatten"
 # Neuberechnung derselben Variante (zählt nicht als neue Variante, Jakob 02.11.2026)
 ANLASS = "Kostenmodell Währungstausch: USD-Kasse, Netto-Tausch statt je Order"
 VARIANTE = "Variante 1: Regeln vom 02.11.2026 (Gesamtscore 50/50, Puffer 30, Drift 2,5–7,5 %, SIC2 ≤ 25 %)"
-
-
-def _nn(x):
-    return None if pd.isna(x) else x
 
 
 def rueckfall_im_buch(scores: pd.DataFrame, bestaende: pd.DataFrame, namen: dict) -> list[str]:
@@ -67,26 +61,6 @@ def rueckfall_im_buch(scores: pd.DataFrame, bestaende: pd.DataFrame, namen: dict
         text.append(f"| {int(firma)} | {namen.get(int(firma), '')} | {g['marktwert_kurs'].iloc[-1]} | {len(g)} | "
                     f"{int(g['marktwert'].isna().sum())} | {halte} |")
     return text
-
-
-def ranglisten_aus_scores(scores: pd.DataFrame, konfig: dict) -> tuple[dict, pd.DataFrame]:
-    """Wendet die Filter mit dem aktuellen Code an und bildet je Stichtag die Gesamtscore-Rangliste."""
-    b = scores[~scores["veraltet"].astype(bool)].copy()
-    filt = []
-    for r in b.itertuples():
-        p = {"wert": _nn(r.piotroski), "wert_hochgerechnet": _nn(r.piotroski_hochgerechnet),
-             "hochgerechnet": not pd.isna(r.piotroski_hochgerechnet), "anzahl_signale": r.piotroski_n}
-        a = None if pd.isna(r.altman) else {"wert": r.altman, "zone": r.altman_zone}
-        e = filter_anwenden(sic=int(r.sic), piotroski=p, altman=a, beneish={"wert": _nn(r.beneish)}, cfo_t=_nn(r.cfo_t), konfig=konfig)
-        filt.append((e.ausgeschlossen, piotroski_fuer_filter(p), p["hochgerechnet"], any("Warnhinweis" in h for h in e.hinweise)))
-    b["ausgeschlossen"], b["piotroski_filter"], b["piotroski_hoch"], b["z2_warnhinweis"] = zip(*filt)
-    b["piotroski_filter"] = b["piotroski_filter"].astype(float)
-    ranglisten = {}
-    for tag, g in b[~b["ausgeschlossen"]].groupby("stichtag"):
-        r = gesamtscore(g[["firma", "sic", "piotroski_filter", "accruals", "ep", "ebit_ev", "piotroski_hoch", "z2_warnhinweis"]], konfig)
-        r["ticker"] = "CIK" + r["firma"].astype(str)
-        ranglisten[pd.Timestamp(tag)] = r
-    return ranglisten, b
 
 
 def argumente(argv=None):

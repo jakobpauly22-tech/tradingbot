@@ -1,0 +1,29 @@
+# Prognose-Engine (docs/PROGNOSE.md; Plan Jakob 15.12.2026, Nachträge 18.12. und 21.12.2026).
+# Phase 1: Score-Schnittstelle, Merkmale, Zieltabelle. Alles hier ist Vorab-Festlegung (Abschnitt 2), keine Optimierung.
+# Nichts ist fest auf US-Aktien verdrahtet: Anlageklasse, Universum, Zielgröße und Merkmale stehen hier.
+
+version: 1                               # Teil der engine_version jeder Score-Zeile (2.3)
+
+modell_universum:                        # 2.2
+  anlageklasse: aktie_us
+  quelle: fundamental_gefiltert          # gefiltertes S&P-500-Universum ohne Finanzwerte wie Buch A (ranglisten_aus_scores)
+  score_cache: scores_eq_offer_marktwert_roh_bewertung   # Nachtrag 18.12.2026 (c3 mit Datenkorrektur Bewertung)
+
+ziel:                                    # 2.1 mit Präzisierung 21.12.2026
+  art: ueber_median                      # y = 1, wenn Faktor > Median des Stichtags (Gleichstand: 0)
+  halten: eroeffnung_bis_eroeffnung      # Eröffnung Ausführungstag bis Eröffnung nächster Ausführungstag
+  waehrung: USD                          # Handelswährung, währungsneutral
+  ende: 2024-12-31                       # letztes Label (gewertet_bis; Tresor ab 2025 bleibt zu)
+
+rang:                                    # 2.4 Standardisierung
+  fehlend: 0.5                           # neutraler Rang für fehlende Werte (gezählt je Merkmal und Stichtag)
+
+# Merkmale (2.4): engine = Herkunft (Spalte engine_version), quelle = Spalte bzw. Rechenweg.
+# Teil 1 (21.12.2026): Merkmale der Fundamental-Engine. Kursmerkmale 3, 4, 6 folgen in Teil 2 mit den Parametern der
+# ETF-Engine aus config/technik.yaml (strategien.momentum, strategien.crossover), nicht hier dupliziert.
+merkmale:
+  qualitaet: {engine: fundamental, quelle: qualitaet}     # ½ Rang Piotroski + ½ Rang −Accruals je SIC-Gruppe
+  bewertung: {engine: fundamental, quelle: bewertung}     # ½ Rang E/P + ½ Rang EBIT/EV je SIC-Gruppe
+  groesse:   {engine: fundamental, quelle: marktwert}     # Marktwert EK am Stichtag (USD)
+
+ablage: daten/prognose                   # je Lauf ein Ordner <lauf>/ mit manifest.json (nicht in Git)
