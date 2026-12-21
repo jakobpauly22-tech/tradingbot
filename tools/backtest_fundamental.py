@@ -33,6 +33,7 @@ from tradingbot.daten.sp500_nachbau import lade_benchmark_sp500_ohne_finanzwerte
 from tradingbot.daten.universum import lade_sic_historien, lade_universum
 from tradingbot.daten.kursstatus import lade_kursstatus
 from tradingbot.engines.fundamental.multiples import sic_division
+from tradingbot.engines.fundamental.gleichgewicht import ungefilterte_ranglisten
 from tradingbot.engines.fundamental.schatten import FundamentalSchatten, kontrollportfolio
 from tradingbot.engines.fundamental.ranglisten import ranglisten_aus_scores  # noqa: F401 (auch von auswertung_eq_offer genutzt)
 from tradingbot.kennzahlen.performance import kennzahlen, risikofreie_tagesrendite
@@ -163,6 +164,37 @@ def main(argv=None) -> int:
     tage = vor.wert.index
 
     kontroll, kontroll_stat = kontrollportfolio(ranglisten, kurse, m.kalender, delistings, float(sp["kapital"]), ende, us_tage)
+    # Gleichgewichtung des investierbaren Universums vor Filtern: nur Information, in keinem Kriterium (PROGNOSE.md,
+    # Nachtrag 21.12.2026 (2), V3). Eigene Kurs- und Delisting-Tabellen; Ranglisten, Kalender und Simulation bleiben gleich.
+    gleich_name = "Gleichgewichtung investierbares Universum (vor Filtern, ohne Kosten, vor Steuern)"
+    gleich, gleich_hinweis = None, ""
+    try:
+        ungefiltert = ungefilterte_ranglisten(bewertbar)
+        extra = sorted({int(x[3:]) for u in ungefiltert.values() for x in u["ticker"]} - set(firmen))
+        kurse_g, dl_g, dl_fehler = dict(kurse), dict(delistings), 0
+        for firma in extra:
+            k_roh = daten.kurse.get(firma)
+            if k_roh is None or k_roh.empty or k_roh.loc[von:ende].empty:
+                continue
+            kurse_g[f"CIK{firma}"] = in_euro(k_roh.loc[von:ende], "USD", fx)
+            letzter = k_roh.index.max()
+            if letzter >= us_ende or letzter < start:
+                continue
+            zeile = daten.relevant[daten.relevant["cik"] == firma].sort_values("von", na_position="first").iloc[-1]
+            grund = "unbekannt"
+            try:
+                subs, _ = client.submissions(int(firma))
+                grund = delisting_grund_mit_korrektur(zeile["ticker"], einreichungen(subs), letzter, zeile.get("grund_abgang"),
+                                                      korrekturen, cik=int(firma))[0]
+            except Exception:  # noqa: BLE001 – wie oben „unbekannt“ (−30 %), hier nur gezählt
+                dl_fehler += 1
+            dl_g[f"CIK{firma}"] = Delisting(pd.Timestamp(letzter), delisting_rendite(grund, konfig), grund)
+        gleich, gleich_stat = kontrollportfolio(ungefiltert, kurse_g, m.kalender, dl_g, float(sp["kapital"]), ende, us_tage)
+        gleich_hinweis = (f"{gleich_name}: {len(extra)} Titel zusätzlich zum gefilterten Universum, Titel ohne Eröffnungskurs am "
+                          f"Ausführungstag (für das Quartal ausgelassen) {int(gleich_stat['ohne_eroeffnungskurs'].sum())}, "
+                          f"Delisting-Gründe ohne SEC-Abruf {dl_fehler}. Nur Information, kein Kriterium.")
+    except Exception as f:  # noqa: BLE001 – die Informationszeile darf den Lauf nicht stoppen
+        gleich_hinweis = f"{gleich_name}: fehlt ({type(f).__name__}: {str(f)[:120]})."
     sp_ex = lade_benchmark_sp500_ohne_finanzwerte()["index_eur"]
     reihen = {
         "Schattenportfolio nach Kosten, vor Steuern": vor.wert,
@@ -170,6 +202,7 @@ def main(argv=None) -> int:
         **({"Schattenportfolio nach laufenden Steuern, alter Steuerweg (Vergleich, nicht gewertet)": alter_weg.wert_nach_steuern}
            if alter_weg is not None else {}),
         "Kontrollportfolio (ohne Kosten, vor Steuern)": kontroll,
+        **({gleich_name: gleich} if gleich is not None else {}),
         "S&P 500 ohne Finanzwerte (EUR, TR)": sp_ex,
         "S&P 500 (SXR8.DE)": total_return_index(m.kurse["SXR8.DE"]),
         "MSCI ACWI IMI (SPYI.DE)": total_return_index(m.kurse["SPYI.DE"]),
@@ -292,7 +325,8 @@ def main(argv=None) -> int:
              f"Kursreihen, die im Zeitraum enden (Firmen in mindestens einer Rangliste): {dict(dl_alle) or 'keine'}. "
              f"Im Schattenportfolio betroffen: {len(dl_p)}"
              + (": " + ", ".join(f"{namen.get(int(r.ticker[3:]), r.ticker)} ({r.grund}, {r.datum.date()})" for r in dl_p.itertuples()) if len(dl_p) else "") + ".",
-             f"Kontrollportfolio: Titel ohne Eröffnungskurs am Ausführungstag (für das Quartal ausgelassen): {int(kontroll_stat['ohne_eroeffnungskurs'].sum())}."]
+             f"Kontrollportfolio: Titel ohne Eröffnungskurs am Ausführungstag (für das Quartal ausgelassen): {int(kontroll_stat['ohne_eroeffnungskurs'].sum())}.",
+             gleich_hinweis]
 
     # Bestand am Ende
     ende_bestand = vor.bestaende.iloc[-1]

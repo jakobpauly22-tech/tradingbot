@@ -120,3 +120,20 @@ Letzte Walk-forward-Schätzung (01.10.2024): konstante -0,1967 (SE 0,0887), qual
   diesen Daten nichts (2.8: kein Umbau auf denselben Daten). Der Tilt nach k liegt über der Gleichgewichtung (91,93 %
   gegen 90,59 % verkettet), der Tilt nach p darunter (85,13 %), beide bei rund 12,5 % aktivem Anteil wie erwartet.
 - **Tresor:** bleibt zu. Daten nur bis 31.12.2024.
+
+## Nachtrag 21.12.2026: Gleichgewichtung des Modell-Universums (nur Information)
+
+Festgelegt in `docs/PROGNOSE.md`, Nachtrag 21.12.2026 (2), V3. Kennzahlen, Kriterien und Urteil oben bleiben
+unverändert. Rechenweg `prognose/gleichgewicht.py`: je Stichtag das Mittel der Label-Faktoren aller Titel mit Label
+(Eröffnung bis Eröffnung, Dividenden reinvestiert, USD, vor Kosten), verkettet; 8.807 Beobachtungen auf 25 Stichtagen aus
+`vorhersagen.parquet` des Laufs.
+
+| Teil | Zeitraum | verkettet | p.a. |
+| --- | --- | --- | --- |
+| ganz | 02.10.2018–31.12.2024 | 90,59 % | 10,87 % |
+| Hälfte 1 | 02.10.2018–04.10.2021 | 52,43 % | 15,05 % |
+| Hälfte 2 | 04.10.2021–31.12.2024 | 25,03 % | 7,13 % |
+
+Die verketteten Werte stimmen mit der Gleichgewichtung der Tilt-Diagnose oben überein (90,59 %, 52,43 %, 25,03 %).
+Anders als die Portfolios (EUR, nach Kosten, Regeln von Buch A) ist das eine USD-Rechnung vor Kosten; die Zahlen sind
+deshalb nicht direkt mit den Zeilen der Portfolio-Tabelle vergleichbar.
