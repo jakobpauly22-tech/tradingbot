@@ -240,7 +240,7 @@ Frage: Lohnt es, das ganze Universum nach der Wahrscheinlichkeit leicht umzugewi
 | Phase | Inhalt | Aufwand |
 | --- | --- | --- |
 | S | Eingangs-Schnappschuss im Tageslauf (2.9), monatlich, mit Tests für Unveränderlichkeit und Prüfsummen | umgesetzt 15.12.2026 |
-| 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen; Teil 1 umgesetzt 21.12.2026 (`prognose/schnittstelle.py`, `rang.py`, `fundamental.py`, `ziel.py`, `config/prognose.yaml`); Teil 2: Kursmerkmale 3, 4, 6, Look-ahead-Tests, Lauf, Abdeckungsbericht, Handrechnung |
+| 1 | Score-Schnittstelle und Ablage `daten/prognose/`; Fundamental aus c3-Cache übernehmen, Merkmale 3–6 rückwirkend rechnen, Label-Tabelle; PIT-Tests | 2–3 Sitzungen; Teil 1 umgesetzt 21.12.2026 (`prognose/schnittstelle.py`, `rang.py`, `fundamental.py`, `ziel.py`, `config/prognose.yaml`); Teil 2 umgesetzt 21.12.2026 (`prognose/kursmerkmale.py`, `tools/prognose_phase1.py`; Lauf `daten/prognose/20261221T095357_phase1`, Bericht `docs/berichte/2026-12-21_prognose_phase1_abdeckung.md`: 11.541 Zeilen, fehlend höchstens 2,7 % je Stichtag (Größe), Look-ahead 0 Abweichungen, 32 Delisting-Labels, 0 Grenzfälle); Handrechnung bei Jakob offen. **Phase 1 fertig bis auf die Abnahme der Handrechnung** |
 | 2 | Prüfmaße und Vergleichsmaßstäbe als Code (gegen Handrechnung getestet); Vorab-Festlegung einfrieren; Vorwärtsmodell schätzen und mit Prüfsumme ablegen | 1–2 Sitzungen |
 | 1b | Vorwärtsprotokoll: Prognosen aus den Schnappschüssen ab 04.01.2027 rechnen und ablegen (2.9) | 1–2 Sitzungen |
 | 3 | Ein gewerteter Walk-forward-Lauf, Bericht `docs/berichte/`, Urteil | 1 Sitzung |
