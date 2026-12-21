@@ -44,6 +44,21 @@ Geschätzt wird p = P(y = 1 | Merkmale).
 - Delisting: Faktor bis zum letzten Kurs mal (1 + Delisting-Rendite), wie im Fundamental-Backtest.
 - Index und Alpha werden nicht im Label gemessen, sondern im Portfolio-Test (2.6, 2.8).
 
+**Präzisierung 21.12.2026 (Jakob, vor jeder Rechnung):** Der Haltezeitraum des Labels reicht von der **Eröffnung am
+Ausführungstag e bis zur Eröffnung am nächsten Ausführungstag e'**, wie Kontrollportfolio und Kriterium (b). Damit gilt
+„Schluss vor dem nächsten Rebalancing-Stichtag“ oben nicht mehr wörtlich.
+
+    F = TRI(V) / TRI(e) · C(e) / O(e) · O(e') / C(V),    V = letzter Kurstag vor e'
+
+- Ausführungstage nach `schatten.signal_und_ausfuehrung` mit demselben Kalender wie Buch A.
+- Letzter Stichtag (01.10.2024): e' liegt im Tresor; das Label endet zum **Schluss am 31.12.2024** (F ohne den letzten
+  Faktor O(e')/C(V)), wie das Kontrollportfolio im letzten Quartal.
+- Kein Eröffnungskurs an e' (Handelsaussetzung): F endet zum Schluss von V.
+- Delisting vor e': F bis zum letzten Kurs mal (1 + Delisting-Rendite) nach der bestehenden Regel (`daten/delisting.py`).
+- Kein Eröffnungskurs an e: kein Label; der Titel zählt nicht zum Median, wird je Stichtag gezählt.
+- Gerechnet in USD (Handelswährung, währungsneutral). y = 1 genau dann, wenn F größer als der Median aller F des
+  Stichtags ist (Gleichstand mit dem Median: y = 0).
+
 ### 2.2 Universum
 
 Am Stichtag investierbares S&P-500-Universum ohne Finanzwerte **nach den Fundamental-Filtern** (≈ 350 Titel), wie Buch A.
@@ -199,7 +214,28 @@ Prognosen dazu werden später aus genau diesem Schnappschuss gerechnet, sobald P
 - Code: `betrieb/prognose_schnappschuss.py`, Einstellungen `config/betrieb.yaml` (`prognose_schnappschuss`), Tests
   `tests/betrieb/test_prognose_schnappschuss.py`.
 
-## 3. Phasen
+### 2.10 Tilt-Auswertung (Diagnose, festgelegt 21.12.2026 vor jeder Rechnung)
+
+Frage: Lohnt es, das ganze Universum nach der Wahrscheinlichkeit leicht umzugewichten, statt nur die Top 20 zu kaufen?
+**Nur Diagnose, kein Erfolgskriterium**, ohne Einfluss auf das Urteil nach 2.8; gezählt als Diagnose in
+`daten/prognose/varianten.csv`.
+
+- **Titel:** je Stichtag außerhalb der Stichprobe (25, 2.7) alle N Titel des Modell-Universums mit Label (2.1).
+- **Rang-Tilt mit fester Stärke (Jakob 21.12.2026):**
+
+      w_i = (1/N) · (1 + (rang_i − 0,5)),    rang_i = (Rang von p_i − 1) / (N − 1) ∈ [0, 1]
+
+  Aufsteigend in p, Gleichstand Durchschnittsrang. Die Gewichte liegen zwischen 0,5/N und 1,5/N und summieren sich zu 1.
+- **Vergleich:** derselbe Tilt mit rang_i aus der gleichgewichteten Kombination k (2.6 Nr. 3) sowie die Gleichgewichtung
+  w_i = 1/N. Weil beide Tilts dieselbe Rangformel nutzen, haben Modell und k denselben aktiven Anteil (bis auf
+  Gleichstände).
+- **Rendite je Stichtag:** R = Σ w_i · F_i − 1 mit dem Label-Faktor F_i (2.1, Präzisierung 21.12.2026). Vor Kosten, vor
+  Steuern, in USD, ohne Umschichtungskosten.
+- **Ausweis:** je Stichtag sowie verkettet je Hälfte (10/2018–07/2021, 10/2021–10/2024) und gesamt. Gezeigt werden die
+  Renditen von Tilt p, Tilt k und Gleichgewichtung, die Überrenditen Tilt p − Gleichgewichtung, Tilt k −
+  Gleichgewichtung und Tilt p − Tilt k sowie der aktive Anteil ½ · Σ |w_i − 1/N| je Stichtag. Bei gleichmäßigen Rängen
+  liegt er bei rund 12,5 %.
+
 
 | Phase | Inhalt | Aufwand |
 | --- | --- | --- |
