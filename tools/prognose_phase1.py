@@ -199,8 +199,8 @@ def handrechnung(ordner: Path, tabellen: dict, ziel: pd.DataFrame, kurse: dict, 
                           {"feld": f"momentum: Schluss M−{lag}", "wert": me.loc[per, "last"]}]
         st = technik["strategien"]["crossover"]
         werte += [{"feld": "crossover: Schlusskurse bis Signaltag", "wert": len(schluss)},
-                  {"feld": f"crossover: SMA{st['schnell']}", "wert": schluss.iloc[-int(st["schnell"]):].mean()},
-                  {"feld": f"crossover: SMA{st['langsam']}", "wert": schluss.iloc[-int(st["langsam"]):].mean()}]
+                  {"feld": f"crossover: SMA{st['schnell']}", "wert": schluss.iloc[-int(st["schnell"]):].mean() if len(schluss) >= int(st["schnell"]) else ""},
+                  {"feld": f"crossover: SMA{st['langsam']}", "wert": schluss.iloc[-int(st["langsam"]):].mean() if len(schluss) >= int(st["langsam"]) else ""}]
         tri_sig = total_return_index(k.loc[:sig][k.loc[:sig, "close"].notna()])
         ren = (tri_sig / tri_sig.shift(1) - 1).iloc[1:].iloc[-int(konfig["merkmale"]["volatilitaet"]["fenster"]):].dropna()
         werte += [{"feld": "volatilitaet: Renditen im Fenster", "wert": len(ren)},
@@ -212,7 +212,10 @@ def handrechnung(ordner: Path, tabellen: dict, ziel: pd.DataFrame, kurse: dict, 
         if dl is not None:
             werte += [{"feld": "delisting: letzter Kurstag", "wert": f"{pd.Timestamp(dl.letzter_tag):%Y-%m-%d}"},
                       {"feld": "delisting: grund", "wert": dl.grund}, {"feld": "delisting: rendite", "wert": dl.rendite}]
-        pd.DataFrame(werte).to_csv(ordner / f"{name}_werte.csv", sep=";", decimal=",", index=False)
+        tabelle = pd.DataFrame(werte)
+        tabelle["wert"] = [("" if pd.isna(v) else str(v).replace(".", ",")) if isinstance(v, (float, np.floating)) else v
+                           for v in tabelle["wert"]]
+        tabelle.to_csv(ordner / f"{name}_werte.csv", sep=";", index=False)
         ergebnis.append({"ticker": ticker, "stichtag": tag, "im_universum": True, "firma": firma, "werte": werte})
     med = ziel[ziel["datum"] == pd.Timestamp(MEDIAN_STICHTAG)].sort_values("faktor")
     med[["ticker", "firma", "ausfuehrung", "ausfuehrung_naechste", "ende_art", "faktor", "median", "y"]].to_csv(
