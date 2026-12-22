@@ -92,6 +92,14 @@ Eine Phase ist fertig, wenn ihr Backtest sauber gegen die Benchmark läuft.
 - **Steuern im Backtest** (`backtest/steuern.py`): heutiges Recht für alle Jahre (Abgeltungsteuer plus Soli, keine Kirchensteuer, Pauschbetrag 1.000 € vollständig für den Bot, Verlusttöpfe, FIFO, Teilfreistellung, Vorabpauschale mit Basiszins aus `config/backtest.yaml`). Steuer fließt am letzten Handelstag des Jahres aus der Kasse ab, ohne Zwangsverkauf; reicht die Kasse nicht, bleibt eine zinslose Steuerschuld, Zuflüsse tilgen sie zuerst, und spätere Käufe werden kleiner (Korrektur 16.11.2026, `docs/berichte/2026-11-16_steuer_aus_kasse.md`; alter Rechenweg nur als Vergleichsmodus `steuern.zahlung: jahresende_nur_wertreihe`); ausgewiesen werden vor Steuern, nach Steuern und nach fiktivem Verkauf am Ende. Der Schatten-Satellite bildet eine eigene Steuergruppe ohne Pauschbetrag (vorsichtig).
 - **Backtests:** Walk-forward, kein Look-ahead- und kein Survivorship-Bias. Kosten realistisch: IBKR-Gebühren, Spread, Slippage, Währungskosten bei US-Werten, Abgeltungsteuer mit Sparer-Pauschbetrag. Ergebnisse immer gegen die Benchmark und nach Kosten. Neue Features: Backtest, dann Paper, dann live. **Kriterien (Lehre aus Phase 2, 03.11.2026): Technik wird am Zwilling gemessen (gleiche Einzahlungen, Kosten, Steuern und Stückelung, ohne die zu prüfende Technik), Strategie am Index.** Grenzen werden nach dem Lauf nie geändert; eine Verfehlung bleibt im Bericht stehen und wird begründet.
 - **Git:** kleine Commits mit deutscher Nachricht. Vor Push und vor Änderungen an Regeln oder Limits Jakob fragen.
+- **Stand-Dokument (22.12.2026):** `docs/STAND_BERATUNG.md` wird am letzten Entwicklungstag jeder Woche und nach großen
+  Meilensteinen (Backtest-Urteil, Quartals-Review, Abnahme eines großen Bausteins) aktualisiert, nicht nach jedem Commit.
+  Nennt Jakob einen Tag als letzten Entwicklungstag der Woche oder ist ein Meilenstein abgeschlossen, am Ende des Berichts
+  fragen: „Soll docs/STAND_BERATUNG.md jetzt aktualisiert werden?“ Beim Aktualisieren jede „offen“-Angabe gegen `git log`
+  und `docs/` prüfen (nichts aus dem Gedächtnis), Datum und Git-Basis im Kopf setzen und nur diese Datei committen.
+- **Zwei Fenster im selben Arbeitsbaum (22.12.2026):** Blockieren uncommittete Änderungen des anderen Fensters
+  `git pull --rebase`, dann kein `git stash` und nichts Fremdes anfassen. Stattdessen `git fetch` und prüfen, ob
+  `origin/main` Neues hat: wenn nein, die eigenen Dateien committen und pushen; wenn ja, melden und warten.
 - **Verständlichkeit:** Code lesbar halten, Namen sprechend wählen, Fachbegriffe wie in den Vorlesungen verwenden.
 
 ## Sicherheit und Daten

@@ -449,7 +449,9 @@ Modul `betrieb/benachrichtigung.py`, Schalter in `config/betrieb.yaml` (`benachr
   - extern: Healthchecks.io bekommt nach jedem echten Lauf ein Lebenszeichen ohne Inhalt. Einstellung des Checks: Cron
     `0 18 * * 1-5`, Zeitzone Europe/Berlin, Karenz 5 h (Stand 13.11.2026); Benachrichtigung über die Telegram-Integration von
     Healthchecks. Damit kommt der Alarm um 23:00 auch bei ausgeschaltetem Laptop. Grenzen: Ein Lauf vor 18:00 deckt
-    den Tag nicht ab; an Xetra-Feiertagen bei ausgeschaltetem Laptop gibt es einen Fehlalarm.
+    den Tag nicht ab; an Xetra-Feiertagen bei ausgeschaltetem Laptop gibt es einen Fehlalarm. Deshalb den Tageslauf-Check
+    (Mo–Fr 18:00, Karenz 5 h) an Xetra-Feiertagen vorher pausieren; er wird mit dem nächsten Ping wieder aktiv
+    (Jakob 22.12.2026).
 - **(c) Sofortmeldung:** Stopp im Tageslauf (als Kurzfassung mit Kopfzeile „GESTOPPT“), Ausnahme im Tageslauf (nur der
   Typ, dazu Lebenszeichen „fail“), Probleme beim Senden (abgelehnt, unbestätigt, Veto bei der zweiten Prüfung, Gateway
   nicht verbunden, Abgleich vor dem Senden weicht ab, Read-Only, Abbruch, bei IBKR offene Order, die im Journal nicht
@@ -1164,8 +1166,9 @@ gerechnet wurden. Sie werden hier nur festgehalten; nichts wird nachgeladen oder
     zweite Instanz (zusätzlich schützt die Laufsperre).
 - **Healthchecks (erledigt: von Jakob am 07.12.2026 auf Period 7 Tage umgestellt):** Der Check „SEC-Aktualisierung“ stand
   auf Cron `0 10 * * 6` mit Karenz 2 Tage. Das passte nicht mehr, weil der Lauf nicht mehr am Samstag liegen muss. Deshalb
-  **Period 7 Tage statt Cron**; vorgeschlagen war eine Karenz (Grace Time) von 2 bis 3 Tagen:
-  - Healthchecks erwartet dann einen Ping alle 7 Tage ab dem letzten Ping, der Wochentag driftet mit dem Laptop mit;
+  **Period 7 Tage statt Cron**. Eingestellt sind **Period 1 Woche, Karenz (Grace Time) 2 Tage** (Stand 22.12.2026, von
+  Jakob bestätigt); der Vorschlag „Karenz 2 bis 3 Tage“ ist damit erledigt.
+  - Healthchecks erwartet so einen Ping alle 7 Tage ab dem letzten Ping, der Wochentag driftet mit dem Laptop mit;
   - Alarm erst, wenn 7 + 2 Tage ohne Ping vergangen sind (Laptop eine Woche aus oder Aufgabe defekt);
   - bei einem Fehlschlag kommt `/fail` sofort, unabhängig von der Periode;
   - nicht fällige Starts pingen nie, sonst würde ein täglicher Ping einen ausgefallenen Wochenlauf verdecken.
