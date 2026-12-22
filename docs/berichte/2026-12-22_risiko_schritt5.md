@@ -51,7 +51,8 @@ byteweise gleich (SHA-256). Risiko-Übersicht 2,8 s. Kein Telegram (kein Buch mi
 VaR-Kontrolle seit 01.12.2026: keine Überschreitung in einem Buch (real 8 gezählte Tage, 3 ausgeschlossen).
 
 **Hinweis für den 29.12.:** Die Stress-Schwelle 20 % ist bei allen Core-Büchern dauerhaft überschritten, auch ohne
-2008 (2020 −24,6 % bis −33,8 %). Als Telegram-Schwelle würde sie nur einmal melden und danach schweigen.
+2008 (2020 −24,6 % bis −33,8 %). Als Telegram-Schwelle würde sie höchstens einmal melden (Wechsel unter → über) und danach schweigen; für
+Bücher, die bei der Aktivierung schon über der Schwelle liegen, käme gar keine Meldung.
 
 ## Befund am Rande (nicht Teil dieses Schritts)
 

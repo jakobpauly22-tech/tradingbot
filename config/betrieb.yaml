@@ -154,6 +154,7 @@ dividenden:
 datenpruefung:                         # vor jedem Tageslauf (Jakob 02.11.2026); bei Befund an diesem Tag keine Vorschläge
   schluss_vom_letzten_handelstag: true # je Börse (Xetra, NYSE) die letzte abgeschlossene Sitzung
   max_tagessprung: 0.15                # größere Sprünge ohne Kapitalmaßnahme (Split, Ausschüttung) melden
+  max_luecken_20_tage: 2               # Technik: mehr fehlende Schlüsse in den letzten 20 Handelstagen → Buch pausiert (Jakob 22.12.2026)
   wirkung: buch                        # ein Befund sperrt die Vorschläge der Bücher, die den Wert brauchen
 
 start:                                 # Jakob 02.11.2026

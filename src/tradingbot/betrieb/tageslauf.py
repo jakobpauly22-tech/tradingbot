@@ -23,6 +23,7 @@ from datetime import datetime, time, timedelta
 import pandas as pd
 
 from tradingbot.betrieb.buecher import NACHKAUF_TAGE, BuchVorschlag, _verkauf, fundamentalbuch, quartalsstichtag, realbuch, tausch_vorschlag, technikbuch
+from tradingbot.betrieb import kursluecken
 from tradingbot.betrieb.kalender import letzte_abgeschlossene_sitzung, pruefe_tageskurse
 from tradingbot.daten.sp500_nachbau import UniversumVerschoben
 from tradingbot.broker.basis import Auftrag, KontraktUnbekannt, SendeErgebnis, SendenGesperrt, verkaufslimit_abschlag
@@ -60,6 +61,7 @@ class Laufergebnis:
     risiko_telegram: list[str] = field(default_factory=list)          # Schwellen mit Telegram beim Wechsel unter → über (Schritt 5, Abschnitt 8)
     prognose: list[str] = field(default_factory=list)                 # Prognose-Schnappschuss (Schritt S): Zeile für die Kurzfassung
     quartalsreview: list[str] = field(default_factory=list)           # Quartals-Review (Q7): Zeile für Kurzfassung und Telegram
+    kurse: list[str] = field(default_factory=list)                    # fehlende Schlusskurse: Zeilen für die Kurzfassung (22.12.2026)
     sec_ergaenzung: list[str] = field(default_factory=list)           # SEC-Ergänzung (Lücke A2, Schritt 8): Kurzfassung und Protokoll
 
 
@@ -195,9 +197,7 @@ def _eroeffnung_fn(kurse_laden):
     """Eröffnungskurs am Heimatplatz in der Handelswährung (Xetra-ETF: EUR-Reihe, US-Aktie: USD-Reihe)."""
     def eroeffnung(ticker, tag):
         art = "etf" if ticker.endswith(".DE") else "aktie_usd"
-        k = kurse_laden(ticker, tag, art)
-        k = k[k.index.normalize() == pd.Timestamp(tag)]
-        return float(k["open"].iloc[-1]) if len(k) else None
+        return kursluecken.eroeffnung(kurse_laden(ticker, tag, art), tag)      # auch aus einem Tag ohne Schluss (22.12.2026)
     return eroeffnung
 
 
@@ -619,7 +619,9 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     konfig = konfig or {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
     b, kt, kf = konfig["betrieb"], konfig["technik"], konfig["fundamental"]
     risk = risk or RiskManager.aus_konfig()
-    kurse_laden = kurse_laden or _yahoo_kurse
+    kurse_laden = lader = kursluecken.Lader(kurse_laden or _yahoo_kurse)      # nur gültige Schlusskurse (Jakob 22.12.2026)
+    luecken_ab = lade_konfiguration("daten")["kurse"]["luecken_ab"]
+    max_luecken = int(b["datenpruefung"].get("max_luecken_20_tage", 2))
     erg = Laufergebnis(jetzt)
     from tradingbot.betrieb.zeitmessung import Zeitmessung
     uhr = Zeitmessung()                                               # Dauer je Abschnitt, nur Anzeige (Jakob 17.11.2026)
@@ -720,9 +722,14 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     for name, bk in b["buecher"].items():
         journal.buch_anlegen(name, float(bk["budget_eur"]))
     journal.abgelaufene_markieren(jetzt)
-    eurusd = float(kurse_laden("EURUSD=X", tag.date(), "fx")["close"].iloc[-1])
+    k_fx = kurse_laden("EURUSD=X", tag.date(), "fx")
+    eurusd = float(k_fx["close"].iloc[-1])
     fx = {"USD": eurusd}
-    erg.fx = dict(fx)
+    fx_ok = kursluecken.hat_schluss(k_fx, tag)
+    erg.fx = dict(fx) if fx_ok else {}                      # ohne Tageskurs keine Bewertung in USD (Anzeige, Risiko-Übersicht)
+    if not fx_ok:
+        erg.meldungen.append(f"EURUSD: kein Tageskurs vom {tag:%d.%m.%Y} – Bücher mit USD ohne Vorschläge und ohne neuen Buchwert; "
+                             f"Gebühren von Ausführungen mit dem Kurs vom {k_fx.index[-1]:%d.%m.%Y}")
 
     offene = []
     uhr.abschnitt("Gateway und Abgleich (Ausführungen, Klärung, Dividenden, Kapitalmaßnahmen)")
@@ -844,8 +851,10 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     fundamental_gruende: dict[str, list[str]] = {}
     top_fb: dict[str, list[str]] = {}                       # Top 40 je Rangliste (Vorwarnung Abspaltung, S5)
 
-    def pruefen(buch, kurse: dict[str, pd.DataFrame], erwartet) -> bool:
-        befunde = [f"{t}: {x}" for t, k in kurse.items() for x in pruefe_tageskurse(k, erwartet if not isinstance(erwartet, dict) else erwartet[t], max_sprung)]
+    def pruefen(buch, kurse: dict[str, pd.DataFrame], erwartet, sprung: float = max_sprung) -> bool:
+        befunde = [f"{t}: {x}" for t, k in kurse.items() for x in pruefe_tageskurse(k, erwartet if not isinstance(erwartet, dict) else erwartet[t], sprung)]
+        if not fx_ok and (buch.startswith("fundamental") or (buch in b["buecher"] and abs(journal.kasse_je_waehrung(buch).get("USD", 0.0)) > 1e-9)):
+            befunde.append(f"EURUSD: kein Tageskurs vom {tag:%d.%m.%Y}")
         if befunde:
             erg.befunde[buch] = befunde
             journal.ereignis("datenpruefung", "; ".join(befunde[:10]), buch)
@@ -856,7 +865,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     etf = b["core"]["etf"]
     k_real = {etf: kurse_laden(etf, tag.date(), "etf")}
     erg.spyi = k_real[etf]["close"]
-    erg.kurse_eur[etf] = float(k_real[etf]["close"].iloc[-1])
+    if kursluecken.hat_schluss(k_real[etf], xetra):         # nur der echte Schluss des Tages, nie ein älterer
+        erg.kurse_eur[etf] = float(k_real[etf]["close"].iloc[-1])
     werte_buch = {}
     if "real" not in gest and pruefen("real", k_real, xetra):
         kurs = float(k_real[etf]["close"].iloc[-1])
@@ -878,21 +888,47 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     waehrung = {e["ticker"]: e.get("handelswaehrung", "EUR") for e in etfs}
     orderkurs = {t: float(k.attrs.get("orderkurs", k["close"].iloc[-1])) for t, k in k_tech.items()}
     technik_ok = pruefen("technik", k_tech, xetra)
-    erg.kurse_eur.update({t: float(k["close"].iloc[-1]) for t, k in k_tech.items()})
+    zu_viele = kursluecken.zu_viele_luecken(k_tech, tag, max_luecken)
+    if zu_viele:                                             # SMA/ATR nur mit höchstens 2 fehlenden der letzten 20 Handelstage
+        technik_ok = False
+        erg.befunde["technik"] = erg.befunde.get("technik", []) + zu_viele
+        journal.ereignis("datenpruefung", "; ".join(zu_viele[:10]), "technik")
+    in_20 = {t: len(kursluecken.fehlend_im_fenster(k, t, tag)) for t, k in k_tech.items()}
+    if any(in_20.values()):
+        erg.meldungen.append(f"Technik: fehlende Schlüsse in den letzten 20 Handelstagen (höchstens {max_luecken} je ETF, sonst Pause): "
+                             + ", ".join(f"{t} {n}" for t, n in sorted(in_20.items()) if n)
+                             + "; SMA und ATR rechnen mit den vorhandenen Schlüssen")
+    erg.kurse_eur.update({t: float(k["close"].iloc[-1]) for t, k in k_tech.items() if kursluecken.hat_schluss(k, xetra)})
+    stop_faktor = float(kt["satellite"]["stop_atr_faktor"])
     for buch in ("crossover", "momentum"):
         if buch not in b["buecher"]:
             continue
-        if not technik_ok:
-            erg.befunde[buch] = erg.befunde.get("technik", [])
-            continue
         bestand = journal.bestand(buch)
+        # Kauftag und Stop frisch gekaufter Titel, wenn der Ausführungstag keinen Schluss hat (Ergänzung 1, 22.12.2026)
+        vor_stop, stop_zeilen, ohne_stop = kursluecken.stops_nach_kauf(
+            journal.zustand_fuer_signaltag(buch, tag), bestand, k_tech, journal, buch, tag, stop_faktor, immer=not technik_ok)
+        erg.meldungen += stop_zeilen
+        erg.kurse += [z.split(" – ")[0] + ", Stop vorläufig aus dem Ausführungskurs" for z in stop_zeilen if "VORLÄUFIG" in z]   # ohne Beträge
+        if not technik_ok or (ohne_stop and buch not in gest):
+            erg.befunde[buch] = list(erg.befunde.get("technik", [])) + [f"{t}: Stop nach dem Kauf nicht bestimmbar (weder Eröffnung noch "
+                                                                          "Ausführungskurs)" for t in ohne_stop]
+            gerissen, ungeprueft = kursluecken.stops_pausiert(buch, bestand, vor_stop, k_tech, tag)
+            erg.sofort += gerissen                           # wie bei gestoppten Büchern: nur Meldung, kein Vorschlag (Ergänzung 2)
+            erg.meldungen += gerissen
+            if ungeprueft:
+                text = f"{buch}: Stop nicht geprüft: {', '.join(ungeprueft)}"
+                erg.meldungen.append(text)
+                erg.kurse.append(text)
+            if not gerissen:
+                erg.meldungen.append(f"{buch}: pausiert (Datenbefund) – kein Stop gerissen bei den prüfbaren Titeln")
+            continue
         if buch in gest:                             # gestoppt (A1): nur Stop-Prüfung, Titel evtl. außerhalb des Universums
             bestand_stop = {t: s for t, s in bestand.items() if t in k_tech}
             fremd = sorted(set(bestand) - set(bestand_stop))
             try:
                 frei_buch, _ = kasse_frei(journal, buch, fx)
                 v, _ = technikbuch(buch, buch, tag, k_tech, orderkurs, waehrung, fx, frei_buch, bestand_stop,
-                                   journal.zustand_fuer_signaltag(buch, tag), kt, aufschlag, gebuehr_fuer("EUR"),
+                                   vor_stop, kt, aufschlag, gebuehr_fuer("EUR"),
                                    gesperrt_titel={u["ticker"] for u in journal.unterwegs(buch)}, reserviert=0.0, nachkauf=set())
                 warnungen = _buchstopp.stop_warnungen(buch, v, gest[buch])
             except Exception as f:  # noqa: BLE001 – Stop-Prüfung darf den Lauf der übrigen Bücher nie abbrechen
@@ -926,7 +962,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         werte_buch[buch] = (journal.kasse_bewertet(buch, fx) + sum(s * float(k_tech[t]["close"].iloc[-1]) for t, s in bestand.items())
                             + sum(s * fremd_kurse[t] for t, s in fremd.items() if t in fremd_kurse))
         roh += fremd_v
-        vor = journal.zustand_fuer_signaltag(buch, tag)
+        vor = vor_stop
         if vor and not any(x > 0 for x in bestand.values()) and not journal.unterwegs(buch) and not journal.hatte_bestand(buch):
             # nie befüllt (Korrektur 04.11.2026): Zustände aus Läufen ohne Kauf (Buch gesperrt, nicht freigegeben, abgelehnt,
             # verfallen) gelten nicht – Aufbau wie beim ersten Lauf. Ein Buch, das durch Ausstiege leer ist, behält seinen
@@ -942,16 +978,34 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         # verpasste Tage (Jakob 09.11.2026): Schlusskurse seit dem letzten Lauf der Reihe nach; Ausstiege werden nachgeholt
         seit = journal.vorlauf_signaltag(buch, tag) if vor else None
         verpasst = verpasste_handelstage("xetra", seit, tag)
+        unpruefbar = [d for d in verpasst if any(d not in k_tech[t].index for t, x in bestand.items() if x > 0)]
+        if unpruefbar:
+            erg.meldungen.append(f"{buch}: {', '.join(f'{d:%d.%m.%Y}' for d in unpruefbar)} ohne Schlusskurs gehaltener Titel – Stop und "
+                                 "Signalende dieses Tags nicht prüfbar; geprüft wird der aktuelle Tag")
+        verpasst = [d for d in verpasst if d not in unpruefbar]
         if verpasst and any(x > 0 for x in bestand.values()):
             erg.meldungen.append(f"{buch}: {len(verpasst)} Handelstag(e) ohne Lauf seit {pd.Timestamp(seit):%d.%m.%Y} geprüft "
                                  f"({', '.join(f'{d:%d.%m.}' for d in verpasst)}): Ausstiege werden nachgeholt, wenn ihre "
                                  "Bedingung am aktuellen Tag noch gilt; Einstiege nur mit Signal am aktuellen Tag")
         verworfen: list[dict] = []
+        # Momentum: fehlender Monatsschluss → Monatsprüfung des Titels ausgesetzt, wird nachgeholt (Ergänzung 4, 22.12.2026)
+        ausgesetzt = {}
+        if buch == "momentum":
+            p_mom = kt["strategien"]["momentum"]
+            ausgesetzt = kursluecken.ohne_monatsschluss(k_tech, tag, luecken_ab, int(p_mom["monate"]), int(p_mom["ohne_letzte_monate"]))
+        offen_vorher = (vor or {}).get("monatspruefung_offen") or {}
+        for t, d in sorted(ausgesetzt.items()):
+            erg.meldungen.append(f"momentum {t}: Monatsprüfung ausgesetzt, Monatsschluss vom {d:%d.%m.%Y} fehlt – wird nachgeholt")
+        for t in sorted(set(offen_vorher) - set(ausgesetzt)):
+            erg.meldungen.append(f"momentum {t}: Monatsschluss vom {pd.Timestamp(offen_vorher[t]):%d.%m.%Y} ist da – Monatsprüfung nachgeholt")
         v, z = technikbuch(buch, buch, tag, k_tech, orderkurs, waehrung, fx, frei_buch, bestand, vor, kt,
                            aufschlag, gebuehr_fuer("EUR"), gesperrt_titel={u["ticker"] for u in journal.unterwegs(buch)},
                            reserviert=journal.kasse_bewertet(buch, fx) - frei_buch,
                            nachkauf=nachkauf_kand, verpasste_tage=verpasst,
-                           verworfen=verworfen)
+                           verworfen=verworfen, ohne_pruefung=frozenset(ausgesetzt))
+        z = kursluecken.vorlaeufige_uebernehmen(vor or {}, z)
+        if ausgesetzt:
+            z["monatspruefung_offen"] = {t: str(d) for t, d in sorted(ausgesetzt.items())}
         for f in verworfen:                          # Jakob 23.11.2026: verpasster Ausstieg, Bedingung nicht mehr erfüllt
             text = (f"{buch} {f['ticker']}: Ausstieg vom {pd.Timestamp(f['ausloese_tag']):%d.%m.%Y} verpasst, Bedingung am "
                     f"{tag:%d.%m.%Y} nicht mehr erfüllt, Position bleibt (Abweichung vom Backtest)")
@@ -979,15 +1033,25 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         if n not in braucht and journal.unterwegs(n):
             erg.meldungen.append(f"{n}: {len(journal.unterwegs(n))} Order(s) unterwegs – Buch gilt als aufgebaut, keine neuen Käufe")
     kurse_usd: dict[str, float] = {}
+
+    def bestand_bewerten(n) -> None:
+        """Buchwert ohne Fundamental-Bewertung, nur mit dem Schluss des Tages (Jakob 22.12.2026). Fehlt er, gibt es heute keinen
+        Buchwert. Die Sprungprüfung gilt weiter nur für Vorschläge: Ein echter Kurssprung sperrt den Buchwert nicht."""
+        bestand = journal.bestand(n)
+        k_b = {t: kurse_laden(t, nyse, "aktie_usd") for t in bestand}
+        gut = {t: float(k["close"].iloc[-1]) for t, k in k_b.items() if kursluecken.hat_schluss(k, nyse)}
+        kurse_usd.update(gut)
+        if fx_ok:
+            erg.kurse_eur.update({t: x / eurusd for t, x in gut.items()})
+        if pruefen(n, k_b, nyse, float("inf")):
+            werte_buch[n] = journal.kasse_bewertet(n, fx) + sum(s * kurse_usd[t] / eurusd for t, s in bestand.items())
+
     for n in fb:
         bestand = journal.bestand(n)
-        if not bestand and n not in braucht:
+        if not bestand and n not in braucht and pruefen(n, {}, nyse):
             werte_buch[n] = journal.kasse_bewertet(n, fx)     # nur Kasse (Orders unterwegs), Buchwert trotzdem speichern
         if bestand and n not in braucht:
-            k_b = {t: kurse_laden(t, nyse, "aktie_usd") for t in bestand}
-            kurse_usd.update({t: float(k["close"].iloc[-1]) for t, k in k_b.items()})
-            werte_buch[n] = journal.kasse_bewertet(n, fx) + sum(s * kurse_usd[t] / eurusd for t, s in bestand.items())
-            erg.kurse_eur.update({t: kurse_usd[t] / eurusd for t in bestand})
+            bestand_bewerten(n)
     uhr.abschnitt("S&P-500-Liste")
     if fundamental_bewertung is None and fb:
         try:
@@ -1017,11 +1081,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             erg.sofort.append(text)
             journal.ereignis("fundamental_gesperrt", text)
             for n in braucht:
-                bestand = journal.bestand(n)
-                k_b = {t: kurse_laden(t, nyse, "aktie_usd") for t in bestand}
-                kurse_usd.update({t: float(k["close"].iloc[-1]) for t, k in k_b.items()})
-                werte_buch[n] = journal.kasse_bewertet(n, fx) + sum(s * kurse_usd[t] / eurusd for t, s in bestand.items())
-                erg.kurse_eur.update({t: kurse_usd[t] / eurusd for t in bestand})
+                bestand_bewerten(n)
             braucht = []
     uhr.abschnitt("Fundamental-Bücher (ohne Bewertung)")
     if braucht:
@@ -1053,7 +1113,10 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                                           hatte_bestand=journal.hatte_bestand(n))
             z = verkauf_gesperrt_merken(z, ohne_conid, bestand, grund)
             tickers = sorted({x.vorschlag.ticker for x in v} | set(bestand))
-            if not pruefen(n, {t: kurse_laden(t, nyse, "aktie_usd") for t in tickers}, nyse):
+            k_n = {t: kurse_laden(t, nyse, "aktie_usd") for t in tickers}
+            if not pruefen(n, k_n, nyse):
+                if fx_ok:
+                    erg.kurse_eur.update({t: float(k_n[t]["close"].iloc[-1]) / eurusd for t in bestand if kursluecken.hat_schluss(k_n[t], nyse)})
                 continue
             werte_buch[n] = journal.kasse_bewertet(n, fx) + sum(s * preise[t] / eurusd for t, s in bestand.items())
             erg.kurse_eur.update({t: preise[t] / eurusd for t in bestand})
@@ -1066,6 +1129,16 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             _vorwarnung_ziele_ablegen(journal, list(b["buecher"]), top_fb, bewertung if top_fb else None, nyse)
         except Exception as f:  # noqa: BLE001
             erg.meldungen.append(f"Vorwarnung Abspaltung: Ziele nicht abgelegt ({type(f).__name__}: {f})")
+
+    try:                                                     # fehlende Schlusskurse: einmal laut, danach nur eine Zeile (22.12.2026)
+        zeilen_l, sofort_l = kursluecken.lueckenmeldungen(journal, lader.reihen, luecken_ab)
+        erg.meldungen += zeilen_l
+        erg.sofort += sofort_l
+        if sofort_l:
+            erg.meldungen.append("Kurslücken: Die Risiko-Übersicht (VaR) trägt an fehlenden Tagen den letzten Schluss vor (Rendite 0, danach "
+                                 "die Mehrtagesrendite); fehlt der letzte Schluss, ist der VaR des Buchs nicht berechenbar")
+    except Exception as f:  # noqa: BLE001 – nur Meldung
+        erg.meldungen.append(f"Kurslücken nicht prüfbar ({type(f).__name__}: {f})")
 
     _schnappschuss()                                       # Prognose-Engine Schritt S (docs/PROGNOSE.md 2.9)
 
@@ -1246,7 +1319,8 @@ def _regimebuch(journal, b: dict, tag, xetra, kurse_laden, k_real: dict, regime_
     zustand = journal.zustand(buch)
     try:
         schluss, makro_laden = (regime_daten or regimebuch.daten_betrieb)(tag, ticker)
-        neu, stand = regimebuch.bewerten(tag, schluss, makro_laden, zustand)
+        from tradingbot.konfiguration import lade_konfiguration
+        neu, stand = regimebuch.bewerten(tag, schluss, makro_laden, zustand, lade_konfiguration("daten")["kurse"]["luecken_ab"])
         if neu != zustand:
             journal.zustand_speichern(buch, neu)
             for m in stand.neu:
@@ -1261,9 +1335,14 @@ def _regimebuch(journal, b: dict, tag, xetra, kurse_laden, k_real: dict, regime_
         text = (f"regime: Monatsbewertung nicht möglich ({type(f).__name__}: {str(f)[:200]}) – kein neuer Zustand, "
                 f"{'Position bleibt (' + regimebuch.zustand_text(stand.risiko_aus) + ')' if letzter else 'Buch bleibt in Kasse'}; "
                 "wird im nächsten Lauf nachgeholt")
-        stand.laut.append(text)
-        journal.ereignis("regime_meldung", text, buch)
-        erg.regime["fehler"] = text
+        wiederholt = isinstance(f, regimebuch.MonatsschlussFehlt) and journal.db.execute(
+            "SELECT 1 FROM ereignisse WHERE art='regime_meldung' AND buch=? AND text=?", (buch, text)).fetchone()
+        if wiederholt:                                       # fehlender Monatsschluss: einmal laut, danach nur eine Zeile
+            stand.meldungen.append(text)
+        else:
+            stand.laut.append(text)
+            journal.ereignis("regime_meldung", text, buch)
+            erg.regime["fehler"] = text
     erg.meldungen += stand.meldungen + stand.laut
     erg.sofort += stand.laut
     erg.regime.update({"risiko_aus": stand.risiko_aus, "monat": stand.monat, "eintrag": dict(stand.eintrag), "neu": list(stand.neu),

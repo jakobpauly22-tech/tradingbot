@@ -141,6 +141,7 @@ def kurzfassung(erg, journal, betrieb: dict, *, eurobetraege: bool = True, seit:
     for b, befunde in sorted(erg.befunde.items()):
         zeilen.append(f"Datenprüfung: {b} ohne Vorschläge ({len(befunde)} Befund{'e' if len(befunde) != 1 else ''})")
 
+    zeilen += getattr(erg, "kurse", None) or []      # vorläufiger Stop, Stop nicht geprüft (fehlende Schlusskurse, 22.12.2026)
     zeilen += getattr(erg, "briefing", None) or []   # Briefing-Archiv: veraltet oder ungültige Datei (nur Meldung)
     zeilen += getattr(erg, "prognose", None) or []   # Prognose-Schnappschuss (Schritt S): nur am Stichtag oder bei Entfall
     zeilen += getattr(erg, "quartalsreview", None) or []   # Quartals-Review (Q7): einmal je Quartal oder bei Fehler

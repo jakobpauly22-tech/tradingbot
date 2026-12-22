@@ -246,7 +246,7 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
                 fx: dict[str, float], kasse: float, bestand: dict[str, float], zustand: dict, konfig_technik: dict, aufschlag: float,
                 gebuehr, gesperrt_titel: set[str] = frozenset(), reserviert: float = 0.0,
                 nachkauf: set[str] = frozenset(), verpasste_tage=(),
-                verworfen: list[dict] | None = None) -> tuple[list[BuchVorschlag], dict]:
+                verworfen: list[dict] | None = None, ohne_pruefung: set[str] = frozenset()) -> tuple[list[BuchVorschlag], dict]:
     """`kasse` = freie Kasse (nach Orders unterwegs), `reserviert` = durch Orders unterwegs gebundene Kasse; der Buchwert
     für Zielgewichte und 1-%-Risiko enthält beides (Korrektur 03.11.2026: sonst halbe Stückzahlen bei Orders unterwegs).
 
@@ -258,7 +258,12 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
     Nachgeholte Ausstiege nur bei weiter erfüllter Bedingung (Jakob 23.11.2026, Anlass: verpasster Lauf 20.11.2026): Ein
     Ausstieg aus einem verpassten Tag wird nur vorgeschlagen, wenn seine Bedingung am aktuellen Signaltag noch gilt
     (`ausstieg_gilt_noch`). Sonst bleibt die Position (mit Stop und Kauftag) im Zustand, und der Fall wird an `verworfen`
-    angehängt ({"ticker", "ausloese_tag", "grund"}); Protokollzeile und Journal schreibt der Tageslauf."""
+    angehängt ({"ticker", "ausloese_tag", "grund"}); Protokollzeile und Journal schreibt der Tageslauf.
+
+    `ohne_pruefung` (Jakob 22.12.2026): Titel, deren Monatsprüfung heute ausgesetzt ist, weil ein Monatsschluss fehlt
+    (betrieb/kursluecken.ohne_monatsschluss). Für sie gibt es keinen Einstieg, keinen Nachkauf und keinen Ausstieg aus dem
+    12−1-Signal (auch nicht über den Zeit-Stop); Kurs-Stops gelten weiter. Der Prüfmonat bleibt offen, die Prüfung wird im
+    ersten Lauf mit Monatsschluss nachgeholt."""
     from tradingbot.backtest.marktdaten import Marktdaten, Sicht
 
     tag = pd.Timestamp(tag)
@@ -268,7 +273,10 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
     # des ursprünglichen Einstiegs. Ein Zustand ohne den Schlüssel (vor dem 30.11.2026) beginnt leer.
     zulaessig = {t: d for t, d in (zustand.get("einstiege_zulaessig") or {}).items()
                  if bestand.get(t, 0) <= 0 and tag - pd.Timestamp(d) <= pd.Timedelta(days=NACHKAUF_TAGE)}
-    nachkauf = {t for t in nachkauf if t in zulaessig}
+    nachkauf = {t for t in nachkauf if t in zulaessig and t not in ohne_pruefung}
+    pruefung_offen = {n: {t: r.pruefmonat.get(t) for t in ohne_pruefung} for n, r in s.regeln.items() if hasattr(r, "pruefmonat")}
+    for n, titel in pruefung_offen.items():                  # für diesen Lauf als geprüft behandeln, am Ende zurücksetzen
+        s.regeln[n].pruefmonat.update({t: tag.to_period("M") for t in titel})
     # abgelehnte/verfallene Käufe aus dem Zustand nach dem Tag (erneuter Lauf nach dem Senden, 11.11.2026) gehen über den
     # Nachkauf, solange das Signal gilt – nicht als „Kauf unterwegs“ liegen lassen
     for t in [t for t, p in s.pos.items() if p.kauf_tag is None and t in nachkauf and bestand.get(t, 0) <= 0]:
@@ -298,7 +306,8 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
         # Bedingung am aktuellen Signaltag erneut prüfen (Jakob 23.11.2026); nicht mehr erfüllt → Position bleibt
         for t, (d, g) in list(nachgeholt.items()):
             p = s.pos.get(t)
-            if p is None or ausstieg_gilt_noch(s.regeln[p.regel], t, tag, g, p.stop):
+            ausgesetzt = t in ohne_pruefung and ausstiegsart(g) != "stop"
+            if p is None or (not ausgesetzt and ausstieg_gilt_noch(s.regeln[p.regel], t, tag, g, p.stop)):
                 continue
             del nachgeholt[t]
             for n, gs in sperren.items():                  # Sperre nach einem nicht ausgeführten Stop zurücknehmen
@@ -306,7 +315,7 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
                     s.regeln[n].gesperrt[t] = gs[t]
                 else:
                     s.regeln[n].gesperrt.pop(t, None)
-            if verworfen is not None:
+            if verworfen is not None and not ausgesetzt:
                 verworfen.append({"ticker": t, "ausloese_tag": d, "grund": g})
     ziel = s.zielgewichte(tag, Sicht(m, tag, gehalten, kasse))
     vorschlaege = []
@@ -314,6 +323,10 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
     # Nachkauf (Jakob 04.11.2026): abgelehnte oder verfallene Käufe erneut, solange das Signal gilt (Crossover: SMA50 über
     # SMA200; Momentum: 12−1 > 0 aus der letzten Monatsprüfung). Gewicht wie bei der Strategie, begrenzt auf den freien Anteil.
     ziel = {} if ziel is None else dict(ziel.items())
+    for p in s.protokoll:                              # ausgesetzte Monatsprüfung: kein Ausstieg aus dem 12−1-Signal
+        if (p["ticker"] in ohne_pruefung and p["aktion"] == "verkaufen" and pd.Timestamp(p["tag"]) == tag
+                and ausstiegsart(p["grund"]) != "stop"):
+            ziel.pop(p["ticker"], None)
     for t, w in ziel.items():                          # Einstiege der Strategie am aktuellen Tag sind zulässig
         if not math.isnan(w) and w > 0 and bestand.get(t, 0) <= 0:
             zulaessig[t] = str(tag.date())
@@ -402,6 +415,12 @@ def technikbuch(buch: str, regel: str, tag, kurse_eur: dict[str, pd.DataFrame], 
                                           + (" (SMA50 unter SMA200)." if regel == "crossover" else " (12−1 ≤ 0 bei der Monatsprüfung)."))
                 vorschlaege.append(bv)
                 frei -= n * limit_eur + gebuehr(n, n * limit_eur)
+    for n, titel in pruefung_offen.items():                  # Prüfmonat bleibt offen: nachholen, sobald der Schluss da ist
+        for t, monat in titel.items():
+            if monat is None:
+                s.regeln[n].pruefmonat.pop(t, None)
+            else:
+                s.regeln[n].pruefmonat[t] = monat
     return vorschlaege, {**zustand_speichern(s), "einstiege_zulaessig": dict(sorted(zulaessig.items()))}
 
 

@@ -12,6 +12,11 @@ Bereinigung (wichtig für Backtests):
 Es werden nur abgeschlossene Handelstage gespeichert (Datum vor `heute`), damit nie eine halbe
 Tageskerze in Signale oder Backtests gerät.
 
+Fehlende Schlusskurse (Jakob 22.12.2026): Tage ohne gültigen Schluss (NaN oder ≤ 0) kommen nie in die Kursreihe und
+überschreiben nie einen gültigen Wert. Hoch, Tief und Eröffnung eines solchen Tags stehen nur als Vermerk in den Metadaten
+(`attrs["ohne_schluss"]`). Im Betriebsmodus werden Handelstage ohne Schluss ab `kurse.luecken_ab` (config/daten.yaml) bei
+jedem Lauf neu abgerufen, bis der Wert da ist. Nichts wird geschätzt oder ersetzt.
+
 Bekannte Lücke: yfinance kennt keine Kurse von Aktien, die nicht mehr gelistet sind
 (Survivorship Bias). Für den ETF-Core unkritisch; für das Einzelaktien-Schattenportfolio später lösen.
 """
@@ -43,6 +48,7 @@ _YAHOO_SPALTEN = {
 }
 UEBERLAPPUNG_TAGE = 7          # so viele Kalendertage werden beim Nachladen erneut geholt und abgeglichen
 TOLERANZ_ABGLEICH = 0.005      # 0,5 % Abweichung im Schlusskurs gilt als geänderte Bereinigung
+LUECKE_NEU_NACH_MINUTEN = 5    # offene Lücke: neuer Abruf frühestens so lange nach dem letzten (einmal je Lauf, nicht je Buch)
 BEREICH = "kurse"
 
 # Abrufer: (ticker, start, ende inklusive) -> (Rohdaten im Yahoo-Format, Währung)
@@ -91,6 +97,41 @@ def normalisieren(roh: pd.DataFrame | None) -> pd.DataFrame:
     daten.index = pd.DatetimeIndex(index.normalize(), name="datum")
     daten = daten[~daten.index.duplicated(keep="last")].sort_index()
     return daten
+
+
+def ohne_schluss_trennen(daten: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, dict[str, float]]]:
+    """Trennt Tage ohne gültigen Schlusskurs ab: (Zeilen mit Schluss > 0, Vermerk Tag → vorhandene Eröffnung/Hoch/Tief)."""
+    gueltig = daten["close"].notna() & (daten["close"] > 0)
+    if gueltig.all():
+        return daten, {}
+    vermerk = {str(tag.date()): {s: float(z[s]) for s in ("open", "high", "low") if s in z and pd.notna(z[s]) and z[s] > 0}
+               for tag, z in daten[~gueltig].iterrows()}
+    return daten[gueltig], vermerk
+
+
+def _vermerk_ergaenzen(alt: dict, neu: dict, index: pd.DatetimeIndex) -> dict:
+    """Vermerke zusammenführen: neue Werte gelten, eine früher gelieferte Eröffnung bleibt; Tage mit Schluss fallen weg."""
+    vorhanden = {str(t.date()) for t in index[-400:]}
+    return {t: {**alt.get(t, {}), **neu.get(t, {})} for t in sorted({*alt, *neu}) if t not in vorhanden}
+
+
+def _offene_luecken(daten: pd.DataFrame, ticker: str, ende: date) -> list[date]:
+    """Handelstage ohne Schluss ab `kurse.luecken_ab` bis `ende` (nur im Betriebsmodus, sonst keine)."""
+    from tradingbot.backtest.tresor import im_betriebsmodus
+
+    if daten.empty or not im_betriebsmodus():
+        return []
+    from tradingbot.betrieb.kalender import fehlende_handelstage
+    from tradingbot.konfiguration import lade_konfiguration
+
+    return fehlende_handelstage(daten.index, ticker, lade_konfiguration("daten")["kurse"]["luecken_ab"], ende)
+
+
+def _abruf_her(meta: dict) -> timedelta:
+    try:
+        return datetime.now(timezone.utc) - datetime.fromisoformat(meta["abgerufen_um"])
+    except (KeyError, TypeError, ValueError):
+        return timedelta.max
 
 
 def _zusammenfuehren(alt: pd.DataFrame, neu: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
@@ -145,9 +186,9 @@ def lade_kurse(
         return _mit_attrs(normalisieren(None), ticker, None)
 
     daten, meta = cache.lesen(BEREICH, ticker)
-    geaendert = False
+    geaendert, vermerk = False, dict(meta.get("ohne_schluss") or {})
     if daten is None:
-        daten, waehrung = _vollabruf(ticker, start, ende, abrufer)
+        daten, waehrung, vermerk = _vollabruf(ticker, start, ende, abrufer)
         von, bis, geaendert = start, ende, True
     else:
         von, bis = date.fromisoformat(meta["von"]), date.fromisoformat(meta["bis"])
@@ -155,18 +196,23 @@ def lade_kurse(
         teilabrufe = []
         if start < von:
             teilabrufe.append((start, von + timedelta(days=UEBERLAPPUNG_TAGE)))
+        luecken = _offene_luecken(daten, ticker, ende)
         if ende > bis:
-            teilabrufe.append((bis - timedelta(days=UEBERLAPPUNG_TAGE), ende))
+            teilabrufe.append((min([bis, *luecken]) - timedelta(days=UEBERLAPPUNG_TAGE), ende))
+        elif luecken and _abruf_her(meta) >= timedelta(minutes=LUECKE_NEU_NACH_MINUTEN):
+            teilabrufe.append((luecken[0] - timedelta(days=UEBERLAPPUNG_TAGE), ende))
         for teil_start, teil_ende in teilabrufe:
             roh, waehrung_neu = abrufer(ticker, teil_start, teil_ende)
             waehrung = waehrung or waehrung_neu
-            daten, passt = _zusammenfuehren(daten, normalisieren(roh))
+            neu, vermerk_neu = ohne_schluss_trennen(normalisieren(roh))
+            daten, passt = _zusammenfuehren(daten, neu)
             if not passt:
                 log.warning("%s: Bereinigung hat sich geändert (Split oder Korrektur), lade komplette Historie neu", ticker)
                 von, bis = min(start, von), max(ende, bis)
-                daten, waehrung = _vollabruf(ticker, von, bis, abrufer)
+                daten, waehrung, vermerk = _vollabruf(ticker, von, bis, abrufer)
                 geaendert = True
                 break
+            vermerk = _vermerk_ergaenzen(vermerk, vermerk_neu, daten.index)
             geaendert = True
         von, bis = min(start, von), max(ende, bis)
 
@@ -186,6 +232,7 @@ def lade_kurse(
                 "bis": bis.isoformat(),
                 "waehrung": waehrung,
                 "abgerufen_um": abgerufen_um,
+                **({"ohne_schluss": vermerk} if vermerk else {}),
             },
         )
     from tradingbot.backtest.tresor import begrenze
@@ -193,15 +240,18 @@ def lade_kurse(
     auswahl = begrenze(daten.loc[pd.Timestamp(start) : pd.Timestamp(ende)]).copy()   # Tresor: nur bis zur Datumsgrenze
     auswahl = _mit_attrs(auswahl, ticker, waehrung)
     auswahl.attrs["abgerufen_um"] = abgerufen_um  # Datenstand, für die Ablage je Backtest-Lauf
+    vermerk = {t: v for t, v in vermerk.items() if start <= date.fromisoformat(t) <= ende}
+    if vermerk:
+        auswahl.attrs["ohne_schluss"] = vermerk
     return auswahl
 
 
-def _vollabruf(ticker: str, start: date, ende: date, abrufer: Abrufer) -> tuple[pd.DataFrame, str | None]:
+def _vollabruf(ticker: str, start: date, ende: date, abrufer: Abrufer) -> tuple[pd.DataFrame, str | None, dict]:
     roh, waehrung = abrufer(ticker, start, ende)
-    daten = normalisieren(roh)
+    daten, vermerk = ohne_schluss_trennen(normalisieren(roh))
     if daten.empty and (ende - start).days > 10:
         raise DatenFehler(f"Keine Kurse für {ticker} zwischen {start} und {ende} (Ticker falsch oder nicht gelistet?)")
-    return daten, waehrung
+    return daten, waehrung, vermerk
 
 
 def _mit_attrs(daten: pd.DataFrame, ticker: str, waehrung: str | None) -> pd.DataFrame:
@@ -238,6 +288,8 @@ def in_euro(kurse: pd.DataFrame, waehrung: str | None, eur_kurs: pd.Series | Non
         for spalte in PREIS_SPALTEN:
             ergebnis[spalte] = ergebnis[spalte] * faktor / fx
     ergebnis.attrs = {**kurse.attrs, "waehrung": "EUR", "originalwaehrung": waehrung}
+    if waehrung != "EUR" or faktor != 1.0:
+        ergebnis.attrs.pop("ohne_schluss", None)             # Vermerk steht in Handelswährung, nicht umgerechnet
     return ergebnis
 
 

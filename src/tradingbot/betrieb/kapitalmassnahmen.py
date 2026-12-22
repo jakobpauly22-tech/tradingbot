@@ -364,6 +364,7 @@ def selbst_bereinigen(kurse, r: float, tag: str):
     if "volume" in k.columns:
         k.loc[vor, "volume"] = k.loc[vor, "volume"] * r
     k.attrs = {**kurse.attrs, "selbst_bereinigt": str(pd.Timestamp(d).date())}
+    k.attrs.pop("ohne_schluss", None)                        # Vermerk (Tage ohne Schluss) ist nicht bereinigt
     return k, d
 
 

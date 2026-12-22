@@ -2098,3 +2098,46 @@ Festlegungen in `docs/PROGNOSE.md`, Nachtrag 21.12.2026 (2), V1 und V2.
   `config/prognose_vorwaerts.yaml` unter `abspaltungen` (Eintrag erst nach Jakobs Prüfung, z. B. nach einer S6-Meldung
   „ohne Yahoo-Ereignis“). Betroffene Labels haben `faktor_roh` und `faktor` (um den Tochterwert ergänzt, maßgeblich) und
   die Markierung `abspaltung`; die Meldung nennt „Abspaltung im Horizont markiert n (ergänzt m)“.
+
+## Fehlende Schlusskurse (Jakob 22.12.2026)
+
+Anlass: Yahoo lieferte für SPYI und die 11 Technik-ETFs am 21.12.2026 keinen Schluss; auch der 18.12. verschwand
+nachträglich aus der Antwort. Code: `betrieb/kursluecken.py`, `daten/kurse.py`. Bericht:
+`docs/berichte/2026-12-22_kursluecken.md`.
+
+**Grundsatz:** Kein Kurs wird geschätzt oder ersetzt. NaN oder ≤ 0 gilt als fehlend, wird nie als Kurs gespeichert und
+überschreibt nie einen gültigen Wert. Eröffnung, Hoch und Tief eines solchen Tags bleiben als Vermerk in den
+Cache-Metadaten (`ohne_schluss`). Im Betrieb werden Lücken ab 01.12.2026 (`config/daten.yaml`, `kurse.luecken_ab`) per
+Handelskalender erkannt und bei jedem Lauf neu abgerufen.
+
+**Letzter Schluss fehlt:** Nur die betroffenen Bücher machen keine Vorschläge und bekommen keinen neuen Buchwert.
+
+| Fehlt | Pausiert |
+| --- | --- |
+| SPYI.DE | real, regime |
+| ein ETF des Technik-Universums | crossover, momentum |
+| Aktie im Bestand oder in der Auswahl | das jeweilige Fundamental-Buch, auch an Tagen ohne Bewertung |
+| EURUSD | fundamental_a, fundamental_b und jedes Buch mit USD-Kasse |
+
+An Tagen ohne Bewertung wird bei den Fundamental-Büchern nur geprüft, ob der Schluss da ist, nicht der 15-%-Sprung: Ein
+echter Kurssprung sperrt den Buchwert nicht.
+
+**Wirkung je Kennzahl:**
+
+| Kennzahl | Regel |
+| --- | --- |
+| SMA, ATR | rechnen mit den vorhandenen Schlüssen, solange höchstens 2 der letzten 20 Handelstage fehlen (`config/betrieb.yaml`, `datenpruefung.max_luecken_20_tage`), sonst pausieren die Technik-Bücher; die Zahl je ETF steht im Bericht |
+| Momentum 12−1 | fehlt ein benötigter Monatsschluss, ist die Monatsprüfung des Titels ausgesetzt und wird nachgeholt; Kurs-Stops gelten weiter |
+| Regime | fehlt der Schluss am letzten Handelstag des Monats, ist die Bewertung ausgesetzt und wird nachgeholt (`betrieb/regimebuch.py`; `engines/regime/signale.py` unverändert) |
+| Stop nach Kauf | Eröffnung des Ausführungstags aus dem Vermerk; fehlt sie, vorläufig der Ausführungskurs aus dem Journal (gemeldet), bei Nachlieferung einmal umgestellt; fehlt beides, pausiert das Buch |
+| Buchwert, SPYI-Vergleich | kein neuer Wert |
+| VaR | trägt den letzten Schluss vor (Hinweis im Bericht); fehlt der letzte Schluss, „nicht berechenbar“ |
+
+**Pausiertes Technik-Buch:** Stops gehaltener Titel mit gültigem Schluss werden geprüft, ein gerissener Stop kommt als
+Sofortmeldung (kein Vorschlag). Titel ohne Schluss stehen namentlich als „Stop nicht geprüft“ in Bericht und Kurzfassung.
+
+**Meldung:** Eine neue Lücke wird einmal sofort gemeldet, danach steht sie als eine Zeile im Tagesbericht, die
+Nachlieferung einmal ebenso. Den Handelskalender ergänzen keine Sonderschließungen: Sie erscheinen als Lücke.
+
+**Vorgemerkt, nicht umgesetzt:** zweite Quelle für Xetra-Schlusskurse prüfen (frei verfügbar, nur zur Gegenprobe oder
+Nachlieferung).

@@ -14,6 +14,9 @@ kurse:
     GBP: EURGBP=X
     CHF: EURCHF=X
     JPY: EURJPY=X
+  # Fehlende Schlusskurse (Jakob 22.12.2026): Handelstage ohne Schluss ab diesem Tag ruft der Betrieb bei jedem Lauf neu ab.
+  # Ältere Tage bleiben unberührt; Backtests (außerhalb des Betriebsmodus) kennen die Regel nicht.
+  luecken_ab: 2026-12-01
 
 # Benchmarks über handelbare UCITS-ETFs auf Xetra (Indexreihen selbst sind nicht frei verfügbar).
 # Abweichung ETF vs. Index (TER, Tracking Difference) ist bewusst Teil des Maßstabs:

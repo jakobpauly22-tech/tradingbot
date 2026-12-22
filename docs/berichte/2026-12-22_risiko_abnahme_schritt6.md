@@ -71,12 +71,19 @@ Am 29.12. zu entscheiden, je Schwelle: (A) weiter nur Anzeige, (B) Telegram beim
 | Schwelle | Grenze heute | Stand 18.12.2026 | Hinweis |
 | --- | --- | --- | --- |
 | VaR 10 T 99 % in % des Buchwerts | Core 15 %, Satellite 10 % | real 10,5 %, regime 10,5 %, fundamental_a 10,3 %, fundamental_b 8,0 %, momentum 5,5 %, crossover 3,7 %: alle unter | Blöcke ohne Rolle, deshalb ohne diese Schwelle |
-| Einzelaktie über Positionsgrenze | Core 5 %, Satellite 10 % | keine Überschreitung | ETFs ausgenommen |
-| Stress schlechtester MDD | 20 % | über bei real, fundamental_a, fundamental_b, regime und beiden Blöcken | bei Index-Büchern dauerhaft über; Telegram wäre ein Dauerton, (A) naheliegend |
+| Einzelaktie über Positionsgrenze | Core 7,5 %, Satellite 12,5 % | keine Überschreitung (größte: CMCSA 5,5 % in fundamental_a, P 5,0 % in fundamental_b) | ETFs ausgenommen |
+| Stress schlechtester MDD | 20 % | über bei real, fundamental_a, fundamental_b, regime und beiden Blöcken | bei Index-Büchern dauerhaft über; Telegram meldet nur den Wechsel unter → über, also höchstens einmal und danach nichts mehr, (A) naheliegend |
 | VaR-Kontrolle (Überschreitung 1 T 99 %) | Änderung schlechter als −VaR des Vortags | keine Überschreitung in 37 Prüfungen (11 Läufe, 01.–18.12.) | Kassenbuchungen ausgeschlossen |
 
 Meine Empfehlung: VaR 10 T und Einzelaktie (B), Stress (A), VaR-Kontrolle (A, im Quartals-Review gezählt). Entscheidung
 liegt bei Jakob.
+
+Begründung Stress (A): Gemeldet wird nur der Wechsel von „unter“ auf „über“. Die betroffenen Bücher stehen schon heute auf
+„über“; bei einer Aktivierung käme für sie gar keine Meldung, solange sie nicht zwischendurch unter die Schwelle fallen.
+Die Meldung hätte damit keinen Nutzen (ebenso `2026-12-22_risiko_schritt5.md`, Hinweis für den 29.12.).
+
+**Korrektur 22.12.2026 (nach der ersten Fassung):** Grenze Einzelaktie 7,5 %/12,5 % statt 5 %/10 % (die Positionsgrenzen
+gelten beim Kauf, die Schwelle liegt darüber); „Dauerton“ bei der Stress-Schwelle war falsch. Die Empfehlungen bleiben.
 
 ## Gelesene Daten
 

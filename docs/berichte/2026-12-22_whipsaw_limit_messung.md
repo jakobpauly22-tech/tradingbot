@@ -59,6 +59,8 @@ ebenso, 99,13 €). IUSA/EUNN 16.12./18.12.: Kauf am 18.12. gesendet, beim simul
 | regime | 1 | 1 | 100 % | 268 bp | −74 bp | 0 | 0 |
 
 Auffällig (nur Information): fundamental_b mit 13 verfallenen Käufen; dort lag das Tagestief im Mittel 558 bp unter dem
-Limit, das Limit wäre im Tagesverlauf also erreichbar gewesen. Vermutung, nicht geprüft: Das sind die
-Eröffnungsorders (OPG) vor der Umstellung auf Tagesorder am 03.12. (Diagnose P, `docs/BETRIEB.md`). Keine
+Limit, das Limit wäre im Tagesverlauf also erreichbar gewesen. Geprüft im Journal (22.12.2026): Alle 13 sind Käufe von P,
+alle als Eröffnungsorder (OPG), Signaltage 11.11. bis 02.12.2026, also vor der Umstellung auf Tagesorder am 03.12.
+(Diagnose P, `docs/BETRIEB.md`). Die erste Tagesorder für P (Signaltag 07.12.) wurde ausgeführt. Nicht mitgezählt sind
+sechs verfallene Käufe mit Signaltag 06.11. (P, WST, BBY, WMB, J, JBHT), weil sie vor dem Messbeginn 09.11. liegen. Keine
 Regeländerung; Besprechung frühestens nach dem Review Q2/2027.

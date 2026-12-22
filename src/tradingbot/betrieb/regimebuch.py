@@ -88,6 +88,28 @@ def faellige_monate(schlusskurse: pd.Series, tag, protokoll: dict) -> list[str]:
     return [m for m in monate if not protokoll or m > max(protokoll)]
 
 
+class MonatsschlussFehlt(ValueError):
+    """Der Schluss am letzten Handelstag eines fälligen Monats fehlt: Bewertung ausgesetzt, wird nachgeholt."""
+
+
+def ohne_monatsschluss(schlusskurse: pd.Series, tag, protokoll: dict, luecken_ab) -> str | None:
+    """Erster noch nicht protokollierter, abgelaufener Monat ohne Schluss an seinem letzten Handelstag (Jakob 22.12.2026),
+    als Text; sonst None. Geprüft ab `luecken_ab` und nur mit Protokoll. Sonst gälte in den eingefrorenen Signalen still
+    der Vortag als Monatsschluss."""
+    if not protokoll:
+        return None
+    c, tag = _schluesse(schlusskurse, tag), pd.Timestamp(tag)
+    monat = pd.Period(max(protokoll), "M") + 1
+    while monat <= tag.to_period("M"):
+        d = monat.end_time.date()
+        while not ist_handelstag("xetra", d):
+            d -= timedelta(days=1)
+        if d <= tag.date() and d >= pd.Timestamp(str(luecken_ab)).date() and pd.Timestamp(d) not in c.index:
+            return f"Monatsschluss vom {d:%d.%m.%Y} fehlt"
+        monat += 1
+    return None
+
+
 def _luecke_text(eintrag: dict) -> str:
     return "; Arbeitsmarkt mit der Betriebsregel für Datenlücken gerechnet" if (eintrag.get("werte") or {}).get("sahm_datenluecke") else ""
 
@@ -256,14 +278,18 @@ def datenstand(makro, monatsende) -> dict:
     return aus
 
 
-def bewerten(tag, schlusskurse: pd.Series, makro_laden, zustand: dict) -> tuple[dict, Stand]:
+def bewerten(tag, schlusskurse: pd.Series, makro_laden, zustand: dict, luecken_ab=None) -> tuple[dict, Stand]:
     """Zustand des Buchs am Signaltag `tag`. `makro_laden()` liefert den MakroStand und wird nur gerufen, wenn eine
     Bewertung ansteht. Gibt den neuen Buchzustand (fürs Journal) und den Stand zurück. Fehler (keine Makrodaten, Lücke)
-    werfen eine Ausnahme; der Aufrufer behält dann den alten Zustand."""
+    werfen eine Ausnahme; der Aufrufer behält dann den alten Zustand. Fehlt ab `luecken_ab` ein fälliger Monatsschluss,
+    wird die Bewertung mit `MonatsschlussFehlt` ausgesetzt und im ersten Lauf mit Schluss nachgeholt."""
     tag = pd.Timestamp(tag)
     protokoll: dict = dict(zustand.get("protokoll") or {})
     gemeldet = list(zustand.get("abweichungen_gemeldet") or [])
     stand = Stand(start=not protokoll)
+    fehlt = None if luecken_ab is None else ohne_monatsschluss(schlusskurse, tag, protokoll, luecken_ab)
+    if fehlt:
+        raise MonatsschlussFehlt(fehlt)
     faellig = faellige_monate(schlusskurse, tag, protokoll)
     if faellig:
         c = _schluesse(schlusskurse, tag)

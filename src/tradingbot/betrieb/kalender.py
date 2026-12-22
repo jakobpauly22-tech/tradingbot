@@ -89,18 +89,54 @@ def boerse_von(ticker: str) -> str:
     return "xetra" if ticker.endswith(".DE") else "nyse"
 
 
+def _erwartet(ticker: str, d: date) -> bool:
+    if ticker.endswith("=X"):                                # Devisen: Montag bis Freitag außer Neujahr und 25.12.
+        return d.weekday() < 5 and (d.month, d.day) not in ((1, 1), (12, 25))
+    return ist_handelstag(boerse_von(ticker), d)
+
+
+def fehlende_handelstage(index, ticker: str, ab, bis) -> list[date]:
+    """Handelstage der Heimatbörse von `ab` bis `bis` (inklusive), die im Index fehlen, frühestens nach dem ersten Kurs.
+    Sonderschließungen kennt der Kalender nicht: Sie erscheinen als fehlend und werden einmal gemeldet."""
+    if not len(index):
+        return []
+    d, ende = max(pd.Timestamp(str(ab)).date(), pd.Timestamp(index[0]).date()), pd.Timestamp(bis).date()
+    idx = pd.DatetimeIndex(index)
+    vorhanden = {t.date() for t in idx[idx >= pd.Timestamp(d, tz=idx.tz)]}
+    fehlt = []
+    while d <= ende:
+        if d not in vorhanden and _erwartet(ticker, d):
+            fehlt.append(d)
+        d += timedelta(days=1)
+    return fehlt
+
+
+def letzte_handelstage(ticker: str, bis, anzahl: int) -> list[date]:
+    """Die letzten `anzahl` Handelstage bis einschließlich `bis`, aufsteigend."""
+    d, tage = pd.Timestamp(bis).date(), []
+    while len(tage) < anzahl:
+        if _erwartet(ticker, d):
+            tage.append(d)
+        d -= timedelta(days=1)
+    return tage[::-1]
+
+
 def pruefe_tageskurse(kurse: pd.DataFrame, erwartet: date, max_sprung: float) -> list[str]:
     """Befunde für eine Kursreihe: Schlusskurs nicht vom erwarteten Handelstag; Tagesänderung des letzten Tags über
-    `max_sprung` ohne Kapitalmaßnahme (Split oder Ausschüttung an diesem Tag). Leere Liste = in Ordnung."""
+    `max_sprung` ohne Kapitalmaßnahme (Split oder Ausschüttung an diesem Tag). Leere Liste = in Ordnung.
+    Ein Schluss NaN oder ≤ 0 zählt als fehlend (Jakob 22.12.2026); verglichen wird mit dem letzten gültigen Schluss."""
     if kurse is None or kurse.empty:
         return ["keine Kurse"]
+    kurse = kurse[kurse["close"].notna() & (kurse["close"] > 0)]
+    if kurse.empty:
+        return ["kein gültiger Schlusskurs"]
     befunde = []
     letzter = pd.Timestamp(kurse.index[-1]).date()
     if letzter != erwartet:
         befunde.append(f"letzter Schlusskurs vom {letzter:%d.%m.%Y}, erwartet {erwartet:%d.%m.%Y}")
     if len(kurse) >= 2:
         z, vor = kurse.iloc[-1], kurse.iloc[-2]
-        aenderung = z["close"] / vor["close"] - 1 if vor["close"] > 0 else float("inf")
+        aenderung = z["close"] / vor["close"] - 1
         massnahme = (z.get("split", 0) or 0) > 0 or (z.get("dividende", 0) or 0) > 0
         if abs(aenderung) > max_sprung and not massnahme:
             befunde.append(f"Tagesänderung {aenderung:+.1%} am {letzter:%d.%m.%Y} ohne Kapitalmaßnahme")

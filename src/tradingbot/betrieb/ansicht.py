@@ -219,8 +219,10 @@ def rendite_spyi(spyi: pd.Series | None, einz: pd.Series, bis) -> float | None:
 
     if spyi is None or not len(spyi) or not len(einz):
         return None
-    kurse = spyi.sort_index()
+    kurse = spyi.dropna().sort_index()
     kurse.index = pd.to_datetime(kurse.index).tz_localize(None).normalize()
+    if not len(kurse) or kurse.index[-1] < pd.Timestamp(bis).normalize():
+        return None                                          # Schluss des Stichtags fehlt: kein Vergleich mit altem Kurs (22.12.2026)
     tage = sorted(set(einz.index) | {pd.Timestamp(bis)})
     stueck, werte = 0.0, {}
     for d in tage:
