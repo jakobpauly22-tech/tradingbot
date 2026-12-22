@@ -372,3 +372,23 @@ Code `betrieb/abspaltung_text.py`, Vergleich und FLEX-Befund in `docs/berichte/2
   - Besteht der neue Wert die Gegenprobe nicht oder fehlen Kurse, bleibt der alte Eintrag, mit Zeile im SEC-Protokoll.
   - Weicht das endgültige um mehr als 5 % vom erwarteten ab, gilt das Verhältnis als unklar: Es gehört dann eher zu einer anderen Abspaltung.
 - **Grenze:** Gelesen werden nur 8-K. Ein endgültiges Verhältnis, das nur in der Presse steht (IP), kommt nicht an.
+
+## 12. Erweiterte Erkennung für gehaltene Titel (Jakob 22.12.2026)
+
+Freigegeben nach dem Vergleich in Abschnitt 11: gilt ab jetzt auch für Vorwarnung (S5) und vorläufigen Anspruch (G1). Regel 5 nutzt
+nur den Termin und bleibt gleich.
+
+- **Verhältnis und Kurs müssen dieselbe Einheit haben:** ADS-Verhältnis nur mit ADS-Kurs, Stammaktien-Verhältnis nur mit
+  Stammaktien-Kurs.
+  - Nennt eine Meldung zur Abspaltung ADS oder ADR, ist der US-Kurs der Tochter ein ADS-Kurs; sonst ein Stammaktien-Kurs.
+    DS Smith ist unter demselben Kürzel in New York (ADS) und London (Stammaktien) notiert, das Kürzel allein reicht also nicht.
+  - Der Kurs muss in USD notieren.
+- **Passt das nicht eindeutig:** kein Anspruch, nur Meldung. Dasselbe gilt im Prognose-Universum: kein Eintrag.
+- **Ältere Meldungen ohne diese Angaben** begründen keinen Anspruch. Im Betrieb gab es am 22.12.2026 keine.
+
+**Idee, nicht umgesetzt (Jakob 22.12.2026):** Nach einer Abspaltung enthalten die letzten Jahreszahlen noch die Tochter, der Kurs nicht mehr
+(FLEX). Zu prüfen: wie oft das im Backtest vorkam und ob betroffene Titel in der Bewertung als „nicht vergleichbar“ gelten sollten. Nur mit
+Vorab-Festlegung.
+
+**02.01.2027:** mit der Wiederholung der Top 40 den Anteil von Axiom aus AXMVV und FLEXV bestimmen und den Rang von FLEX neu rechnen
+(Jakob stößt es an). Am 04.01. FLEX nicht als geprüft einordnen, Schnappschuss nicht ändern.

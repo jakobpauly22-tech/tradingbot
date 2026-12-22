@@ -2082,6 +2082,55 @@ einzeln gelistet. Der Vergleich mit dem Backtest steht jedes Quartal (mit dem Ve
 statistischer Test frühestens nach vier Quartalen und nur nach Entscheidung von Jakob. Regeln wie Aufschlag, Limit oder
 Haltedauer werden frühestens nach dem Review Q2/2027 und nur mit eigenem Plan besprochen.
 
+### Nachtrag 22.12.2026 (Jakob): Einspruch-Protokoll, nur Information
+
+Plan und Ergänzungen freigegeben von Jakob am 22.12.2026; festgelegt vor Code und Zahlen, danach nicht geändert.
+
+**Zweck:** Jakob vermerkt, welche Vorschläge er mit echtem Geld abgelehnt hätte. Im Paper werden sie normal freigegeben.
+Ein Einspruch wirkt auf nichts: nicht auf Vorschlag, Urteil, Freigabe, Order, Bestand, Journal oder die übrigen Kennzahlen.
+Er heißt „Einspruch (nur Protokoll)“, weil „Veto“ den Risk-Manager bezeichnet.
+
+**E1 Ablage:** `daten/betrieb/einsprueche.jsonl`, nur anhängend, jede Zeile mit SHA-256 aller Bytes davor. Das Journal wird
+nicht berührt. Proben schreiben in die Probe-Schicht. Je Satz: Art (Einspruch, Rücknahme), Vorschlag, Buch, Titel, Richtung,
+Stück, Signaltag, Grund, Freitext, Zeitstempel, Grenze. Ein neuer Einspruch zum selben Vorschlag ersetzt Grund und Text; für
+die Rechtzeitigkeit zählt der erste nicht zurückgenommene.
+
+**E2 Gründe:** Signal unplausibel; Kosten; Nachricht oder Ereignis; Datenfehler vermutet; Klumpen; Kein Verkauf im
+Rücksetzer; Sonstiges (nur mit Freitext). Kein Knopf bei Veto und Devisentausch.
+
+**E3 Zeitgrenze:** erste Börseneröffnung nach der Erstellung des Vorschlags (Xetra 09:00 Berlin für `.DE`, sonst NYSE 09:30
+New York), oder die erste Ausführung, falls sie früher war. Ab der Grenze gilt ein Einspruch als „nachträglich“.
+Rücknahme vor der Grenze: Der Einspruch zählt nicht. Rücknahme ab der Grenze: Er zählt weiter, die Rücknahme wird vermerkt.
+
+**E4 Gruppen** je Buch und Richtung, nur ausgeführte Orders:
+- **Einspruch:** rechtzeitig und nicht rechtzeitig zurückgenommen.
+- **Ohne Einspruch:** alle übrigen mit Signaltag ab 22.12.2026 (Beginn des Protokolls).
+- **Nachträglich:** eigene Gruppe, in keiner der beiden anderen und nicht im Unterschied. Die vier Altfälle vom 15.12.2026
+  stehen nur hier, mit dem Vermerk „nachträglich, Ergebnis teils bekannt“.
+
+Einsprüche zu nicht ausgeführten Vorschlägen werden nur gezählt.
+
+**E5 Wert je Fall:** positiv = Der Einspruch hätte Geld gespart. S = Stück der Order, P₀ = ihr mittlerer Ausführungspreis.
+- **Verkauf** (Halten gegen Verkaufen): S · (P₁ − P₀) + Gebühren. P₁ = Preis des nächsten Kaufs desselben Titels im selben Buch
+  innerhalb von 20 Handelstagen, sonst Schlusskurs des 20. Handelstags. Gebühren: Verkauf, dazu Wiedereinstieg, wenn es einen gibt.
+- **Kauf** (nicht kaufen): −S · (P₁ − P₀) + Gebühren. P₁ = Preis der Order, die den Bestand des Titels im Buch innerhalb von
+  20 Handelstagen auf 0 bringt, sonst Schlusskurs des 20. Handelstags. Gebühren: Kauf, dazu Ausstieg, wenn es einen gibt.
+- Ist die Gegenorder größer als S, zählt ihre Gebühr anteilig. Handelstage wie in W1.
+- Fremdwährung: Kursbewegung mit dem Wechselkurs der Ausführung in Euro; Währungsbewegung und Dividenden zählen nicht.
+- Basispunkte vom Kurswert S · P₀.
+- **Abgleich mit W1 und W2:** Ist der Verkauf der Ausstieg eines Whipsaw-Falls oder der Kauf der einzige Kauf eines
+  Fehlausbruchs, werden dessen Kosten in Euro und Basispunkten übernommen (gleiches Vorzeichen) und der Fall ist
+  gekennzeichnet. Die Summen werden nie zusammengezählt.
+- **Offen:** kein Gegenstück und weniger als 20 Handelstage bis S; nur gezählt. Fehlt der Schlusskurs oder gab es im
+  Zeitraum einen Split, ist der Fall „nicht bewertbar“ und wird gezählt.
+
+**E6 Ausgabe:** Abschnitt „Einspruch (nur Protokoll)“ im Quartals-Review, je Zeitraum und seit Beginn, Zuordnung nach dem Tag,
+an dem der Fall endet. Je Gruppe: Fallzahl, Summe in Euro, Mittel in Basispunkten. **Unterschied** = Mittel „Einspruch“ minus Mittel
+„ohne Einspruch“ in Basispunkten (jeder Fall gleich gewichtet), mit beiden Fallzahlen. Positiv heißt: Die Auswahl war besser
+als ein Einspruch gegen alles. Unter 10 Fällen in einer der Gruppen steht „zu wenige Fälle“ dabei. Jeder Einspruch wird
+einzeln mit Grund gelistet. Kein Test, keine Schwelle, keine Regeländerung daraus ohne eigenen Plan. Ohne einen einzigen
+Einspruch gibt es nur den Satz „keine Einsprüche“ und keine Kennzahlen.
+
 ## Prognose-Vorwärtsprotokoll im Tageslauf (Nachtrag 21.12.2026, Jakob)
 
 Festlegungen in `docs/PROGNOSE.md`, Nachtrag 21.12.2026 (2), V1 und V2.
