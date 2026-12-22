@@ -2142,5 +2142,35 @@ Sofortmeldung (kein Vorschlag). Titel ohne Schluss stehen namentlich als „Stop
 **Meldung:** Eine neue Lücke wird einmal sofort gemeldet, danach steht sie als eine Zeile im Tagesbericht, die
 Nachlieferung einmal ebenso. Den Handelskalender ergänzen keine Sonderschließungen: Sie erscheinen als Lücke.
 
-**Vorgemerkt, nicht umgesetzt:** zweite Quelle für Xetra-Schlusskurse prüfen (frei verfügbar, nur zur Gegenprobe oder
-Nachlieferung).
+**Zweite Quelle:** siehe nächster Abschnitt.
+
+## Zweite Quelle für Xetra (Alpha Vantage, Jakob 22.12.2026)
+
+Nur Gegenprobe und Nachtrag mit Freigabe, nie stiller Ersatz. Code: `daten/alphavantage.py`, `betrieb/xetra_gegenprobe.py`,
+`betrieb/xetra_nachtrag.py`; Einstellungen in `config/alphavantage.yaml`; Daten in `daten/betrieb/alphavantage/`.
+
+| Was | Wann | Abrufe |
+| --- | --- | --- |
+| Wochenvergleich aller 12 Titel gegen den Kurs-Cache des Betriebs (rund 100 Handelstage) | samstags 12:00 | 12 |
+| Messung „liegt der Schluss von heute vor?“ (IUSA, 4GLD) | Mo–Fr 18:15 und 22:15, je ein Titel, täglich vertauscht | 2 |
+
+- **Einrichten (einmal, Jakob):** `powershell -ExecutionPolicy Bypass -File tools\alphavantage_einrichten.ps1`. Eigene Aufgaben,
+  getrennt von Tageslauf und SEC-Lauf; ein Fehler hält beide nicht auf. Ausgabe in `daten/betrieb/alphavantage.log`.
+- **Limit:** höchstens 14 eigene Abrufe je Tag (Anbieter: 25), mindestens 1,5 s Abstand, keine Wiederholung. Den Rest brauchen die
+  Analysten-Schätzungen. Abrufe einer Probe zählen beim Anbieter mit, im eigenen Zähler nur in der Probe-Schicht.
+- **Schlüssel:** nur `.env` (`ALPHAVANTAGE_API_KEY`). Er steht in der Abruf-Adresse, deshalb nennen Fehlertexte nur die Art des
+  Fehlers. Fehlt er, ruht nur die Gegenprobe.
+- **Fortgeschriebener Kurs:** Eröffnung = Hoch = Tief = Schluss, oder Schluss = Vortagesschluss. Die Regel erkennt beide
+  Abweichungen vom 18.12.2026 (IUSA 66,53, 4GLD 110,40).
+
+**Fehlenden Tag nachtragen (nur Jakob, je Tag):**
+
+    .venv\Scripts\python tools\xetra_nachtragen.py --tag 2026-12-21               # nur Anzeige
+    .venv\Scripts\python tools\xetra_nachtragen.py --tag 2026-12-21 --eintragen   # Rückfrage, dann „FREIGABE 2026-12-21“ tippen
+
+- Eingetragen wird nur, was fehlt, abgeschlossen ist, nicht fortgeschrieben aussieht und zu Eröffnung, Hoch und Tief von Yahoo passt
+  (0,5 %, falls Yahoo sie liefert). Vorher entsteht eine Sicherung der Kursdatei; ohne Konsole wird nie eingetragen.
+- Der Eintrag gilt ab dann in Signalen, Stops und Buchwerten wie ein Yahoo-Kurs. Er steht jeden Abend als eine Zeile mit Quelle im
+  Tagesbericht. Yahoo wird weiter abgefragt; liefert Yahoo den Schluss, gilt Yahoo.
+- Ausschüttungen und Splits an einem nachgetragenen Tag sind aus dieser Quelle nicht zu sehen.
+- Offen: Nutzungsbedingungen von Alpha Vantage und Unabhängigkeit von Yahoo sind nicht geklärt.

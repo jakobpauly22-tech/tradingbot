@@ -3,7 +3,7 @@ Flex-Belege).
 
 Drei Schichten, für jeden Test:
 1. **Umgebung:** Zugänge zu Broker, Flex, Telegram, Healthchecks und Sicherung (`ZUGAENGE`) werden vor jedem Test aus
-   `os.environ` entfernt. Die Datenschlüssel (`DATENSCHLUESSEL`: FRED, SEC, Tiingo) nur außerhalb von `-m netz`; dort
+   `os.environ` entfernt. Die Datenschlüssel (`DATENSCHLUESSEL`: FRED, SEC, Tiingo, Alpha Vantage) nur außerhalb von `-m netz`; dort
    steht für `SEC_USER_AGENT` ein Platzhalter (Code, der einen SecClient baut, aber nur den Cache liest), und sec.gov
    ist gesperrt (`NUR_NETZ_HOSTS`), damit nie mit der echten Kennung abgerufen wird.
 2. **.env:** `dotenv.load_dotenv` ist umhüllt. Lädt ein Test die echte (oder eine andere) .env, werden dieselben
@@ -22,8 +22,9 @@ import dotenv.main
 
 ZUGAENGE = ("FLEX_TOKEN", "FLEX_QUERY_ID", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "HEALTHCHECKS_PING_URL",
             "HEALTHCHECKS_SEC_PING_URL", "IB_HOST", "IB_PORT", "IB_CLIENT_ID", "TRADING_MODE", "JOURNAL_BACKUP_DIR")
-DATENSCHLUESSEL = ("FRED_API_KEY", "SEC_USER_AGENT", "TIINGO_API_KEY")
-GESPERRTE_HOSTS = ("interactivebrokers.com", "ibkr.com", "ibllc.com", "telegram.org", "hc-ping.com", "healthchecks.io")
+DATENSCHLUESSEL = ("FRED_API_KEY", "SEC_USER_AGENT", "TIINGO_API_KEY", "ALPHAVANTAGE_API_KEY")
+GESPERRTE_HOSTS = ("interactivebrokers.com", "ibkr.com", "ibllc.com", "telegram.org", "hc-ping.com", "healthchecks.io",
+                   "alphavantage.co")            # Alpha Vantage: jeder Abruf zählt zum Tageslimit (22.12.2026)
 NUR_NETZ_HOSTS = ("sec.gov",)                 # nur in Tests mit Marker netz erreichbar
 SEC_PLATZHALTER = "Testlauf ohne Netz keine-adresse@example.invalid"
 GATEWAY_PORTE = {4001, 4002, 7496, 7497}

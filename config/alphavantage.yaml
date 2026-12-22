@@ -1,0 +1,14 @@
+# Alpha Vantage als Gegenprobe der Xetra-Schlusskurse (Jakob 22.12.2026, docs/BETRIEB.md, „Zweite Quelle für Xetra“).
+# Schlüssel nur in .env (ALPHAVANTAGE_API_KEY). Gratis-Limit: 25 Abrufe je Tag, 1 je Sekunde; die Analysten-Schätzungen
+# nutzen dasselbe Limit, deshalb liegt das eigene Kontingent darunter.
+max_abrufe_je_tag: 14            # 12 Titel der Woche + 2 der täglichen Messung
+min_abstand_s: 1.5
+zeitlimit_s: 30
+# Ab dieser Abweichung der Schlusskurse zählt ein Tag als „abweichend“ (beide Quellen runden auf 2 bis 3 Nachkommastellen)
+toleranz: 0.0005
+# Tägliche Messung „liegt der Schluss vor?“: die zwei Titel, die am 18.12.2026 abwichen. Je Aufgabenstart ein Titel (abends
+# früh und spät), an geraden und ungeraden Tagen in anderer Reihenfolge, damit beide Titel zu beiden Zeiten gemessen werden.
+taeglich: [IUSA.DE, 4GLD.DE]
+woche_mindestabstand_tage: 5     # kein zweiter Wochenvergleich innerhalb dieser Zeit (nachgeholter Start)
+nachtrag:
+  toleranz_spanne: 0.005         # Eröffnung, Hoch, Tief gegen den Yahoo-Vermerk des Tags (0,5 % wie daten/kurse.py)

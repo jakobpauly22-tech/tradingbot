@@ -45,13 +45,14 @@ class Lader:
     """Kurslader des Laufs: liefert nur gültige Schlüsse und merkt sich je Titel die geladene Reihe (für die Meldung)."""
 
     def __init__(self, laden):
-        self._laden, self.reihen = laden, {}
+        self._laden, self.reihen, self.nachgetragen = laden, {}, {}
 
     def __call__(self, ticker, bis, art):
         k = nur_gueltige(self._laden(ticker, bis, art))
         alt = self.reihen.get(ticker)
         if k is not None and len(k) and (alt is None or pd.Timestamp(bis) >= alt[1]):
             self.reihen[ticker] = (k.index, pd.Timestamp(bis))
+            self.nachgetragen[ticker] = dict(k.attrs.get("nachgetragen") or {})
         return k
 
 
@@ -205,9 +206,10 @@ def _gruppiert(luecken: set[tuple[str, str]]) -> str:
                      for d, x in sorted(je_tag.items()))
 
 
-def lueckenmeldungen(journal, reihen: dict[str, tuple], luecken_ab) -> tuple[list[str], list[str]]:
+def lueckenmeldungen(journal, reihen: dict[str, tuple], luecken_ab, nachgetragen: dict[str, dict] | None = None) -> tuple[list[str], list[str]]:
     """(Zeilen im Bericht, Sofortmeldungen). Neue Lücken einmal sofort, bekannte nur als eine Zeile, nachgelieferte einmal
-    im Bericht. Der Stand liegt im Journal; Titel, die heute nicht geladen wurden, behalten ihren Stand."""
+    im Bericht. Der Stand liegt im Journal; Titel, die heute nicht geladen wurden, behalten ihren Stand.
+    `nachgetragen` (Titel → Tag → Vermerk): mit Freigabe eingetragene Fremdwerte stehen jeden Abend als eine Zeile im Bericht."""
     offen = {(t, str(d)) for t, (index, bis) in reihen.items() for d in fehlende_handelstage(index, t, luecken_ab, bis)}
     bekannt = {tuple(x) for x in journal.zustand(ZUSTAND).get("offen") or []}
     neu, geschlossen = offen - bekannt, {x for x in bekannt - offen if x[0] in reihen}
@@ -217,8 +219,12 @@ def lueckenmeldungen(journal, reihen: dict[str, tuple], luecken_ab) -> tuple[lis
         zeilen.append(text)
         sofort.append(text)
         journal.ereignis("kursluecke", text)
-    if geschlossen:
-        text = f"Kurslücke geschlossen, Schlusskurs nachgeliefert am {_gruppiert(geschlossen)}"
+    fremd = {(t, d) for t, tage in (nachgetragen or {}).items() for d in tage}
+    if fremd:
+        quellen = sorted({v["quelle"] for tage in nachgetragen.values() for v in tage.values()})
+        zeilen.append(f"Schlusskurse aus fremder Quelle ({', '.join(quellen)}, mit Freigabe eingetragen, Yahoo fehlt weiter): {_gruppiert(fremd)}")
+    if von_yahoo := geschlossen - fremd:
+        text = f"Kurslücke geschlossen, Schlusskurs nachgeliefert am {_gruppiert(von_yahoo)}"
         zeilen.append(text)
         journal.ereignis("kursluecke", text)
     if offen & bekannt:

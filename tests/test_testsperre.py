@@ -12,7 +12,7 @@ from tradingbot.konfiguration import PROJEKT_WURZEL
 
 def test_echte_env_laden_liefert_keine_zugaenge():
     load_dotenv(PROJEKT_WURZEL / ".env", override=True)              # wie ein Werkzeug im Test
-    for name in sperre.ZUGAENGE + ("FRED_API_KEY", "TIINGO_API_KEY"):
+    for name in sperre.ZUGAENGE + ("FRED_API_KEY", "TIINGO_API_KEY", "ALPHAVANTAGE_API_KEY"):
         assert os.getenv(name) is None, name
     assert os.getenv("SEC_USER_AGENT") == sperre.SEC_PLATZHALTER        # nie die echte Kennung
     from tradingbot.betrieb.nachtrag import flex_aus_env

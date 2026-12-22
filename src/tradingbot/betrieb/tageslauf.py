@@ -1134,7 +1134,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             erg.meldungen.append(f"Vorwarnung Abspaltung: Ziele nicht abgelegt ({type(f).__name__}: {f})")
 
     try:                                                     # fehlende Schlusskurse: einmal laut, danach nur eine Zeile (22.12.2026)
-        zeilen_l, sofort_l = kursluecken.lueckenmeldungen(journal, lader.reihen, luecken_ab)
+        zeilen_l, sofort_l = kursluecken.lueckenmeldungen(journal, lader.reihen, luecken_ab, lader.nachgetragen)
         erg.meldungen += zeilen_l
         erg.sofort += sofort_l
         if sofort_l:

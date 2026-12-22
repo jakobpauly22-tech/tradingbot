@@ -17,6 +17,10 @@ Fehlende Schlusskurse (Jakob 22.12.2026): Tage ohne gültigen Schluss (NaN oder 
 (`attrs["ohne_schluss"]`). Im Betriebsmodus werden Handelstage ohne Schluss ab `kurse.luecken_ab` (config/daten.yaml) bei
 jedem Lauf neu abgerufen, bis der Wert da ist. Nichts wird geschätzt oder ersetzt.
 
+Nachgetragene Schlusskurse (Jakob 22.12.2026, betrieb/xetra_nachtrag.py, nur Betrieb und nur mit Freigabe je Tag) stehen mit
+Quelle in den Metadaten (`attrs["nachgetragen"]`). Der Tag wird weiter bei Yahoo abgefragt; liefert Yahoo den Schluss, gilt
+Yahoo, und der Vermerk entfällt.
+
 Bekannte Lücke: yfinance kennt keine Kurse von Aktien, die nicht mehr gelistet sind
 (Survivorship Bias). Für den ETF-Core unkritisch; für das Einzelaktien-Schattenportfolio später lösen.
 """
@@ -187,6 +191,7 @@ def lade_kurse(
 
     daten, meta = cache.lesen(BEREICH, ticker)
     geaendert, vermerk = False, dict(meta.get("ohne_schluss") or {})
+    nachgetragen = dict(meta.get("nachgetragen") or {})
     if daten is None:
         daten, waehrung, vermerk = _vollabruf(ticker, start, ende, abrufer)
         von, bis, geaendert = start, ende, True
@@ -196,7 +201,8 @@ def lade_kurse(
         teilabrufe = []
         if start < von:
             teilabrufe.append((start, von + timedelta(days=UEBERLAPPUNG_TAGE)))
-        luecken = _offene_luecken(daten, ticker, ende)
+        luecken = sorted({*_offene_luecken(daten, ticker, ende),
+                          *(d for t in nachgetragen if (d := date.fromisoformat(t)) <= ende)})
         if ende > bis:
             teilabrufe.append((min([bis, *luecken]) - timedelta(days=UEBERLAPPUNG_TAGE), ende))
         elif luecken and _abruf_her(meta) >= timedelta(minutes=LUECKE_NEU_NACH_MINUTEN):
@@ -205,11 +211,16 @@ def lade_kurse(
             roh, waehrung_neu = abrufer(ticker, teil_start, teil_ende)
             waehrung = waehrung or waehrung_neu
             neu, vermerk_neu = ohne_schluss_trennen(normalisieren(roh))
+            ersetzt = [t for t in nachgetragen if pd.Timestamp(t) in neu.index]      # Yahoo hat geliefert: Yahoo gilt
+            daten = daten.drop(index=[pd.Timestamp(t) for t in ersetzt], errors="ignore")
+            for t in ersetzt:
+                log.warning("%s: Yahoo liefert den Schluss vom %s, nachgetragener Wert (%s) entfällt", ticker, t, nachgetragen.pop(t)["quelle"])
             daten, passt = _zusammenfuehren(daten, neu)
             if not passt:
                 log.warning("%s: Bereinigung hat sich geändert (Split oder Korrektur), lade komplette Historie neu", ticker)
                 von, bis = min(start, von), max(ende, bis)
                 daten, waehrung, vermerk = _vollabruf(ticker, von, bis, abrufer)
+                nachgetragen = {}                            # neue Historie: offene Tage erscheinen wieder als Lücke
                 geaendert = True
                 break
             vermerk = _vermerk_ergaenzen(vermerk, vermerk_neu, daten.index)
@@ -233,6 +244,7 @@ def lade_kurse(
                 "waehrung": waehrung,
                 "abgerufen_um": abgerufen_um,
                 **({"ohne_schluss": vermerk} if vermerk else {}),
+                **({"nachgetragen": nachgetragen} if nachgetragen else {}),
             },
         )
     from tradingbot.backtest.tresor import begrenze
@@ -243,6 +255,8 @@ def lade_kurse(
     vermerk = {t: v for t, v in vermerk.items() if start <= date.fromisoformat(t) <= ende}
     if vermerk:
         auswahl.attrs["ohne_schluss"] = vermerk
+    if nachgetragen := {t: v for t, v in nachgetragen.items() if start <= date.fromisoformat(t) <= ende}:
+        auswahl.attrs["nachgetragen"] = nachgetragen
     return auswahl
 
 
