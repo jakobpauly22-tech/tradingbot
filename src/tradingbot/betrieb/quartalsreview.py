@@ -165,6 +165,7 @@ class Quellen:
     risiko_ordner: Path | None = None        # enthält uebersicht.parquet und stress.parquet
     referenzlaeufe: Path | None = None       # daten/backtests
     entwicklung_kurscache: Path | None = None   # Wurzel des Entwicklungs-Caches (nur SPYI.DE, Referenzlauf real)
+    einsprueche: Path | None = None          # Einspruch-Protokoll (Nachtrag 22.12.2026)
     prognose_eingaenge: Path | None = None   # Prognose-Schnappschüsse (Universum für info_gleichgewichtung, Nachtrag 21.12.2026)
 
 
@@ -263,6 +264,16 @@ class _Leser:
             return name, teile["bewertung.parquet"]
         return None
 
+    def einsprueche(self) -> list[dict]:
+        """Sätze des Einspruch-Protokolls (Prüfsummenkette geprüft); leer ohne Datei."""
+        from tradingbot.betrieb.einspruch import Protokoll
+        from tradingbot.daten.schicht import lesepfad
+
+        if self.q.einsprueche is None:
+            return []
+        self.merke(lesepfad(Path(self.q.einsprueche)))
+        return Protokoll(self.q.einsprueche).saetze()
+
     def risiko(self, name: str) -> pd.DataFrame | None:
         from tradingbot.daten.schicht import lesepfad
 
@@ -318,6 +329,8 @@ class BuchErgebnis:
     kurstage: dict[str, dict[str, str]] = field(default_factory=dict)   # Benchmark → angefragter Tag → verwendeter Schluss
     faelle: pd.DataFrame | None = None       # Whipsaw und Fehlausbruch seit Messbeginn (Nachtrag 22.12.2026)
     limitorders: pd.DataFrame | None = None  # Käufe mit Limit im Zeitraum (Nachtrag 22.12.2026, L1)
+    einsprueche: pd.DataFrame | None = None  # Einspruch-Protokoll: Fälle seit Beginn; None ohne Einspruch (Nachtrag 22.12.2026)
+    einspruch_fehler: str | None = None
 
     def add(self, kennzahl: str, wert, einheit: str, quelle: str, hinweis: str = ""):
         w = None if wert is None or (isinstance(wert, float) and not math.isfinite(wert)) else float(wert)
@@ -905,6 +918,8 @@ def _buch_review(buch: str, bk: dict, q: Quartal, j: dict[str, pd.DataFrame], le
 
     # Ausführung und Whipsaw, nur Information (Nachtrag 22.12.2026)
     _ausfuehrung_messung(erg, buch, j, leser)
+    # Einspruch-Protokoll, nur Information (Nachtrag 22.12.2026)
+    _einspruch_messung(erg, buch, j, leser)
 
     # Einordnung gegen den Referenzlauf (Q4)
     _einordnen(erg, leser, buch)
@@ -928,16 +943,72 @@ def _median(werte) -> float:
     return float(w.median()) if len(w) else float("nan")
 
 
-def _ausfuehrung_messung(erg: BuchErgebnis, buch: str, j: dict[str, pd.DataFrame], leser: _Leser) -> None:
+def _orders_bis_s(erg: BuchErgebnis, buch: str, j: dict[str, pd.DataFrame], leser: _Leser) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(Ausführungen, Orders) des Buchs seit Messbeginn bis einschließlich S."""
     from tradingbot.betrieb import ausfuehrung_messung as am
 
-    fv, fb = erg.fluss_von, erg.fluss_bis
     a = j["ausfuehrungen"]
     a = a[a["buch"] == buch].copy() if len(a) else a
     if len(a):
         a["tag"] = [_ausfuehrungstag(z, t) for z, t in zip(a["zeit"], a["ticker"])]
-        a = a[[t <= fb for t in a["tag"]]]                     # Bestand seit Messbeginn, bis einschließlich S
-    orders = am.orders_aus_journal(a, leser.kurse)
+        a = a[[t <= erg.fluss_bis for t in a["tag"]]]
+    return a, am.orders_aus_journal(a, leser.kurse)
+
+
+PRAEFIX_EINSPRUCH = "einspruch:"
+QUELLE_E = "einsprueche.jsonl, ausfuehrungen, Betriebs-Kurscache"
+RICHTUNGEN = ((1, "kauf"), (-1, "verkauf"))
+
+
+def _einspruch_messung(erg: BuchErgebnis, buch: str, j: dict[str, pd.DataFrame], leser: _Leser) -> None:
+    """E4 bis E6: Gruppen je Richtung und Unterschied, je Zeitraum und seit Beginn. Ohne einen einzigen Einspruch keine Zeile;
+    ein Fehler (z. B. gebrochene Prüfsummenkette) steht im Abschnitt und hält das Review nicht auf."""
+    from tradingbot.betrieb import ausfuehrung_messung as am, einspruch as es
+
+    try:
+        saetze = leser.einsprueche()
+        if not saetze:
+            return
+        a, orders = _orders_bis_s(erg, buch, j, leser)
+        v = j["vorschlaege"]
+        v = v[v["buch"] == buch] if len(v) else v
+        d = es.auswerten(buch, saetze, v, a, orders, leser.kurse, erg.fluss_bis,
+                         faelle=am.faelle(orders) if buch in WHIPSAW_BUECHER else None)
+    except (OSError, ValueError, KeyError, RuntimeError) as f:
+        erg.einspruch_fehler = f"{type(f).__name__}: {f}"
+        return
+    erg.einsprueche = d
+    for suffix, von in (("", erg.fluss_von), (":gesamt", date(1900, 1, 1))):
+        z = d[(pd.to_datetime(d["bis"]) >= pd.Timestamp(von)) & (pd.to_datetime(d["bis"]) <= pd.Timestamp(erg.fluss_bis))
+              & (d["stand"] == es.BEWERTET)]
+        for r, name in RICHTUNGEN:
+            if not len(d[d["richtung"] == r]):
+                continue
+            mittel = {}
+            for g in (es.G_EINSPRUCH, es.G_OHNE, es.G_NACHTRAEGLICH):
+                x = z[(z["richtung"] == r) & (z["gruppe"] == g)]
+                mittel[g] = (_mittel(x["wert_bp"]), len(x))
+                kopf = f"{PRAEFIX_EINSPRUCH}{name}:{g}"
+                erg.add(f"{kopf}:faelle{suffix}", len(x), "Anzahl", QUELLE_E, "bewertete Fälle")
+                if len(x):
+                    erg.add(f"{kopf}:summe{suffix}", float(x["wert"].sum()), "EUR", QUELLE_E, "positiv = Einspruch hätte Geld gespart")
+                    erg.add(f"{kopf}:mittel{suffix}", mittel[g][0], "bp", QUELLE_E, "je Fall gleich gewichtet")
+            (me, ne), (mo, no) = mittel[es.G_EINSPRUCH], mittel[es.G_OHNE]
+            kopf, wenige = f"{PRAEFIX_EINSPRUCH}{name}:unterschied{suffix}", "; zu wenige Fälle" if min(ne, no) < MIN_FAELLE_VERGLEICH else ""
+            if ne and no:
+                erg.add(kopf, me - mo, "bp", QUELLE_E, f"Einspruch ({ne}) minus ohne Einspruch ({no}){wenige}")
+            else:
+                erg.fehlt_zeile(kopf, "bp", QUELLE_E, f"Einspruch {ne} Fälle, ohne Einspruch {no} Fälle{wenige}")
+    for stand in (es.OFFEN, es.NICHT_BEWERTBAR, es.NICHT_AUSGEFUEHRT):
+        x = d[(d["stand"] == stand) & (d["gruppe"] != es.G_OHNE)]
+        erg.add(f"{PRAEFIX_EINSPRUCH}{stand.replace(' ', '_').replace('ü', 'ue')}:gesamt", len(x), "Anzahl", QUELLE_E, f"Einsprüche {stand}")
+
+
+def _ausfuehrung_messung(erg: BuchErgebnis, buch: str, j: dict[str, pd.DataFrame], leser: _Leser) -> None:
+    from tradingbot.betrieb import ausfuehrung_messung as am
+
+    fv, fb = erg.fluss_von, erg.fluss_bis
+    a, orders = _orders_bis_s(erg, buch, j, leser)
     v = j["vorschlaege"]
     v = v[v["buch"] == buch] if len(v) else v
 
@@ -1288,6 +1359,7 @@ def review_md(r: Review) -> str:
             continue
         z += [f"### {b.buch}", ""] + _tabelle([x for x in b.zeilen if x.kennzahl.startswith(("abweichung:", "perzentil:"))]) + [""]
     z += _ausfuehrung_md(r)
+    z += _einspruch_md(r)
     z += ["## Über alle Bücher (Q5)", "", "### Übersicht Buch × Kennzahl", ""]
     kopf = ["Buch", "Rolle"] + list(UEBERSICHT)
     z += ["| " + " | ".join(kopf) + " |", "| " + " | ".join("---" for _ in kopf) + " |"]
@@ -1350,6 +1422,44 @@ def _ausfuehrung_md(r: Review) -> list[str]:
                          f"{_zahl(x['limit'], 2)} | {_zahl(x['tief_bp'], 1)} | {_zahl(x['schluss_bp'], 1)} |")
             z.append("")
     return z
+
+
+def _einspruch_md(r: Review) -> list[str]:
+    """Abschnitt „Einspruch (nur Protokoll)“ (Nachtrag 22.12.2026, E6)."""
+    from tradingbot.betrieb.einspruch import G_OHNE
+
+    z = ["## Einspruch (nur Protokoll)", "",
+         "Festlegungen: docs/BETRIEB.md, Quartals-Review, Nachtrag Einspruch-Protokoll (E1–E6). Keine Ampel, keine Schwelle, kein "
+         "Kriterium. Positiv = Der Einspruch hätte Geld gespart. Unterschied = Mittel „Einspruch“ minus Mittel „ohne Einspruch“. "
+         "Mit W1/W2 gekennzeichnete Fälle stehen auch in der Whipsaw-Messung und werden nicht addiert.", ""]
+    fehler = sorted({b.einspruch_fehler for b in r.buecher.values() if b.einspruch_fehler})
+    if fehler:
+        return z + [f"fehlt ({f})" for f in fehler] + [""]
+    if all(b.einsprueche is None for b in r.buecher.values()):
+        return z + ["keine Einsprüche", ""]
+    for b in r.buecher.values():
+        if b.einsprueche is None:
+            continue
+        z += [f"### {b.buch}", ""] + _tabelle([x for x in b.zeilen if x.kennzahl.startswith(PRAEFIX_EINSPRUCH)]) + [""]
+        e = b.einsprueche[b.einsprueche["gruppe"] != G_OHNE]
+        if len(e):
+            z += ["| Vorschlag | Richtung | Gruppe | Grund | Stand | bis | Wert € | Wert bp | Hinweis |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+            for _, x in e.sort_values(["von", "vorschlag"]).iterrows():
+                grund = (x["grund"] + (f": {x['text']}" if x["text"] else "")).replace("|", "/")
+                hinweis = ", ".join(t for t in (x["vermerk"], x["abgleich"] and f"aus {x['abgleich']}",
+                                                x["zurueckgenommen"] and f"zurückgenommen {str(x['zurueckgenommen'])[:16]}",
+                                                x["status"] if x["stand"] == "nicht ausgeführt" else "") if t)
+                z.append(f"| {x['vorschlag']} | {'Kauf' if x['richtung'] > 0 else 'Verkauf'} | "
+                         f"{'nachträglich' if x['gruppe'] == 'nachtraeglich' else 'rechtzeitig'} | {grund} | {x['stand']} | "
+                         f"{'–' if pd.isna(x['bis']) else f'{pd.Timestamp(x['bis']):%d.%m.%Y}'} | {_zahl_oder(x['wert'], 2)} | "
+                         f"{_zahl_oder(x['wert_bp'], 1)} | {hinweis} |")
+            z.append("")
+    return z
+
+
+def _zahl_oder(x, n: int) -> str:
+    return "–" if pd.isna(x) else _zahl(float(x), n)
 
 
 def kennzahlen_csv(r: Review) -> str:
@@ -1456,7 +1566,7 @@ def betriebsquellen(journal_datei: Path) -> Quellen:
     basis = betriebspfad()
     return Quellen(journal=Path(journal_datei), kurscache=basis / "cache", risiko_ordner=basis / "risiko",
                    referenzlaeufe=PROJEKT_WURZEL / "daten" / "backtests", entwicklung_kurscache=standard_cache().wurzel,
-                   prognose_eingaenge=basis / "prognose" / "eingaenge")
+                   prognose_eingaenge=basis / "prognose" / "eingaenge", einsprueche=basis / "einsprueche.jsonl")
 
 
 def konfiguration() -> dict:

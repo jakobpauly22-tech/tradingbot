@@ -239,9 +239,12 @@ def _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise) -> int
             m = freigeben_und_senden(journal, ids, b, datetime.now(BERLIN), fortschritt=wurzel.update)
             return senden_melden(journal, ids, start, m, betrieb)
 
+    from tradingbot.betrieb import einspruch
+    with betriebsmodus("Einspruch-Protokoll"):                       # nur Protokoll; in der Probe schreibt die Schicht
+        protokoll = einspruch.Protokoll(betriebspfad(einspruch.DATEI))
     gateway = status_fn() if broker is not None else ansicht.gateway_status(None)
     Tagesfenster(wurzel, erg, journal, betrieb, probe=probe, senden_fn=senden_fn, status_fn=status_fn, gateway=gateway,
-                 jetzt_fn=lambda: datetime.now(BERLIN).replace(tzinfo=None))
+                 jetzt_fn=lambda: datetime.now(BERLIN).replace(tzinfo=None), einspruch=protokoll)
     wurzel.mainloop()
     if zustand["broker"]:
         try:

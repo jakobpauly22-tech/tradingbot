@@ -2131,6 +2131,10 @@ als ein Einspruch gegen alles. Unter 10 Fällen in einer der Gruppen steht „zu
 einzeln mit Grund gelistet. Kein Test, keine Schwelle, keine Regeländerung daraus ohne eigenen Plan. Ohne einen einzigen
 Einspruch gibt es nur den Satz „keine Einsprüche“ und keine Kennzahlen.
 
+**Bedienung:** Reiter „Vorschläge“, Zeile anklicken, im grauen Feld rechts Grund wählen, „Einspruch (nur Protokoll)“. Danach
+normal freigeben. Nachträge und Liste per Konsole: `tools/einspruch_nachtragen.py`. Code: `betrieb/einspruch.py`. Die Datei
+ist nicht Teil der Journal-Sicherung.
+
 ## Prognose-Vorwärtsprotokoll im Tageslauf (Nachtrag 21.12.2026, Jakob)
 
 Festlegungen in `docs/PROGNOSE.md`, Nachtrag 21.12.2026 (2), V1 und V2.

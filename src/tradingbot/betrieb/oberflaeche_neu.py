@@ -6,7 +6,8 @@ Aufbau (Priorität von oben):
    Gateway und Schreibzugriff neu (sonst nur beim Start).
 2. Reiter „Übersicht“: je Buch Buchwert (wie gebucht / mit Modellgebühr), Kasse je Währung, Entwicklung seit Messbeginn
    gegen SPYI (TWR), Positionen (einklappbar), offene Orders.
-3. Reiter „Vorschläge“: Tabelle (Buch, Kauf/Verkauf, Stück, Titel, Limit, Wert, Kurz-These, Veto) mit Detailbereich.
+3. Reiter „Vorschläge“: Tabelle (Buch, Kauf/Verkauf, Stück, Titel, Limit, Wert, Kurz-These, Veto) mit Detailbereich; dort
+   „Einspruch (nur Protokoll)“ (Jakob 22.12.2026, betrieb/einspruch.py): eigene Datei, ohne Wirkung auf die Freigabe.
 4. Reiter „Protokoll“: Meldungen farbig (ok / Hinweis / Fehler).
 Die Fußleiste mit Auswahlzähler und „Freigeben und senden“ ist immer sichtbar. Bei Read-Only ist der Knopf gesperrt, bis
 „Status prüfen“ grün zeigt.
@@ -52,13 +53,14 @@ def theme_setzen(wurzel) -> str:
 
 class Tagesfenster:
     def __init__(self, wurzel: tk.Tk, erg, journal, betrieb: dict, *, probe: bool, senden_fn, status_fn=None, gateway: dict | None = None,
-                 jetzt_fn=datetime.now):
+                 jetzt_fn=datetime.now, einspruch=None):
         self.wurzel, self.erg, self.journal, self.betrieb, self.probe = wurzel, erg, journal, betrieb, probe
         self.senden_fn, self.status_fn, self.jetzt_fn = senden_fn, status_fn, jetzt_fn
         self.gateway = gateway or {"verbunden": False, "schreiben": None, "grund": "nicht geprüft"}
         self.zeilen = {z.id: z for z in ansicht.vorschlagszeilen(erg, betrieb, probe=probe)}
         self.gewaehlt: set[str] = set()
         self._sendet = False
+        self.einspruch, self._einspruch_fehler = einspruch, ""            # betrieb/einspruch.Protokoll oder None (kein Knopf)
         self._uhr_id = None
         self.theme = theme_setzen(wurzel)
         wurzel.title("■ PROBE ■ Tageslauf – sendet nie" if probe else "Trading-Bot – Tageslauf (Paper)")
@@ -111,6 +113,8 @@ class Tagesfenster:
         self._uebersicht_bauen()
         self._vorschlaege_bauen()
         self._protokoll_bauen()
+        if self._einspruch_fehler:
+            self._protokoll_schreiben([self._einspruch_fehler])
         self._lampen_zeichnen()
         self._knopf_aktualisieren()
         self._uhr()
@@ -459,6 +463,7 @@ class Tagesfenster:
         self.tabelle.bind("<Button-1>", self._klick)
         self.tabelle.bind("<space>", lambda e: self.umschalten(self.tabelle.focus()) if self.tabelle.focus() else None)
         self._status_journal = {}
+        self._einspruch_lesen()
         self._umbruch_breite = 480
         self._tabelle_fuellen()
         self._detail_zeigen()
@@ -500,6 +505,9 @@ class Tagesfenster:
             if z.id in self.gewaehlt:
                 tags.append("gewaehlt")
             wahl = ("☑" if z.id in self.gewaehlt else "☐") if z.waehlbar else "–"
+            e = self._einsprueche.get(z.id)
+            if e is not None and not e["zurueckgenommen"]:              # nur Anzeige
+                status = f"{status} · Einspruch".removeprefix(" · ")
             self.tabelle.insert("", "end", iid=z.id, tags=tags, values=(
                 wahl, z.buch, z.art, z.stueck, z.titel, z.limit, f"{z.wert:,.2f}", z.kurz, z.veto, status))
         for i in auswahl:
@@ -554,6 +562,7 @@ class Tagesfenster:
         tk.Label(self.detail_rahmen, text=g["titel"], font=("Segoe UI", 13, "bold"), bg="#ffffff", anchor="w").pack(fill="x")
         self._text(g["kopf"], FARBE_AKTION.get(g["art"], "#222222"), fett=True)
         self.detail_abschnitte.append("Kopf")
+        self._einspruch_zeile(z)
         if g["veto"]:
             self._abschnitt("Veto", "#c62828")
             for x in g["veto"]:
@@ -622,6 +631,71 @@ class Tagesfenster:
             self.technisch_rahmen, self.technisch_knopf = rahmen, knopf
             self.detail_abschnitte.append("Technisches")
         self.detail_canvas.yview_moveto(0)
+
+    # Einspruch (nur Protokoll), Jakob 22.12.2026: schreibt nur in die eigene Datei, nie in Journal, Auswahl oder Freigabe
+    def _einspruch_lesen(self):
+        self._einsprueche = {}
+        if self.einspruch is None:
+            return
+        try:
+            self._einsprueche = self.einspruch.stand()
+        except Exception as f:  # noqa: BLE001 – das Protokoll darf das Fenster nie aufhalten
+            self.einspruch = None
+            self._einspruch_fehler = f"Einspruch-Protokoll nicht lesbar ({type(f).__name__}: {f}) – Freigabe unberührt"
+
+    def _einspruch_zeile(self, z):
+        self.einspruch_felder = {}
+        if self.einspruch is None or z.veto or z.art == "TAUSCH":
+            return
+        from tradingbot.betrieb.einspruch import GRUENDE
+
+        rahmen = tk.Frame(self.detail_rahmen, bg="#f3f3f3", padx=6, pady=4)
+        rahmen.pack(fill="x", pady=(6, 0))
+        e = self._einsprueche.get(z.id)
+        if e is not None and not e["zurueckgenommen"]:
+            text = f"Einspruch vermerkt: {e['grund']}" + (f" – {e['text']}" if e["text"] else "") + (" (nachträglich)" if e["nachtraeglich"] else "")
+            tk.Label(rahmen, text=text, bg="#f3f3f3", anchor="w", justify="left", wraplength=300, font=("Segoe UI", 9, "bold")).pack(side="left")
+            knopf = ttk.Button(rahmen, text="Einspruch zurücknehmen", command=lambda: self.einspruch_zuruecknehmen(z.id))
+            knopf.pack(side="right")
+            self.einspruch_felder = {"zurueck": knopf}
+            return
+        zeile = tk.Frame(rahmen, bg="#f3f3f3")
+        zeile.pack(fill="x")
+        grund = ttk.Combobox(zeile, values=list(GRUENDE), state="readonly", width=27)
+        grund.set("Grund auswählen")
+        grund.pack(side="left")
+        text = ttk.Entry(zeile, width=20)
+        text.pack(side="left", padx=4, fill="x", expand=True)
+        knopf = ttk.Button(zeile, text="Einspruch (nur Protokoll)", command=lambda: self.einspruch_eintragen(z.id, grund.get(), text.get()))
+        knopf.pack(side="left")
+        tk.Label(rahmen, text="Mit echtem Geld abgelehnt? Nur Protokoll, ohne Wirkung auf Freigabe und Order.", bg="#f3f3f3", fg=ansicht.GRAU,
+                 anchor="w", font=("Segoe UI", 8)).pack(fill="x")
+        self.einspruch_felder = {"grund": grund, "text": text, "eintragen": knopf}
+
+    def _einspruch_ausfuehren(self, tun) -> str:
+        try:
+            meldung = tun()
+        except Exception as f:  # noqa: BLE001 – Fehler nur melden, Freigabe bleibt bedienbar
+            meldung = str(f) if isinstance(f, ValueError) else f"Einspruch nicht gespeichert ({type(f).__name__}: {f}) – Freigabe unberührt"
+            messagebox.showwarning("Einspruch (nur Protokoll)", meldung)
+            self._protokoll_schreiben([meldung])
+            return meldung
+        self._protokoll_schreiben([meldung])
+        self._einspruch_lesen()
+        self._tabelle_fuellen()
+        self._detail_zeigen()
+        return meldung
+
+    def einspruch_eintragen(self, vid: str, grund: str, text: str) -> str:
+        def tun():
+            zeile = next((dict(x) for x in self.journal.vorschlaege() if x["id"] == vid), None)
+            if zeile is None:
+                raise ValueError("Einspruch: Vorschlag steht nicht im Journal")
+            return self.einspruch.eintragen(zeile, grund, text, self.jetzt_fn())
+        return self._einspruch_ausfuehren(tun)
+
+    def einspruch_zuruecknehmen(self, vid: str) -> str:
+        return self._einspruch_ausfuehren(lambda: self.einspruch.zuruecknehmen(vid, self.jetzt_fn()))
 
     def detail_text(self) -> str:
         """Sichtbarer Text des Detailbereichs (für Tests)."""
