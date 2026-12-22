@@ -80,7 +80,7 @@ Der Betriebsteil muss vor dem Quartalsstichtag **04.01.2027** fertig sein.
 | S5 + S6 | Do 10.12.2026 | S5: Vorwarnung Abspaltung (Teil von A5): wöchentlicher SEC-Abruf (Form 10-12B/10-12G der Tochter, 8-K der Mutter) für Bestand und Top 40, Meldung im Tageslauf; Regel 5. S6: Meldung „Kursreihe der Mutter ohne oder mit unplausiblem Yahoo-Ereignis“ nach gebuchter Abspaltung (APTV-/HON-Muster) | Tests (IP-Fall) |
 | S7 | Fr 11.12.2026 (erledigt 08.12.2026) | Abnahme A4: Handrechnung CMCSA/VSNT (22 Stück, 1 VSNT je 25 CMCSA, Schlusskurse 05.01.2026, nachgestellter Flex-Beleg) gegen den Code; Probe auf einer Journal-Kopie ohne Fenster; versiegelter Vergleich, Quittungen nur wo einzeln erklärt | Handrechnung = Code |
 | S2/S3 | KW 51 (14.–18.12.2026) | S2: Suche nach Festlegung 3, Bericht, Liste an Jakob, nichts korrigiert. S3 nur bei belegten Treffern mit Wirkung: Datenkorrektur (keine neue Variante), Vergleichslauf gegen die c3-Basis, Bericht, `daten/fundamental/varianten.csv` | Liste; Vergleich |
-| S8 | 28.–30.12.2026 | Vorlauf für den 04.01.2027: S5 einmal scharf, Liste ungeklärter Ereignisse der Top 40 (Festlegung 4), Gegenprobe Ex-Tage der 16 Stufe-2-Firmen plus USB (Abschnitt 5), Puffer | Liste leer oder eingeordnet |
+| S8 | 21. und 23.12.2026 (ursprünglich 28.–30.12.) | Vorlauf für den 04.01.2027. **Erledigt 21.12.2026:** S8a Gegenprobe der Ex-Tage (inkl. 16 Stufe-2-Firmen und USB, Abschnitt 6), S8b Korrekturschicht (Abschnitt 7), G1 vorläufiger Anspruch (Abschnitt 8). **Rest am 23.12.2026:** S5 einmal scharf, Liste ungeklärter Ereignisse der Top 40 (Festlegung 4), CTVA, IP; dazu die S5-Universum-Erweiterung (Abschnitt 9) | Liste leer oder eingeordnet |
 
 ## 4. Akut (Stand 07.12.2026, Websuche, kein Nachweis)
 
@@ -312,7 +312,7 @@ Volatilität und die VaR-Kontrolle (Verlust über VaR des Vortags) zählen den T
 - **Ziel:** Abspaltungen nicht gehaltener Titel des Prognose-Universums (Betriebsuniversum, ungefiltert) als ungeprüfte
   Einträge mit Quelle SEC in `daten/betrieb/prognose/abspaltungen_ungeprueft.jsonl` erfassen. Bisher kommen sie nur
   aus Flex-Belegen, also nur für gehaltene Titel.
-- **Frist:** vor den ersten Labels des Vorwärtsprotokolls am 02.04.2027.
+- **Termin:** 23.12.2026. **Frist:** vor den ersten Labels des Vorwärtsprotokolls am 02.04.2027.
 - **Offen bis zum Plan:**
   - Abruflast: rund 400 Ziele statt Bestand plus Top 40, SEC höchstens 10 Anfragen je Sekunde.
   - Kursfaktor ohne Flex-Buchung: aus Verhältnis (8-K) und Schlusskursen am Ex-Tag wie S6.

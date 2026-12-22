@@ -1162,9 +1162,9 @@ gerechnet wurden. Sie werden hier nur festgehalten; nichts wird nachgeladen oder
   - unverändert: `StartWhenAvailable`, Akkubetrieb erlaubt, höchstens 2 Stunden, `pythonw`, Protokoll;
   - neu ausdrücklich `-MultipleInstances IgnoreNew`: Fällt die Anmeldung mit dem Tagesstart zusammen, startet keine
     zweite Instanz (zusätzlich schützt die Laufsperre).
-- **Healthchecks (Vorschlag, von Jakob selbst umzustellen):** Der Check „SEC-Aktualisierung“ steht auf Cron `0 10 * * 6`
-  mit Karenz 2 Tage. Das passt nicht mehr, weil der Lauf nicht mehr am Samstag liegen muss. Besser **Period 7 Tage statt
-  Cron**, Karenz (Grace Time) 2 bis 3 Tage:
+- **Healthchecks (erledigt: von Jakob am 07.12.2026 auf Period 7 Tage umgestellt):** Der Check „SEC-Aktualisierung“ stand
+  auf Cron `0 10 * * 6` mit Karenz 2 Tage. Das passte nicht mehr, weil der Lauf nicht mehr am Samstag liegen muss. Deshalb
+  **Period 7 Tage statt Cron**; vorgeschlagen war eine Karenz (Grace Time) von 2 bis 3 Tagen:
   - Healthchecks erwartet dann einen Ping alle 7 Tage ab dem letzten Ping, der Wochentag driftet mit dem Laptop mit;
   - Alarm erst, wenn 7 + 2 Tage ohne Ping vergangen sind (Laptop eine Woche aus oder Aufgabe defekt);
   - bei einem Fehlschlag kommt `/fail` sofort, unabhängig von der Periode;

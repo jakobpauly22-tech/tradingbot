@@ -177,7 +177,7 @@ Steuer: Journal führt den Einstand als gleitenden Durchschnitt; **vor Echtgeld 
 | `backtest.tresor.gesperrt_ab` | 2025-01-01 | Tresor |
 | `benachrichtigung` | `telegram`, `healthchecks`, `eurobetraege` an | Echtbetrieb: `eurobetraege: false` |
 | `briefing.export_uhrzeit` / `meldung_max_alter_tage` | 21:41 / 2 | s. 1.4 |
-Weitere feste Termine: Risiko-Anzeigephase bis 29.12.2026; erstes Quartals-Review 05.01.2027; C2 Teil 2 der SEC-Ergänzung (FSDS 2026q4, ≈ 08.01.2027); Regime-Sahm-Regel frühestens ≈ 26.02.2027 wieder lückenlos nach der eingefrorenen Regel (Lücke bleibt durch Betriebsregel überbrückt); erste 10-K der Versorger ab ≈ 10.02.2027; Abspaltungen S8 (laut `docs/ABSPALTUNGEN.md` 28.–30.12.); erste Prognose-Labels 02.04.2027 (Frist für die S5-Erweiterung); erste Prognose-Auswertung frühestens Januar 2030.
+Weitere feste Termine: Risiko-Anzeigephase bis 29.12.2026; erstes Quartals-Review 05.01.2027; C2 Teil 2 der SEC-Ergänzung (FSDS 2026q4, ≈ 08.01.2027); Regime-Sahm-Regel frühestens ≈ 26.02.2027 wieder lückenlos nach der eingefrorenen Regel (Lücke bleibt durch Betriebsregel überbrückt); erste 10-K der Versorger ab ≈ 10.02.2027; Abspaltungen S8-Rest und S5-Universum-Erweiterung 23.12.2026; erste Prognose-Labels 02.04.2027 (Frist für die S5-Erweiterung); erste Prognose-Auswertung frühestens Januar 2030.
 
 ---
 
@@ -199,8 +199,8 @@ Weitere feste Termine: Risiko-Anzeigephase bis 29.12.2026; erstes Quartals-Revie
 - **Keine Referenz** für fundamental_b (Variante „nur Qualität“ wurde nicht gerechnet).
 
 ### 7.2 Offene Punkte
-- **Abspaltungen S8, Rest** (geplant 23.12., Jakob 22.12.; im Plan in `docs/ABSPALTUNGEN.md` 28.–30.12.): S5 einmal scharf, ungeklärte Ereignisse der Top 40 von A und B vor dem 04.01.2027 einordnen (inkl. CTVA-Faktor und IP). Gegenprobe der Ex-Tage (S8a), Korrekturschicht (S8b) und vorläufiger Anspruch (G1) sind erledigt. Offen bis zum ersten echten Beleg: wie IBKR eine Abspaltung ohne ganze Tochteraktie im Flex zeigt.
-- **S5-Universum-Erweiterung** (Plan geplant 23.12.; Frist 02.04.2027): Vorwarnung auf das gesamte Prognose-Universum, damit auch Abspaltungen nicht gehaltener Titel in die Labels eingehen (`docs/ABSPALTUNGEN.md` 9, `docs/ROADMAP.md`). Erst Plan, dann Freigabe.
+- **Abspaltungen S8, Rest** (23.12.): S5 einmal scharf, ungeklärte Ereignisse der Top 40 von A und B vor dem 04.01.2027 einordnen (inkl. CTVA-Faktor und IP). Gegenprobe der Ex-Tage (S8a), Korrekturschicht (S8b) und vorläufiger Anspruch (G1) sind erledigt. Offen bis zum ersten echten Beleg: wie IBKR eine Abspaltung ohne ganze Tochteraktie im Flex zeigt.
+- **S5-Universum-Erweiterung** (23.12.; Frist 02.04.2027): Vorwarnung auf das gesamte Prognose-Universum, damit auch Abspaltungen nicht gehaltener Titel in die Labels eingehen (`docs/ABSPALTUNGEN.md` 9, `docs/ROADMAP.md`). Erst Plan, dann Freigabe.
 - **Prognose Phase 1b:** erster Schnappschuss und erstes Vorwärtsprotokoll am 04.01.2027 prüfen.
 - **48 unvollständige Nicht-Finanzfirmen** (Diagnose 17.12.): Teil durch die Korrekturen vom 04.01.2027 gelöst; Rest: 2 Streubesitz-Anker falsch (DDOG, TKO), 2 ohne Aktienzahl (STZ, TSN), 4 ohne Bewertungszeile (FERG, SKYD, HONA, VYLR), FDXF Piotroski.
 - **Probe 04.01.2027:** Auswahl A tauscht DVA → DIS, B tauscht BBY, DVA, LVS, WMB → APTV, FIX, SBUX, TKO (meist ΔLEVER).
