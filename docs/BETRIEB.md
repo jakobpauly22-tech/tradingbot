@@ -2119,8 +2119,11 @@ Handelskalender erkannt und bei jedem Lauf neu abgerufen.
 | Aktie im Bestand oder in der Auswahl | das jeweilige Fundamental-Buch, auch an Tagen ohne Bewertung |
 | EURUSD | fundamental_a, fundamental_b und jedes Buch mit USD-Kasse |
 
-An Tagen ohne Bewertung wird bei den Fundamental-Büchern nur geprüft, ob der Schluss da ist, nicht der 15-%-Sprung: Ein
-echter Kurssprung sperrt den Buchwert nicht.
+An Tagen ohne Bewertung sperrt bei den Fundamental-Büchern nur ein fehlender Schluss, nicht der 15-%-Sprung: Ein echter
+Kurssprung sperrt den Buchwert nicht. **Nachtrag (Jakob 22.12.2026):** Ein Tagessprung über 15 % ohne Kapitalmaßnahme (kein
+Split, keine Ausschüttung an diesem Tag) steht je gehaltenem Titel als Hinweis im Tagesbericht („fundamental_a: Hinweis …,
+nichts gesperrt“), ohne Sofortmeldung. Geprüft wird nur der letzte Handelstag; an Abenden mit Bewertung gilt weiter die
+bisherige Sperre der Vorschläge.
 
 **Wirkung je Kennzahl:**
 

@@ -191,6 +191,35 @@ def test_fundamentalbuch_ohne_bewertung_prueft_den_bestand(umgebung):
     assert "fundamental_b" not in e.befunde and np.isfinite(werte["fundamental_b"])
 
 
+@pytest.mark.parametrize("faktor, spalte, hinweis", [(0.80, None, True), (1.20, None, True), (0.90, None, False),
+                                                     (0.80, "split", False), (0.80, "dividende", False)])
+def test_fundamentalbuch_ohne_bewertung_meldet_sprung_ohne_zu_sperren(umgebung, faktor, spalte, hinweis):
+    """Jakob 22.12.2026: über 15 % ohne Kapitalmaßnahme nur ein Hinweis; Buchwert und übrige Bücher unverändert."""
+    j, rm = umgebung
+    lauf(j, rm, jetzt=_abend("2026-12-17"))
+    for buch, t in (("fundamental_a", "US1"), ("fundamental_b", "US2")):
+        j.ausfuehrung(f"x{buch}", f"{buch}:x", t, 1, 5, 70.0, 1.0, "2026-12-18T15:00")
+        j.db.execute("UPDATE vorschlaege SET status='abgelaufen' WHERE buch=?", (buch,))
+    j.db.commit()
+    basis = kurse_attrappe()
+
+    def k(ticker, bis, art):
+        r = basis(ticker, bis, art).copy()
+        if ticker == "US1":
+            r.loc["2026-12-21", ["open", "high", "low", "close"]] *= faktor
+            if spalte:
+                r.loc["2026-12-21", spalte] = 1.25
+        return r
+    e = lauf(j, rm, jetzt=_abend("2026-12-21"), kurse=k)
+    treffer = [m for m in e.meldungen if "ohne Kapitalmaßnahme" in m]
+    assert len(treffer) == (1 if hinweis else 0) and all("fundamental_a: Hinweis US1" in m and "nichts gesperrt" in m for m in treffer)
+    assert not e.befunde and not any("Kapitalmaßnahme" in s for s in e.sofort)
+    werte = _werte(j, "2026-12-21")
+    assert {"fundamental_a", "fundamental_b"} <= set(werte)
+    kasse = j.kasse_bewertet("fundamental_a", {"USD": 1.10})
+    assert werte["fundamental_a"] == pytest.approx(kasse + 5 * float(k("US1", "2026-12-21", "aktie_usd")["close"].iloc[-1]) / 1.10)
+
+
 # --- Lücke mitten in der Reihe, Meldung nur einmal, Nachlieferung ---------------------------------------------------------
 def test_luecke_mitten_in_der_reihe_einmal_laut_dann_eine_zeile_dann_nachgeliefert(umgebung):
     j, rm = umgebung

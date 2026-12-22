@@ -1043,6 +1043,9 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         kurse_usd.update(gut)
         if fx_ok:
             erg.kurse_eur.update({t: x / eurusd for t, x in gut.items()})
+        for t in sorted(gut):                                # Sprung nur als Hinweis (Jakob 22.12.2026), sperrt nichts
+            erg.meldungen += [f"{n}: Hinweis {t}: {x} – bitte ansehen, nichts gesperrt"
+                              for x in pruefe_tageskurse(k_b[t], nyse, max_sprung)]
         if pruefen(n, k_b, nyse, float("inf")):
             werte_buch[n] = journal.kasse_bewertet(n, fx) + sum(s * kurse_usd[t] / eurusd for t, s in bestand.items())
 
