@@ -301,7 +301,7 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
 | 3 | Stresstests 2020, 2022 und 2008 (Variante b); Werkzeug `tools/risiko_uebersicht.py` mit Stress, VaR-Vergleich und Handrechnungs-CSV (vorgezogen, Jakob 30.11.2026) |
 | 4 | Einbindung in den Tageslauf, Ablage, Protokoll, Werkzeug um VaR- und Klumpen-Export ergänzen (Branch `risiko-schritt4`, 30.11.2026) |
 | 5 | Oberfläche, Schwellen, Telegram |
-| 6 | Abnahme mit Handrechnung, Probelauf, Bericht in `docs/berichte/` |
+| 6 | Abnahme mit Handrechnung, Probelauf, Bericht in `docs/berichte/` (erledigt 22.12.2026, alle Kriterien erfüllt: `docs/berichte/2026-12-22_risiko_abnahme_schritt6.md`) |
 
 ## 12. Backlog
 
