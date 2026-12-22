@@ -4,8 +4,8 @@ Kein Gateway, keine Einträge im Betrieb. Werkzeug für Teil 1: `tools/abspaltun
 
 ## 1. Alte gegen neue Erkennung
 
-**Zur Freigabe durch Jakob.** Die neue Erkennung gilt nur für das Prognose-Universum. Gehaltene Titel, Vorwarnung und vorläufiger
-Anspruch lesen weiter die alten Werte.
+**Freigegeben von Jakob am 22.12.2026** auch für gehaltene Titel, Vorwarnung und vorläufigen Anspruch, mit Einheitenprüfung
+(`docs/ABSPALTUNGEN.md`, Abschnitt 12). In allen 53 Fällen passt die Einheit, soweit ein Verhältnis lesbar ist.
 
 Verglichen wurden 53 bekannte Abspaltungen von 2016 bis 2027 mit 225 Meldungen (8-K). Verhältnis und Kürzel sind zusammen lesbar in 27
 Fällen (alt) und 33 Fällen (neu). Neun Fälle ändern sich:
@@ -56,7 +56,7 @@ Gerechnet mit dem Bewertungscode des Betriebs, der 07.12.2026 spielt den Ex-Tag.
   - Das Label ist nicht betroffen: Es beginnt mit der Ausführung am 05.01., nach dem Ex-Tag.
 - **Anspruch und Regel 5** greifen nicht, weil vor dem Ex-Tag kein Buch FLEX hält.
 
-**Vorschlag (nichts umgesetzt):**
+**Vorschlag (freigegeben von Jakob am 22.12.2026, Punkt 1 stößt Jakob am 02.01.2027 an):**
 
 1. **Am 02.01.2027**, mit der Wiederholung der Top 40: den Anteil von Axiom aus den Kursen per Erscheinen bestimmen (AXMVV und FLEXV,
    28. bis 31.12.2026) und den Rang neu rechnen. Dann ist vor dem Stichtag bekannt, ob A kaufen würde.

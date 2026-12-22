@@ -84,13 +84,16 @@ def vergleichen() -> tuple[list[dict], list[dict]]:
         for m in eigene:
             text = " ".join(d["text"] for d in lesen(m["accn"]))
             neu = at.angaben(text, symbol)
+            eintrag = {**neu, "schluessel": m["accn"], "filed": m["filed"]}
             zeilen.append({**m, "alt_r": aa.verhaeltnis_aus_text(text), "alt_s": aa.symbol_aus_text(text, symbol),
-                           "neu_v": neu["verhaeltnis"], "neu_s": neu["tochter_symbol"]})
+                           "neu": eintrag})
         meldungen += zeilen
-        r_alt, s_alt, s_neu = ({z[f] for z in zeilen if z[f]} for f in ("alt_r", "alt_s", "neu_s"))
-        gilt, _ = at.auswaehlen([z["neu_v"] for z in zeilen if z["neu_v"]])
+        r_alt, s_alt = ({z[f] for z in zeilen if z[f]} for f in ("alt_r", "alt_s"))
+        z_neu = at.zusammenfassen([z["neu"] for z in zeilen])
+        gilt = z_neu["verhaeltnis"]
         faelle.append({"symbol": symbol, "tag": tag, "meldungen": len(zeilen), "alt_r": _einer(r_alt), "alt_s": _einer(s_alt),
-                       "neu_r": gilt and gilt["wert"], "neu_art": gilt and f"{gilt['art']}, {gilt['einheit']}", "neu_s": _einer(s_neu)})
+                       "neu_r": gilt and gilt["wert"], "neu_art": gilt and f"{gilt['art']}, {gilt['einheit']}", "neu_s": _einer(z_neu["symbole"]),
+                       "einheit": z_neu["kurs_einheit"], "passt": gilt is None or at.einheit_passt(gilt, z_neu["kurs_einheit"])})
     return meldungen, faelle
 
 
@@ -123,6 +126,8 @@ def main(argv=None) -> int:
         print(f"| {f['symbol']} {f['tag']} | {_t(f['alt_r'])}, {_t(f['alt_s'])} | {_t(f['neu_r'])}, {_t(f['neu_s'])} | {f['neu_art'] or '–'} |")
     print("\nohne vollständige Angaben auch neu:", ", ".join(f"{f['symbol']} {f['tag']} ({_t(f['neu_r'])}, {_t(f['neu_s'])})"
                                                           for f in faelle if f["neu_r"] is None or f["neu_s"] is None))
+    print("Einheit passt nicht (nur Meldung):", ", ".join(f"{f['symbol']} {f['tag']} ({f['neu_art']} gegen Kurs in {f['einheit']})"
+                                                         for f in faelle if not f["passt"]) or "keine")
     return 0
 
 

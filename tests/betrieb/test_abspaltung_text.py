@@ -30,8 +30,8 @@ FLEX = ("Immediately following the Distribution, each holder of Ordinary Shares 
      0.359357, at.ADS, at.ENDGUELTIG),
 ])
 def test_verhaeltnis_mit_einheit_und_art(text, wert, einheit, art):
-    v = at.angaben(text, "MUT")["verhaeltnis"]
-    assert v["wert"] == pytest.approx(wert, abs=1e-8) and (v["einheit"], v["art"]) == (einheit, art)
+    v = at.angaben(text, "MUT")
+    assert v["verhaeltnis"] == pytest.approx(wert, abs=1e-8) and (v["verhaeltnis_einheit"], v["verhaeltnis_art"]) == (einheit, art)
 
 
 def test_gegenwert_eines_ads_und_zwei_toechter_sind_kein_verhaeltnis():
@@ -63,8 +63,7 @@ def test_kuerzel_per_erscheinen_zaehlt_nicht():
     assert at.symbol("under the symbol FTV and under the symbol RAL", "XYZ") is None                 # zwei echte Kürzel bleiben unklar
 
 
-def test_alte_felder_der_vorwarnung_bleiben_unveraendert():
-    """G1, S5 und Regel 5 lesen `verhaeltnis` und `tochter_symbol`: weiter alte Erkennung, die neue steht nur in `erweitert`."""
+def test_vorwarnung_liest_mit_der_neuen_erkennung():
     roh = f"<DOCUMENT><TYPE>8-K <TEXT>The spin-off record date is set. {FLEX}</DOCUMENT>"
 
     class Client:
@@ -75,6 +74,29 @@ def test_alte_felder_der_vorwarnung_bleiben_unveraendert():
             return roh
     from datetime import date
     (e,) = av.acht_k_pruefen(Client(), 866374, "FLEX", date(2026, 12, 1), date(2026, 12, 20), [])
-    assert e["verhaeltnis"] is None and e["tochter_symbol"] is None
-    assert e["erweitert"] == {"verhaeltnis": {"wert": 1.0, "einheit": "Aktie", "art": "endgültig"}, "tochter_symbol": "AXM"}
-    assert "Axiom" not in av.text_eintrag(e) and "AXM" not in av.text_eintrag(e)
+    assert {k: e[k] for k in ("verhaeltnis", "verhaeltnis_einheit", "verhaeltnis_art", "tochter_symbol", "kurs_einheit")} == {
+        "verhaeltnis": 1.0, "verhaeltnis_einheit": "Aktie", "verhaeltnis_art": "endgültig", "tochter_symbol": "AXM", "kurs_einheit": "Aktie"}
+    assert "(AXM, Verhältnis 1)" in av.text_eintrag(e)
+
+
+def _e(text, accn="a-1"):
+    return {"schluessel": accn, "filed": "2026-12-01", **at.angaben(text, "MUT")}
+
+
+@pytest.mark.parametrize("texte, passt", [
+    ([IP_1], True),                                                     # ADS-Verhältnis, ADS-Kurs
+    ([FLEX], True),                                                     # Stammaktien, keine ADS genannt
+    ([IP_1, IP_2], True),                                               # ADS verdrängt die Stammaktien
+    ([IP_2, "DS Smith ADSs will be listed on the New York Stock Exchange under the symbol SMDS"], False),   # 1,8 Stammaktien × ADS-Kurs
+    ([IP_2, "an American Depositary Receipt program to be listed on the New York Stock Exchange"], False),
+])
+def test_verhaeltnis_und_kurs_in_derselben_einheit(texte, passt):
+    z = at.zusammenfassen([_e(t, f"a-{i}") for i, t in enumerate(texte)])
+    assert at.einheit_passt(z["verhaeltnis"], z["kurs_einheit"]) is passt
+
+
+def test_ohne_angabe_zur_einheit_passt_nichts():
+    alt = {"schluessel": "a", "filed": "2026-12-01", "verhaeltnis": 0.5, "tochter_symbol": "TOC"}        # Eintrag vor dem 22.12.2026
+    z = at.zusammenfassen([alt])
+    assert z["kurs_einheit"] is None and not at.einheit_passt(z["verhaeltnis"], z["kurs_einheit"])
+    assert not at.einheit_passt(None, at.AKTIE)

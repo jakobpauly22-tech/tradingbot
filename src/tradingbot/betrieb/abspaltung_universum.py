@@ -91,25 +91,17 @@ def ereignisse(eintraege: list[dict]) -> list[dict]:
         termine: list[str] = []
         for t in (x["termin"] for x in e if x.get("termin")):
             termine = [a for a in termine if abs((pd.Timestamp(a) - pd.Timestamp(t)).days) > 3] + [t]
-        gelesen = [_gelesen(x) for x in e]
-        r, erwartet = at.auswaehlen([v for v, _ in gelesen if v])
-        s = {k for _, k in gelesen if k}
+        z = at.zusammenfassen(e)
+        r, erwartet, s = z["verhaeltnis"], z["erwartet"], z["symbole"]
+        passt = not r or at.einheit_passt(r, z["kurs_einheit"])
         aus += [{"symbol": symbol, "cik": int(e[-1]["cik"]), "termin": t, "belege": [x["schluessel"] for x in e],
                  "verhaeltnis": r and r["wert"], "verhaeltnis_art": r and r["art"], "verhaeltnis_quelle": r and r["quelle"],
                  "verhaeltnis_erwartet": erwartet and {"wert": erwartet["wert"], "quelle": erwartet["quelle"]},
                  "tochter": next(iter(s)) if len(s) == 1 else None,
-                 "unklar": [n for n, ok in (("Verhältnis", r), ("Kürzel der Tochter", len(s) == 1)) if not ok]} for t in sorted(termine)]
+                 "unklar": [n for n, ok in (("Verhältnis", r), ("Kürzel der Tochter", len(s) == 1),
+                                            ("Einheit: " + at.einheit_text(r or {}, z["kurs_einheit"]), passt)) if not ok]}
+                for t in sorted(termine)]
     return aus
-
-
-def _gelesen(x: dict) -> tuple[dict | None, str | None]:
-    """(Verhältnis {wert, einheit, art, quelle} oder None, Kürzel der Tochter) einer Meldung nach der erweiterten Erkennung;
-    Meldungen ohne das Feld `erweitert` (vor dem 22.12.2026 abgelegt) nach der alten, dann als erwartet."""
-    if "erweitert" in x:
-        v, kuerzel = x["erweitert"]["verhaeltnis"], x["erweitert"]["tochter_symbol"]
-    else:
-        v, kuerzel = x.get("verhaeltnis") and {"wert": x["verhaeltnis"], "einheit": at.AKTIE, "art": at.ERWARTET}, x.get("tochter_symbol")
-    return (v | {"quelle": f"{x['schluessel']} vom {x['filed']}"} if v else None), kuerzel
 
 
 def verhaeltnis_text(e: dict) -> str:

@@ -6,8 +6,10 @@ nicht im Bestand. Ohne Ausgleich zeigt der Buchwert einen Scheinverlust (Monatsr
 1. **Ex-Tag** wie bei der Einstandsaufteilung (S7): Yahoo-Ereignis der Mutter bis 3 Handelstage um den erwarteten Tag,
    sonst der Ex-Tag aus der Vorwarnung (erster NYSE-Handelstag nach dem Verteilungstag, `abspaltung_vorwarnung.ex_tag`).
 2. **Voraussetzung:** Vorwarnung (S5) mit Verteilungstag, Verhältnis (8-K: „one share of … for every N shares“) und
-   Tochtersymbol (Form 10: „under the symbol …“), beides eindeutig über alle Einreichungen zur Mutter, und ein Schlusskurs
-   der Tochter ab dem Ex-Tag. Fehlt etwas: kein Anspruch, nur Meldung.
+   Tochtersymbol (Form 10: „under the symbol …“), beides eindeutig über alle Einreichungen zur Mutter (Erkennung in
+   `abspaltung_text.py`; ein endgültiges Verhältnis ersetzt das erwartete), und ein Schlusskurs der Tochter in USD ab dem
+   Ex-Tag. Verhältnis und Kurs müssen dieselbe Einheit haben (ADS oder Stammaktien; docs/ABSPALTUNGEN.md, Abschnitt 12,
+   Jakob 22.12.2026). Fehlt etwas oder passt es nicht eindeutig: kein Anspruch, nur Meldung.
 3. **Bewertung** je Buch: Bestand der Mutter vor dem Ex-Tag × Verhältnis × letzter Schlusskurs der Tochter (Yahoo, USD), in
    Euro zum Kurs des Laufs. Bruchteile zählen voll (werden später bar ausgeglichen).
 4. **Ablage** in der Journal-Tabelle `abspaltung_ansprueche` (je Buch, Tag und Mutter). Der Anspruch zählt nur im Buchwert
@@ -82,6 +84,8 @@ def gespeichert(journal, buch: str | None = None) -> pd.DataFrame:
 def _ankuendigungen(stand: dict | None, heute: date, abgesagt_liste: list[dict] | None) -> dict[str, dict]:
     """Je Mutter die jüngste nicht abgesagte Vorwarnung mit Verteilungstag (bis 180 Tage zurück) und die Angaben aller
     Einreichungen zur selben Abspaltung (Verteilungstag ±10 Tage oder ohne Termin)."""
+    from tradingbot.betrieb.abspaltung_text import zusammenfassen
+
     grenze = heute - timedelta(days=AUFBEWAHREN_TAGE)
     je: dict[str, list[dict]] = {}
     for e in (stand or {}).get("eintraege", []):
@@ -96,9 +100,7 @@ def _ankuendigungen(stand: dict | None, heute: date, abgesagt_liste: list[dict] 
             continue
         termin = date.fromisoformat(haupt["termin"])
         dazu = [e for e in liste if not e.get("termin") or abs((date.fromisoformat(e["termin"]) - termin).days) <= FLEX_FENSTER_TAGE]
-        aus[symbol] = {"haupt": haupt, "termin": termin,
-                       "verhaeltnisse": {float(e["verhaeltnis"]) for e in dazu if e.get("verhaeltnis")},
-                       "symbole": {e["tochter_symbol"] for e in dazu if e.get("tochter_symbol")}}
+        aus[symbol] = {"haupt": haupt, "termin": termin, **zusammenfassen(dazu)}
     return aus
 
 
@@ -120,7 +122,7 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
                abgesagt_liste: list[dict] | None = None) -> tuple[dict[str, float], list[str]]:
     """Vorläufige Ansprüche des Laufs: ({Buch: Wert in EUR}, Meldungen). Schreibt die Ablage für `tag` neu.
     `kurse_laden(ticker, bis, art)` wie im Tageslauf (close, split; USD für "aktie_usd"); `bewertungstag` = NYSE-Schlusstag."""
-    from tradingbot.betrieb import kapitalmassnahmen as km
+    from tradingbot.betrieb import abspaltung_text as at, kapitalmassnahmen as km
     from tradingbot.daten.kapitalmassnahmen_historie import ereignistag_nahe
 
     anlegen(journal)
@@ -155,27 +157,36 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
                 offen.append((b, s))
                 continue
             r_flex = km.abspaltung_verhaeltnis(k["beschreibung"])
-            if r_flex is not None and len(a["verhaeltnisse"]) == 1 and abs(r_flex - next(iter(a["verhaeltnisse"]))) > 1e-6 * max(1.0, r_flex):
+            if r_flex is not None and a["verhaeltnis"] and abs(r_flex - a["verhaeltnis"]["wert"]) > 1e-6 * max(1.0, r_flex):
                 meldungen.append(f"{b}: Abspaltung {mutter} laut Flex {k['beleg_id']} im Verhältnis {r_flex:.6g}, Vorwarnung "
-                                 f"{next(iter(a['verhaeltnisse'])):.6g} – die Flex-Buchung gilt, vorläufiger Anspruch beendet")
+                                 f"{a['verhaeltnis']['wert']:.6g} – die Flex-Buchung gilt, vorläufiger Anspruch beendet")
         if not offen:
             continue
         kopf = f"Abspaltung {mutter} (Ex-Tag {ex:%d.%m.%Y}, {ex_quelle})"
-        if len(a["verhaeltnisse"]) != 1 or len(a["symbole"]) != 1:
+        v = a["verhaeltnis"]
+        if not v or len(a["symbole"]) != 1 or not at.einheit_passt(v, a["kurs_einheit"]):
             grund = []
-            if len(a["verhaeltnisse"]) != 1:
-                grund.append("Verhältnis " + ("nicht lesbar" if not a["verhaeltnisse"] else f"uneinheitlich {sorted(a['verhaeltnisse'])}"))
+            if not v:
+                grund.append("Verhältnis " + ("nicht lesbar" if not a["genannt"] else f"uneinheitlich {a['genannt']}"))
+            elif not at.einheit_passt(v, a["kurs_einheit"]):
+                grund.append(at.einheit_text(v, a["kurs_einheit"]))
             if len(a["symbole"]) != 1:
                 grund.append("Tochtersymbol " + ("nicht lesbar" if not a["symbole"] else f"uneinheitlich {sorted(a['symbole'])}"))
             meldungen.append(f"{kopf}: kein vorläufiger Anspruch ({', '.join(grund)}); Buchwert {', '.join(b for b, _ in offen)} "
                              "zeigt bis zur Flex-Buchung einen Scheinverlust")
             continue
-        r, tochter = next(iter(a["verhaeltnisse"])), next(iter(a["symbole"]))
+        r, tochter = v["wert"], next(iter(a["symbole"]))
+        waehrung = "USD"
         try:
             k_t = kurse_laden(tochter.replace(".", "-"), bewertungstag, "aktie_usd")      # Yahoo: BRK-B statt BRK.B
+            waehrung = k_t.attrs.get("waehrung") or "USD"
             k_t = k_t[(k_t.index >= pd.Timestamp(ex)) & (k_t.index <= pd.Timestamp(bewertungstag))]["close"].dropna()
         except Exception:  # noqa: BLE001
             k_t = pd.Series(dtype=float)
+        if waehrung != "USD":
+            meldungen.append(f"{kopf}: kein vorläufiger Anspruch (Kurs von {tochter} in {waehrung} statt USD); Buchwert "
+                             f"{', '.join(b for b, _ in offen)} zeigt bis zur Flex-Buchung einen Scheinverlust")
+            continue
         if k_t.empty:
             meldungen.append(f"{kopf}: kein vorläufiger Anspruch (kein Schlusskurs von {tochter} ab dem Ex-Tag); Buchwert "
                              f"{', '.join(b for b, _ in offen)} zeigt bis zur Flex-Buchung einen Scheinverlust")
@@ -185,7 +196,7 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
             stueck = s * r
             wert = stueck * kurs / eurusd
             werte[b] = werte.get(b, 0.0) + wert
-            quelle = f"{ex_quelle}; Vorwarnung {a['haupt']['schluessel']}; {tochter} {kurs:.2f} USD am {kurstag}"
+            quelle = f"{ex_quelle}; Verhältnis {v['art']}, {v['einheit']} ({v['quelle']}); {tochter} {kurs:.2f} USD am {kurstag}"
             journal.db.execute(f"INSERT OR REPLACE INTO {TABELLE} VALUES (?,?,?,?,?,?,?,?,?,?)",
                                (b, tag_s, mutter, tochter, r, stueck, kurs, "USD", wert, quelle))
             nach_frist = " – noch kein Flex-Beleg" if (pd.Timestamp(tag).date() - ex).days > 7 else ""

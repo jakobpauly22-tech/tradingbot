@@ -17,11 +17,14 @@ from test_kapitalmassnahmen_a4 import BAR_S7, _s7_buchen, kauf_vor_ex, kurse_ohn
 WERT = 22 * 0.04 * 33.27 / 1.10
 
 
-def stand(verhaeltnis=0.04, symbol="VSNT", termin="2026-01-02", zusatz=()):
+AKTIEN = {"verhaeltnis_einheit": "Aktie", "verhaeltnis_art": "endgültig", "kurs_einheit": "Aktie"}
+
+
+def stand(verhaeltnis=0.04, symbol="VSNT", termin="2026-01-02", zusatz=(), **einheit):
     return {"stand": "2026-01-03T10:00:00", "eintraege": [
         {"schluessel": "0001166691-25-000999", "cik": 1166691, "symbol": "CMCSA", "quelle": "8-K der Mutter", "form": "8-K",
          "filed": "2025-12-10", "termin": termin, "tochter": None, "verhaeltnis": verhaeltnis, "tochter_symbol": None,
-         "ausschnitt": "", "url": ""},
+         **AKTIEN, **einheit, "ausschnitt": "", "url": ""},
         {"schluessel": "0001234567-25-000001", "cik": 1166691, "symbol": "CMCSA", "quelle": "Form 10 der Tochter", "form": "10-12B",
          "filed": "2025-11-20", "termin": None, "tochter": "VERSANT MEDIA GROUP", "verhaeltnis": None, "tochter_symbol": symbol,
          "ausschnitt": "", "url": ""}, *zusatz]}
@@ -88,7 +91,7 @@ def test_flex_buchung_loest_den_anspruch_ab(j):  # noqa: F811
     (stand(verhaeltnis=None), None, "Verhältnis nicht lesbar"),
     (stand(symbol=None), None, "Tochtersymbol nicht lesbar"),
     (stand(zusatz=[{"schluessel": "x", "symbol": "CMCSA", "quelle": "8-K der Mutter", "form": "8-K", "filed": "2025-12-01",
-                    "termin": "2026-01-02", "verhaeltnis": 0.05, "tochter_symbol": None}]), None, "Verhältnis uneinheitlich"),
+                    "termin": "2026-01-02", "verhaeltnis": 0.05, "tochter_symbol": None, **AKTIEN}]), None, "Verhältnis uneinheitlich"),
     (stand(), "ohne_tochter", "kein Schlusskurs von VSNT"),
 ])
 def test_ohne_vollstaendige_angaben_nur_meldung(j, st, kurse, erwartet):  # noqa: F811
@@ -98,6 +101,41 @@ def test_ohne_vollstaendige_angaben_nur_meldung(j, st, kurse, erwartet):  # noqa
         kurse = lambda t, tag: mit(t, tag) if t == "CMCSA" else (_ for _ in ()).throw(KeyError(t))  # noqa: E731
     werte, m = rechne(j, st=st, kurse=kurse)
     assert werte == {} and any(erwartet in x and "Scheinverlust" in x for x in m), m
+
+
+@pytest.mark.parametrize("einheit, text", [
+    ({"kurs_einheit": "ADS"}, "Verhältnis in Aktie, Kurs der Tochter in ADS"),
+    ({"verhaeltnis_einheit": "ADS"}, "Verhältnis in ADS, Kurs der Tochter in Aktie"),
+    ({"verhaeltnis_einheit": None, "kurs_einheit": None}, "unbekannter Einheit"),                 # Eintrag vor dem 22.12.2026
+])
+def test_verhaeltnis_und_kurs_in_verschiedenen_einheiten_kein_anspruch(j, einheit, text):  # noqa: F811
+    kauf_vor_ex(j)
+    werte, m = rechne(j, st=stand(**einheit))
+    assert werte == {} and any("kein vorläufiger Anspruch" in x and text in x for x in m)
+    assert not len(aa.gespeichert(j))
+    ads = stand(verhaeltnis_einheit="ADS", kurs_einheit="ADS")
+    assert rechne(j, st=ads)[0] == {"fundamental_a": pytest.approx(WERT)}                         # beide ADS: Anspruch
+
+
+def test_kurs_nicht_in_usd_kein_anspruch(j):  # noqa: F811
+    kauf_vor_ex(j)
+    zwei = kurse_s7()
+
+    def in_pence(t, bis):
+        k = zwei(t, bis).copy()
+        if t == "VSNT":
+            k.attrs["waehrung"] = "GBp"
+        return k
+    werte, m = rechne(j, kurse=in_pence)
+    assert werte == {} and any("in GBp statt USD" in x for x in m)
+
+
+def test_endgueltiges_verhaeltnis_ersetzt_das_erwartete_im_anspruch(j):  # noqa: F811
+    kauf_vor_ex(j)
+    endg = {**stand()["eintraege"][0], "schluessel": "a-9", "filed": "2026-01-02", "termin": None, "verhaeltnis": 0.041}
+    werte, m = rechne(j, st=stand(verhaeltnis_art="erwartet", zusatz=[endg]))
+    assert werte == {"fundamental_a": pytest.approx(WERT * 0.041 / 0.04)}
+    assert "Verhältnis endgültig, Aktie (a-9 vom 2026-01-02)" in aa.gespeichert(j).iloc[0]["quelle"]
 
 
 def test_ohne_vorwarnung_bestand_oder_nach_absage_nichts(j):  # noqa: F811

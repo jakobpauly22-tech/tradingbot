@@ -176,15 +176,13 @@ def acht_k_pruefen(client, cik: int, symbol: str, seit: date, bis: date, fehler:
         for d in doks:
             m = ankuendigung(d["text"])
             if m:
-                from tradingbot.betrieb.abspaltung_anspruch import symbol_aus_text, verhaeltnis_aus_text
                 from tradingbot.betrieb.abspaltung_text import angaben
 
                 alles = " ".join(x["text"] for x in doks)
                 termin = termin_aus_text(alles, ab=date.fromisoformat(filed))
                 aus.append({"schluessel": accn, "cik": int(cik), "symbol": symbol, "quelle": "8-K der Mutter", "form": form,
                             "filed": filed, "termin": termin.isoformat() if termin else None, "tochter": None,
-                            "verhaeltnis": verhaeltnis_aus_text(alles), "tochter_symbol": symbol_aus_text(alles, symbol),
-                            "erweitert": angaben(alles, symbol),     # nur für das Prognose-Universum (abspaltung_text.py)
+                            **angaben(alles, symbol),
                             "ausschnitt": ausschnitt(d["text"], m)[:500], "url": url})
                 break
     return aus
@@ -242,14 +240,13 @@ def form10_pruefen(client, ziele: dict[str, dict], seit: date, bis: date, fehler
                     m = nennt_mutter(text[:600_000], kern)
                     if m:
                         filed = pd.Timestamp(e["filed"]).date()
-                        from tradingbot.betrieb.abspaltung_anspruch import symbol_aus_text, verhaeltnis_aus_text
+                        from tradingbot.betrieb.abspaltung_text import angaben
 
                         termin = termin_aus_text(text[:600_000], ab=filed)
                         aus.append({"schluessel": e["datei"].rsplit("/", 1)[-1].removesuffix(".txt"), "cik": int(ziele[symbol]["cik"]),
                                     "symbol": symbol, "quelle": "Form 10 der Tochter", "form": e["form"], "filed": filed.isoformat(),
                                     "termin": termin.isoformat() if termin else None, "tochter": e["name"],
-                                    "verhaeltnis": verhaeltnis_aus_text(text[:600_000]),
-                                    "tochter_symbol": symbol_aus_text(text[:600_000], symbol),
+                                    **angaben(text[:600_000], symbol),
                                     "ausschnitt": ausschnitt(text, m)[:500], "url": url})
         d += timedelta(days=1)
     return aus
@@ -392,9 +389,14 @@ def text_eintrag(e: dict) -> str:
     termin = f"erwarteter Verteilungstag {pd.Timestamp(e['termin']):%d.%m.%Y}" if e.get("termin") else "Termin nicht lesbar"
     tochter = f", Tochter {e['tochter']}" if e.get("tochter") else ""
     if e.get("tochter_symbol") or e.get("verhaeltnis"):
-        tochter += f" ({e.get('tochter_symbol') or 'Symbol ?'}, Verhältnis {e['verhaeltnis']:.6g})" if e.get("verhaeltnis") else \
+        tochter += f" ({e.get('tochter_symbol') or 'Symbol ?'}, Verhältnis {e['verhaeltnis']:.6g}{_zusatz(e)})" if e.get("verhaeltnis") else \
             f" ({e['tochter_symbol']}, Verhältnis ?)"
     return f"{e['symbol']} – {e['quelle']} {e['form']} vom {pd.Timestamp(e['filed']):%d.%m.%Y} ({e['schluessel']}{tochter}); {termin}"
+
+
+def _zusatz(e: dict) -> str:
+    """„ ADS, erwartet“ hinter dem Verhältnis; Stammaktien und endgültig bleiben ohne Zusatz."""
+    return (" ADS" if e.get("verhaeltnis_einheit") == "ADS" else "") + (", erwartet" if e.get("verhaeltnis_art") == "erwartet" else "")
 
 
 def ex_tag(termin) -> date:

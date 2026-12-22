@@ -111,7 +111,8 @@ def test_sonst_kein_eintrag(kw, status, grund):
 
 def test_ereignisse_nur_bei_eindeutigem_verhaeltnis():
     def m(**k):
-        return {"symbol": "A", "cik": 1, "filed": "2026-09-01", "schluessel": "x", "termin": None, "verhaeltnis": None, "tochter_symbol": None, **k}
+        return {"symbol": "A", "cik": 1, "filed": "2026-09-01", "schluessel": "x", "termin": None, "verhaeltnis": None, "tochter_symbol": None,
+                "verhaeltnis_einheit": "Aktie", "kurs_einheit": "Aktie", **k}
     (e,) = au.ereignisse([m(termin="2026-09-30"), m(filed="2026-09-10", termin="2026-10-01", verhaeltnis=0.5), m(tochter_symbol="B"), m(symbol="C")])
     assert e["termin"] == "2026-10-01" and e["unklar"] == [] and (e["verhaeltnis"], e["tochter"]) == (0.5, "B")
     (e,) = au.ereignisse([m(termin="2026-10-01", verhaeltnis=0.5, tochter_symbol="B"), m(verhaeltnis=1.0)])
@@ -137,7 +138,8 @@ def _universum(*titel):
 
 
 MELDUNG_8K = {"schluessel": "a-1", "cik": 7, "symbol": "MUT", "quelle": "8-K der Mutter", "form": "8-K", "filed": "2026-09-10", "termin": "2026-10-01",
-              "tochter": None, "verhaeltnis": 0.5, "tochter_symbol": "TOC", "ausschnitt": "", "url": ""}
+              "tochter": None, "verhaeltnis": 0.5, "verhaeltnis_einheit": "Aktie", "verhaeltnis_art": "endgültig", "tochter_symbol": "TOC",
+              "kurs_einheit": "Aktie", "ausschnitt": "", "url": ""}
 
 
 def _lauf(monkeypatch, heute, *, c_ex=80.0, meldungen=None, uni=(("MUT", 7), ("ALT", 8)), abgefragt=None):
@@ -192,7 +194,7 @@ def test_ziele_ohne_s5_titel_und_gehaltene_nie_erfasst(betrieb, monkeypatch):
 def test_endgueltiges_verhaeltnis_ersetzt_das_erwartete_und_beide_bleiben_stehen(betrieb, monkeypatch):
     def meldung(accn, filed, wert, art, termin=None):
         return {**MELDUNG_8K, "schluessel": accn, "filed": filed, "termin": termin,
-                "erweitert": {"verhaeltnis": {"wert": wert, "einheit": "ADS", "art": art}, "tochter_symbol": "TOC"}}
+                "verhaeltnis": wert, "verhaeltnis_einheit": "ADS", "verhaeltnis_art": art, "tochter_symbol": "TOC", "kurs_einheit": "ADS"}
     erst = meldung("a-1", "2026-09-10", 0.5, "erwartet", "2026-10-01")
     spaeter = meldung("a-2", "2026-10-07", 0.49, "endgültig")
     liste = [erst]

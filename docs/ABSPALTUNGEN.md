@@ -345,7 +345,7 @@ gerechnet. Die Toleranz ist deshalb aus dem Zweck der Prüfung abgeleitet, nicht
   werden abgelehnt. Die Toleranz blieb unverändert.
 - **Mehrere Termine:** Jeder in den 8-K genannte Termin zählt einzeln, damit eine Fehllesung den richtigen nicht verdeckt (FLEX).
 - **Bekannte Lücke (für das Prognose-Universum geschlossen, Abschnitt 11):** Verhältnisse in ADS („0.36 DS Smith ADSs for every share“)
-  liest `verhaeltnis_aus_text` nicht. Die Funktion speist weiter den Anspruch G1 gehaltener Titel.
+  liest `verhaeltnis_aus_text` nicht. Seit Abschnitt 12 dient die Funktion nur noch dem Vergleich.
 
 ## 10. S8-Rest (22.12.2026)
 
@@ -359,8 +359,7 @@ gerechnet. Die Toleranz ist deshalb aus dem Zweck der Prüfung abgeleitet, nicht
 
 Code `betrieb/abspaltung_text.py`, Vergleich und FLEX-Befund in `docs/berichte/2026-12-22_abspaltungen_texterkennung.md`.
 
-- **Geltung:** sofort für das Prognose-Universum. Für gehaltene Titel, Vorwarnung (S5), Regel 5 und den vorläufigen Anspruch (G1) erst nach
-  Jakobs Freigabe. Bis dahin stehen die neuen Werte in einem eigenen Feld (`erweitert`), das diese Stellen nicht lesen.
+- **Geltung:** zuerst nur für das Prognose-Universum, seit der Freigabe vom 22.12.2026 auch für Vorwarnung und Anspruch (Abschnitt 12).
 - **Neu lesbar:** ADS, Ordinary Shares, Bruchteile einer Aktie („one-third (1/3) of one share“). Nennt eine Abspaltung ADS und Stammaktien,
   gelten die ADS; umgerechnet wird nicht.
 - **Kürzel per Erscheinen** (Nasdaq, fünf Buchstaben mit V am Ende, z. B. AXMVV) zählen nicht.
@@ -380,7 +379,8 @@ nur den Termin und bleibt gleich.
 
 - **Verhältnis und Kurs müssen dieselbe Einheit haben:** ADS-Verhältnis nur mit ADS-Kurs, Stammaktien-Verhältnis nur mit
   Stammaktien-Kurs.
-  - Nennt eine Meldung zur Abspaltung ADS oder ADR, ist der US-Kurs der Tochter ein ADS-Kurs; sonst ein Stammaktien-Kurs.
+  - Nennt eine Meldung zur Abspaltung ADS oder American Depositary Receipts, ist der US-Kurs der Tochter ein ADS-Kurs; sonst ein
+    Stammaktien-Kurs. Die Abkürzung „ADR“ allein zählt nicht, bei Hotels heißt sie „average daily rate“ (WYN 2018).
     DS Smith ist unter demselben Kürzel in New York (ADS) und London (Stammaktien) notiert, das Kürzel allein reicht also nicht.
   - Der Kurs muss in USD notieren.
 - **Passt das nicht eindeutig:** kein Anspruch, nur Meldung. Dasselbe gilt im Prognose-Universum: kein Eintrag.

@@ -1,8 +1,6 @@
-"""Erweiterte Texterkennung für Abspaltungen (Jakob 22.12.2026, docs/ABSPALTUNGEN.md, Abschnitt 11): Verhältnis und Kürzel der
-Tochter aus 8-K-Texten, zusätzlich zur alten Erkennung in `abspaltung_anspruch.py`.
-
-**Wirkung nur im Prognose-Universum** (`abspaltung_universum.py`). Gehaltene Titel, vorläufiger Anspruch (G1), Vorwarnung (S5)
-und Regel 5 lesen weiter die alten Felder `verhaeltnis` und `tochter_symbol`; umgestellt wird erst nach Jakobs Freigabe.
+"""Erweiterte Texterkennung für Abspaltungen (Jakob 22.12.2026, docs/ABSPALTUNGEN.md, Abschnitte 11 und 12): Verhältnis und
+Kürzel der Tochter aus den SEC-Meldungen, für Vorwarnung (S5), vorläufigen Anspruch (G1) und Prognose-Universum. Die alte
+Erkennung in `abspaltung_anspruch.py` dient nur noch dem Vergleich (tools/abspaltungen_texterkennung_vergleich.py).
 
 Neu gegenüber der alten Erkennung:
 - **ADS:** „0.36 DS Smith ADSs for every share of …“. Nennt eine Meldung oder ein Ereignis ADS und Stammaktien, gelten die ADS
@@ -13,6 +11,8 @@ Neu gegenüber der alten Erkennung:
   bzw. ohne Anspruch und zählen nicht.
 - **Art des Verhältnisses:** „erwartet“, wenn der Satz bis zum Verhältnis expected, approximately, estimated, anticipated oder
   assumed nennt, sonst „endgültig“; „definitive/final distribution ratio“ im Satz ist immer endgültig.
+- **Einheit des Kurses:** Nennt eine Meldung ADS oder American Depositary Receipts, ist der US-Kurs der Tochter ein ADS-Kurs, sonst ein Stammaktien-Kurs.
+  Verhältnis und Kurs müssen dieselbe Einheit haben (`einheit_passt`), sonst kein Anspruch und kein Eintrag.
 """
 from __future__ import annotations
 
@@ -37,6 +37,8 @@ GEGENWERT = re.compile(r"\brepresent(?:s|ing)?\s+$", re.I)           # „each A
 SATZANFANG = re.compile(r"(?<!\bInc)(?<!\bCorp)(?<!\bCo)(?<!\bLtd)(?<!\bBros)(?<!\bNo)(?<!\bp\.m)(?<!\ba\.m)(?<!\bDec)(?<!\bJan)[.;]\s+(?=[A-Z])")
 IST_ERWARTET = re.compile(r"\bexpect(?:s|ed)?\b|\bapproximately\b|\bestimated?\b|\banticipate[sd]?\b|\bassum(?:ed|ing)\b", re.I)
 IST_ENDGUELTIG = re.compile(r"\b(?:definitive|final)\s+(?:distribution\s+)?ratios?\b", re.I)
+# „ADR“ allein zählt nicht: bei Hotels die „average daily rate“ (WYN 2018)
+NENNT_ADS = re.compile(r"\bADSs?\b|\bAmerican\s+Deposit[ao]ry\s+(?:Shares?|Receipts?)\b", re.I)
 PER_ERSCHEINEN = re.compile(r"^[A-Z]{4}V$")
 
 
@@ -90,6 +92,28 @@ def symbol(text: str, mutter: str) -> str | None:
 
 
 def angaben(text: str, mutter: str) -> dict:
-    """Zusatzfelder einer Meldung: geltendes Verhältnis der Meldung {wert, einheit, art} oder None, und Kürzel der Tochter."""
-    v = verhaeltnisse(text)
-    return {"verhaeltnis": auswaehlen(v)[0], "tochter_symbol": symbol(text, mutter)}
+    """Felder einer Meldung: geltendes Verhältnis mit Einheit und Art (sonst None), Kürzel der Tochter und Einheit ihres US-Kurses."""
+    v = auswaehlen(verhaeltnisse(text))[0] or {}
+    return {"verhaeltnis": v.get("wert"), "verhaeltnis_einheit": v.get("einheit"), "verhaeltnis_art": v.get("art"),
+            "tochter_symbol": symbol(text, mutter), "kurs_einheit": ADS if NENNT_ADS.search(_text(text)) else AKTIE}
+
+
+def zusammenfassen(eintraege: list[dict]) -> dict:
+    """Angaben aller Meldungen zu einer Abspaltung: {verhaeltnis, erwartet} je {wert, einheit, art, quelle} oder None,
+    `symbole` (Menge) und `kurs_einheit` (ADS, sobald eine Meldung ADS nennt; None ohne jede Angabe, z. B. alte Einträge)."""
+    v = [{"wert": float(e["verhaeltnis"]), "einheit": e.get("verhaeltnis_einheit"), "art": e.get("verhaeltnis_art") or ERWARTET,
+          "quelle": f"{e['schluessel']} vom {e['filed']}"} for e in eintraege if e.get("verhaeltnis")]
+    gilt, erwartet = auswaehlen(v)
+    einheiten = {e["kurs_einheit"] for e in eintraege if e.get("kurs_einheit")}
+    return {"verhaeltnis": gilt, "erwartet": erwartet, "genannt": sorted({x["wert"] for x in v}),
+            "symbole": {e["tochter_symbol"] for e in eintraege if e.get("tochter_symbol")},
+            "kurs_einheit": ADS if ADS in einheiten else AKTIE if einheiten else None}
+
+
+def einheit_passt(verhaeltnis: dict | None, kurs_einheit: str | None) -> bool:
+    """ADS-Verhältnis nur mit ADS-Kurs, Stammaktien-Verhältnis nur mit Stammaktien-Kurs; Unbekanntes passt nie."""
+    return bool(verhaeltnis) and verhaeltnis.get("einheit") in (ADS, AKTIE) and verhaeltnis["einheit"] == kurs_einheit
+
+
+def einheit_text(verhaeltnis: dict, kurs_einheit: str | None) -> str:
+    return f"Verhältnis in {verhaeltnis.get('einheit') or 'unbekannter Einheit'}, Kurs der Tochter in {kurs_einheit or 'unbekannter Einheit'}"
