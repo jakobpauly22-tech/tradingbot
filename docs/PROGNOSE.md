@@ -465,3 +465,8 @@ Renditen, Merkmale oder Labels berechnet; die Reservierung 2012–2016 (Nachtrag
 - **Bestätigen:** Jakob übernimmt den Eintrag in die Konfiguration und committet. Der nächste Tageslauf hängt dann
   „übernommen“ an die Datendatei, und der Eintrag verschwindet aus der Liste des Quartals-Reviews.
 - Alles andere aus Nachtrag (5) gilt unverändert: Kursfaktor, Datum, keine Doppel, nur gehaltene Titel.
+
+**Nachtrag 22.12.2026 (Jakob), ungeprüfte Abspaltungen aus SEC-Meldungen:** Für nicht gehaltene Titel legt der wöchentliche SEC-Lauf
+ungeprüfte Einträge an (`quelle_art: sec`; Regeln in `docs/ABSPALTUNGEN.md`, Abschnitt 9). Kommt später ein Flex-Beleg, gilt der
+Flex-Eintrag; der SEC-Eintrag bleibt stehen und bekommt den Vermerk „ersetzt“. Ohne belegten Kursfaktor gibt es keinen Eintrag, der
+Quartals-Review listet das Ereignis dann als Information.

@@ -348,6 +348,7 @@ class Review:
     grund: str = ERSTE_FASSUNG
     hinweise: list[str] = field(default_factory=list)
     pruefliste: list[dict] = field(default_factory=list)   # PROGNOSE.md Nachtrag 21.12.2026 (5): ungeprüfte Abspaltungen
+    nicht_eingetragen: list[dict] = field(default_factory=list)   # Abspaltungen nicht gehaltener Titel ohne Eintrag (22.12.2026)
 
 
 # --- Tage aus den Quellen (Q1) ----------------------------------------------------------------------------------------
@@ -1304,12 +1305,18 @@ def review_md(r: Review) -> str:
           "vor dem Review Q2/2027 festgelegt.", ""]
     if r.pruefliste:
         z += ["## Zur Bestätigung durch Jakob (nicht gewertet)", "",
-              "Abspaltungen, die der Tageslauf aus dem Flex-Beleg als ungeprüft erfasst hat (daten/betrieb/prognose/"
+              "Abspaltungen, die der Tageslauf aus dem Flex-Beleg oder der SEC-Lauf aus 8-K-Meldungen (nicht gehaltene Titel, "
+              "docs/ABSPALTUNGEN.md, Abschnitt 9) als ungeprüft erfasst hat (daten/betrieb/prognose/"
               "abspaltungen_ungeprueft.jsonl; docs/PROGNOSE.md, Nachtrag 21.12.2026 (5) mit Zusatz). Die Labels nutzen sie "
               "schon; bestätigen = Eintrag in config/prognose_vorwaerts.yaml übernehmen und committen.", "",
               "| Mutter | CIK | Ex-Tag | Kursfaktor | Quelle |", "| --- | --- | --- | --- | --- |"]
         z += [f"| {x.get('ticker')} | {x.get('firma')} | {x.get('datum')} | {float(x.get('kursfaktor')):.6f} | {x.get('quelle', '')} |"
               for x in r.pruefliste] + [""]
+    if r.nicht_eingetragen:
+        z += ["## Abspaltungen nicht gehaltener Titel ohne Eintrag (nur Information)", "",
+              "Der SEC-Lauf fand eine Ankündigung, aber keinen belegten Kursfaktor. Die Labels kennen diese Ereignisse nicht.", "",
+              "| Mutter | Verteilungstag | Grund |", "| --- | --- | --- |"]
+        z += [f"| {x.get('symbol')} | {x.get('termin')} | {x.get('grund', '')} |" for x in r.nicht_eingetragen] + [""]
     return "\n".join(z) + "\n"
 
 
@@ -1460,13 +1467,22 @@ def konfiguration() -> dict:
     backtest = lade_konfiguration("backtest")
     return {"betrieb": lade_konfiguration("betrieb"), "etfs": [e["ticker"] for e in lade_konfiguration("technik")["universum"]["etfs"]],
             "kosten": Kostenmodell.aus_konfig(backtest), "tresor_ab": pd.Timestamp(str(backtest["tresor"]["gesperrt_ab"])).date(),
-            "abspaltungen_ungeprueft": _ungepruefte()}
+            "abspaltungen_ungeprueft": _ungepruefte(), "abspaltungen_nicht_eingetragen": _nicht_eingetragene()}
 
 
 def _ungepruefte() -> list[dict]:
     from tradingbot.betrieb.prognose_vorwaerts import ungepruefte_abspaltungen
 
     return ungepruefte_abspaltungen()
+
+
+def _nicht_eingetragene() -> list[dict]:
+    from tradingbot.betrieb.abspaltung_universum import nicht_eingetragen
+
+    try:
+        return nicht_eingetragen()
+    except (OSError, ValueError, KeyError):                  # nur Information: darf den Review nicht verhindern
+        return []
 
 
 def erster_nyse_tag(q: Quartal) -> date:
@@ -1540,6 +1556,7 @@ def erstellen(q: Quartal, journal_datei: Path, jetzt: datetime, *, fassung: int 
     r.fassung, r.grund = fassung, grund
     try:                                                     # Nachtrag 21.12.2026 (5): nur Liste, keine Kennzahl
         r.pruefliste = list(k.get("abspaltungen_ungeprueft") or [])
+        r.nicht_eingetragen = list(k.get("abspaltungen_nicht_eingetragen") or [])
     except Exception as f:  # noqa: BLE001
         r.hinweise.append(f"Prüfliste Abspaltungen nicht lesbar ({type(f).__name__}: {f})")
     ziel = schreiben(r, ordner or ablageordner(q), schreibschutz=aktive_schicht() is None)

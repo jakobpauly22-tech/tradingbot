@@ -335,6 +335,18 @@ gerechnet. Die Toleranz ist deshalb aus dem Zweck der Prüfung abgeleitet, nicht
 - **Nicht gehaltene Titel:** keine Stopps, kein Telegram. Meldungen nur gesammelt im SEC-Protokoll und im Quartals-Review.
 - **Fehler** in dieser Erweiterung brechen weder den SEC-Lauf noch die bisherige Vorwarnung ab.
 
+**Umgesetzt 22.12.2026** (`betrieb/abspaltung_universum.py`, `tools/sec_aktualisieren.py`), Regeln und Toleranz wie oben festgelegt:
+
+- **Kursquelle:** Tiingo `close` für Mutter, Tochter und SPY. Yahoo rechnet nach einem Ereignis die Historie um (CTVA, HON), bei IP
+  aber nicht; Yahoo liefert deshalb nur den Tag des Ereignisses. Je Ereignis drei Tiingo-Abrufe, kein Warten am Limit.
+- **Top 40 ohne Bestand:** Die 8-K aus S5 werden ohne neuen Abruf mitbewertet. Gehaltene Titel kommen nur über Flex.
+- **Warten:** Fehlen Kurse oder das Verhältnis, bleibt das Ereignis bis 30 Tage nach dem Verteilungstag offen, danach „nicht eingetragen“.
+- **Probe mit drei bekannten Fällen** (Bericht `docs/berichte/2026-12-22_abspaltungen_universum_probe.md`): CTVA besteht, HON und IP
+  werden abgelehnt. Die Toleranz blieb unverändert.
+- **Mehrere Termine:** Jeder in den 8-K genannte Termin zählt einzeln, damit eine Fehllesung den richtigen nicht verdeckt (FLEX).
+- **Bekannte Lücke:** Verhältnisse in ADS („0.36 DS Smith ADSs for every share“) liest `verhaeltnis_aus_text` nicht. Die Funktion
+  speist auch den Anspruch G1 gehaltener Titel; eine Erweiterung braucht Jakobs Freigabe. Bis dahin nur Meldung.
+
 ## 10. S8-Rest (22.12.2026)
 
 - **S5 scharf:** Läufe am 15. und 19.12.2026 erfolgreich, 51 Ziele, 0 Fehler, 0 Treffer.

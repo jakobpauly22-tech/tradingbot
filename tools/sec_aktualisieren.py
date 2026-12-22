@@ -235,6 +235,17 @@ def _vorwarnung(client) -> list:
     return vorwarnung
 
 
+def _universum_abspaltungen(client, universum) -> list:
+    """Abspaltungen nicht gehaltener Titel (S5-Erweiterung, Jakob 22.12.2026): nur Protokollzeilen, kein Telegram; ein
+    Fehler ändert weder die SEC-Daten noch die Vorwarnung."""
+    try:
+        from tradingbot.betrieb import abspaltung_universum
+
+        return abspaltung_universum.lauf(client, universum)
+    except Exception as f:  # noqa: BLE001
+        return [f"Abspaltungen im Prognose-Universum nicht geprüft ({type(f).__name__}: {str(f)[:200]})"]
+
+
 def _ergaenzung(stand: dict, ciks, universum, client, je_cik: dict) -> dict:
     """SEC-Ergänzung (Schritte 7–9) nach STAND.json; wirft nie (Fehler → Block mit Sofortmeldung)."""
     from tradingbot.betrieb import secergaenzung_lauf as sel
@@ -321,7 +332,9 @@ def _lauf(probe: bool, offline: bool = False, instanzen_aus=None) -> int:
                 if offline:
                     vorwarnung = ["Probe offline: Vorwarnung Abspaltung ausgelassen (braucht Netz)"]
                 else:
-                    vorwarnung = _vorwarnung(SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(days=1)))
+                    client_woche = SecClient(sitzung=sitzung, drossel=drossel, max_alter=timedelta(days=1))
+                    vorwarnung = _vorwarnung(client_woche)
+                    vorwarnung += _universum_abspaltungen(client_woche, universum)
         except LaufGesperrt as f:
             print(f"GESPERRT – {f}")
             return 3

@@ -225,10 +225,18 @@ def _gleich(a: dict, b: dict) -> bool:
 
 
 def offene_ungepruefte(saetze: list[dict]) -> list[dict]:
-    """Einträge der Datendatei ohne späteren Vermerk „übernommen“."""
+    """Einträge der Datendatei ohne späteren Vermerk „übernommen“. Ein Vermerk „ersetzt“ (Flex-Beleg kam nach dem Eintrag aus
+    SEC-Meldungen, Jakob 22.12.2026) blendet nur den SEC-Eintrag aus, nie den Flex-Eintrag."""
     eintraege = [s for s in saetze if s.get("art") == "eintrag"]
     uebernommen = [s for s in saetze if s.get("art") == "übernommen"]
-    return [e for e in eintraege if not any(_gleich(e, u) for u in uebernommen)]
+    ersetzt = [s for s in saetze if s.get("art") == "ersetzt"]
+    return [e for e in eintraege if not any(_gleich(e, u) for u in uebernommen)
+            and not (_ist_sec(e) and any(_gleich(e, x) for x in ersetzt))]
+
+
+def _ist_sec(e: dict) -> bool:
+    """Quelle SEC-Meldung (betrieb/abspaltung_universum.py); Einträge ohne `quelle_art` stammen aus Flex."""
+    return e.get("quelle_art", "flex") == "sec"
 
 
 def _cik_standard(ticker: str) -> int | None:
@@ -270,7 +278,8 @@ def abspaltungen_aus_flex(journal, *, datei: Path | None = None, schreibdatei: P
             neu.append({"art": "übernommen", "ticker": e["ticker"], "datum": e["datum"], "erfasst": jetzt_text})
             meldungen.append(f"Prognose-Abspaltungen: {e['ticker']} Ex-Tag {e['datum']} in {KONFIG_DATEI} übernommen – in der "
                              "Datendatei als „übernommen“ vermerkt")
-    alle = [s for s in saetze if s.get("art") == "eintrag"]
+    alle = [s for s in saetze if s.get("art") == "eintrag" and not _ist_sec(s)]
+    aus_sec = [e for e in offene_ungepruefte(saetze) if _ist_sec(e)]
     for beleg, e in sorted((journal.zustand(km.ABSPALTUNGEN) or {}).items()):
         if not isinstance(e, dict) or "anteil_tochter" not in e or not e.get("mutter") or not e.get("kurstag"):
             continue
@@ -284,11 +293,15 @@ def abspaltungen_aus_flex(journal, *, datei: Path | None = None, schreibdatei: P
             meldungen.append(f"Prognose-Abspaltungen: {e['mutter']} ({beleg}) nicht erfasst – "
                              + ("CIK unbekannt" if firma is None else f"Kursfaktor {f:.6f} nicht > 1") + "; bitte von Hand")
             continue
-        neu.append({"art": "eintrag", "firma": int(firma), **kandidat, "kursfaktor": round(f, 6), "erfasst": jetzt_text,
+        neu.append({"art": "eintrag", "quelle_art": "flex", "firma": int(firma), **kandidat, "kursfaktor": round(f, 6), "erfasst": jetzt_text,
                     "quelle": f"Flex {beleg}, gebucht {str(e.get('gebucht', ''))[:10]}, {e['mutter']} {c_m:.2f} + {r:g} × "
                               f"{e.get('tochter')} {c_t:.2f}"})
         meldungen.append(f"Prognose-Abspaltungen: {e['mutter']} Ex-Tag {kandidat['datum']}, Kursfaktor {f:.6f} als ungeprüft "
                          "erfasst (Labels nutzen ihn; Bestätigung im Quartals-Review)")
+        for s in (s for s in aus_sec if _gleich(s, kandidat)):
+            neu.append({"art": "ersetzt", "ticker": s["ticker"], "datum": s["datum"], "erfasst": jetzt_text, "durch": f"Flex {beleg}"})
+            meldungen.append(f"Prognose-Abspaltungen: SEC-Eintrag {s['ticker']} Ex-Tag {s['datum']} (Kursfaktor {s['kursfaktor']:.6f}) "
+                             "durch den Flex-Beleg ersetzt, bleibt in der Datei stehen")
     if neu:
         _ungeprueft_anhaengen(datei, schreibdatei, neu)
     return meldungen
