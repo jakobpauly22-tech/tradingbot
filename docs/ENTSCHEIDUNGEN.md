@@ -13,8 +13,8 @@ Wichtige Entscheidungen, so festgehalten, dass man später prüfen kann, ob die 
   (Claude-Doc; Ablauf im Skill `freigabe-pruefen`). Die Kopie `docs/ROADMAP.md` enthält das Protokoll nicht.
 
 Die Einträge 1 bis 10 wurden am 22.12.2026 rückwirkend aus `docs/` und `git log` angelegt. „Damals nicht festgehalten“
-heißt: In diesen Quellen steht dazu nichts. Erwartungen und Prüftermine, die Jakob später festgelegt hat, sind als
-„nachträglich festgelegt“ gekennzeichnet; „damals nicht festgehalten“ bleibt daneben stehen. War bei der Entscheidung
+heißt: In diesen Quellen steht dazu nichts. Erwartungen und Prüftermine, die Jakob später festgelegt hat, sind mit
+„festgelegt am … (Jakob)“ gekennzeichnet; „damals nicht festgehalten“ bleibt daneben stehen. War bei der Entscheidung
 oder beim Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 
 ## Übersicht
@@ -30,7 +30,7 @@ oder beim Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 | 7 | 18.12.2026 | Datenkorrektur Bewertung, wirksam ab 04.01.2027 | 2027-01-04 | offen |
 | 8 | 21.12.2026 | Prognose V1 nicht nachgebessert; 2012–2016 für Version 2 reserviert | 2030-01-31 (vorläufig) | offen |
 | 9 | 21.12.2026 | Abspaltungen erst ab etwa 5 Pp. am Ex-Tag korrigieren | vor dem Test von Prognose Version 2 | offen |
-| 10 | 22.12.2026 | Whipsaw, Fehlausbruch und Limits nur messen | ab 2027-01-05 | offen |
+| 10 | 22.12.2026 | Whipsaw, Fehlausbruch und Limits nur messen | 2027-07-02 (vorläufig) | offen |
 
 ## 1. Fundamental-Score kein Stockpicker (02.11.2026)
 
@@ -46,6 +46,8 @@ oder beim Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 - **Prüfung:** Wertentwicklung A und B gegen die Benchmarks im Quartals-Review. Termin und Maß für die Entscheidung:
   damals nicht festgehalten.
 - **Prüftermin, nachträglich festgelegt am 22.12.2026 (Jakob):** Review Q4/2027 (vorläufig 2028-01-05).
+- **Rechenregel, festgelegt am 22.12.2026 (Jakob):** Quartalsrenditen Q1 bis Q4/2027 multiplikativ verkettet. Buch A
+  nach Kosten, Gleichgewichtung ohne Kosten; das ist für Buch A etwas streng.
 - **Bei der Entscheidung bekannt:** das Backtest-Ergebnis. Nachtrag aus `docs/berichte/2026-12-18_datenkorrektur_bewertung.md`:
   Mit korrigierter Bewertung besteht (a), das Gesamturteil bleibt verfehlt.
 - **Quelle:** `docs/FUNDAMENTAL.md` („Entscheidungen nach dem ersten Lauf“), Commit c6343ad.
@@ -96,6 +98,8 @@ oder beim Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
   SPYI Kaufen und Halten.
 - **Prüfung:** Buch regime gegen SPYI.DE im Quartals-Review. Termin und Maß: damals nicht festgehalten.
 - **Prüftermin, nachträglich festgelegt am 22.12.2026 (Jakob):** Review Q4/2027 (vorläufig 2028-01-05).
+- **Rechenregel, festgelegt am 22.12.2026 (Jakob):** Sharpe Ratio aus Tagesrenditen in EUR, vom Messbeginn des
+  Schattenbuchs bis 31.12.2027, dieselben Tage für Buch und SPYI, risikofreier Zins ECBDFR, mit Wurzel 252 annualisiert.
 - **Bei der Entscheidung bekannt:** das Backtest-Ergebnis.
 - **Quelle:** `docs/REGIME.md`, Abschnitt 7e, Commit f783269.
 - **Auswertung:** –
@@ -186,6 +190,10 @@ oder beim Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 - **Erwartung:** damals nicht festgehalten. Vergleichswert ist die Häufigkeit in den Referenz-Backtests.
 - **Prüfung:** Quartals-Review ab 05.01.2027, Abschnitt „Ausführung und Whipsaw“; bei weniger als 10 Fällen „zu wenige
   Fälle“.
+- **Erwartung, festgelegt am 22.12.2026 (Jakob):** Seit Messbeginn sind bei crossover höchstens 40 % der Ausstiege
+  Whipsaws, bei momentum höchstens 60 % (Stand 18.12.2026: 50 % und 67 %; Backtest: 26 % und 46 %).
+- **Prüftermin, festgelegt am 22.12.2026 (Jakob):** Review Q2/2027 (vorläufig 2027-07-02). Unter 10 Ausstiegen je Buch
+  bleibt der Eintrag offen und wird ein Quartal später geprüft.
 - **Quelle:** `docs/BETRIEB.md` (Nachtrag 22.12.2026), Commit 09d29ce.
 - **Auswertung:** –
 
