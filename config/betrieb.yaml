@@ -55,7 +55,7 @@ buecher:
     freigabe: sammel
     senden_freigeschaltet: true           # 04.11.2026: freigeschaltet (Jakob; Fundamental nach Fertigstellung von Nachkauf und Limit-On-Open)
   regime:
-    # Schattenbuch der Makro-/Regime-Engine (Jakob 15.11.2026, docs/REGIME.md Abschnitt 9): V1 genau aus dem
+    # Schattenbuch der Makro-/Regime-Engine (Jakob 15.11.2026, docs/REGIME_BETRIEB.md Abschnitt 9): V1 genau aus dem
     # Festlegungs-Commit b628678, 100 % SPYI.DE oder Kasse zu 0 %, Monatsbewertung mit zwei Monaten Haltepflicht.
     # V1 hat den Backtest nicht bestanden; das Buch beobachtet nur. Keine Signal-Parameter hier (eingefroren im Code).
     art: skalierung

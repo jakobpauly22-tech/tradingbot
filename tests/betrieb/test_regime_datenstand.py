@@ -1,4 +1,4 @@
-"""Befund 4 (Plan freigegeben von Jakob 16.11.2026; docs/REGIME.md, Abschnitt 9c): Datenstand der Makroreihen im Protokoll,
+"""Befund 4 (Plan freigegeben von Jakob 16.11.2026; docs/REGIME_BETRIEB.md, Abschnitt 9c): Datenstand der Makroreihen im Protokoll,
 Neuberechnung mit genau diesem Stand, nachgeholte Bewertung ohne den Vortageswert der Tagesreihen."""
 import pandas as pd
 

@@ -1,4 +1,4 @@
-"""Schattenbuch regime im Betrieb (betrieb/regimebuch.py; docs/REGIME.md, Abschnitt 9): Bewertungstag, Protokoll,
+"""Schattenbuch regime im Betrieb (betrieb/regimebuch.py; docs/REGIME_BETRIEB.md, Abschnitt 9): Bewertungstag, Protokoll,
 Haltepflicht, Nachholen, geänderte Historie, Ausfall der Makrodaten, Orders mit Kauf- und Verkaufslimit, zwei Bücher mit
 SPYI.DE, Festlegung b628678."""
 import hashlib
@@ -330,7 +330,7 @@ def test_datenbefund_sperrt_das_regime_buch(umgebung):
 def test_signale_pruefsumme_festlegung_b628678_mit_betriebsregel_fuer_datenluecken():
     """Git-Blob-Prüfsumme von engines/regime/signale.py (Zeilenenden normalisiert). Stand: Festlegungs-Commit b628678
     (Blob 3d23e5e1…) plus die Betriebsregel für Datenlücken vom 15.11.2026 (`sahm_wert_bei_datenluecke`, Commit 65060e3;
-    docs/REGIME.md, Abschnitt 9b). Wer die Regeln ändert, ändert das Schattenbuch – das darf nicht still geschehen."""
+    docs/REGIME_BETRIEB.md, Abschnitt 9b). Wer die Regeln ändert, ändert das Schattenbuch – das darf nicht still geschehen."""
     inhalt = (PROJEKT_WURZEL / "src/tradingbot/engines/regime/signale.py").read_bytes().replace(b"\r\n", b"\n")
     blob = hashlib.sha1(b"blob %d\x00" % len(inhalt) + inhalt).hexdigest()
     assert blob == "729b88a46a86d05e124d3c0ef3c804037e670661"

@@ -234,7 +234,7 @@ def test_echte_daten_kreditaufschlag_maerz_2020_weitet_sich():
     assert rs.kredit_aus(makro("BAA10Y", pd.Timestamp("2020-03-31")), "2020-03-31") is True
 
 
-# --- Betriebsregel für Datenlücken (15.11.2026, nicht Teil von b628678; docs/REGIME.md, Abschnitt 9b) ---
+# --- Betriebsregel für Datenlücken (15.11.2026, nicht Teil von b628678; docs/REGIME_BETRIEB.md, Abschnitt 9b) ---
 
 def test_lueckenregel_ist_auf_lueckenlosen_daten_exakt_die_alte_formel():
     rng = np.random.default_rng(7)

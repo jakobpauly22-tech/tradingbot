@@ -1,4 +1,4 @@
-r"""Identitätsprüfung der Betriebsregel für Datenlücken (docs/REGIME.md, Abschnitt 9b; Jakob 15.11.2026).
+r"""Identitätsprüfung der Betriebsregel für Datenlücken (docs/REGIME_BETRIEB.md, Abschnitt 9b; Jakob 15.11.2026).
 
 Vergleicht `engines/regime/signale.py` von heute mit dem Stand im Festlegungs-Commit b628678 über den gesamten
 Backtest-Zeitraum (Entwicklungsdaten bis 31.12.2024, Tresor bleibt zu): Signale, Rohzustand und Zustand mit Haltepflicht

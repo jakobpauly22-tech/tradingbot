@@ -1,4 +1,4 @@
-"""Schattenbuch „regime“ im Paper Trading (Jakob 15.11.2026; docs/REGIME.md, Abschnitt 9).
+"""Schattenbuch „regime“ im Paper Trading (Jakob 15.11.2026; docs/REGIME_BETRIEB.md, Abschnitt 9).
 
 V1 genau aus dem Festlegungs-Commit b628678: Signale, Rohzustand und Haltepflicht kommen unverändert aus
 `engines/regime/signale.py` (Prüfsumme im Test). V1 hat den Backtest nicht bestanden; das Buch beobachtet nur und
@@ -11,7 +11,7 @@ begründet nie echte Trades.
   einmal laut gemeldet und nichts übernommen; das Buch läuft weiter.
 - Beim ersten Lauf wird die Vorgeschichte ab der ersten möglichen Bewertung (Kurse ab 2012, wie im Backtest)
   protokolliert und die Position sofort nach dem aktuellen Zustand eingenommen.
-- Datenstand (Befund 4, Jakob 16.11.2026; docs/REGIME.md, Abschnitt 9c): Jeder neue Protokolleintrag hält je Makroreihe
+- Datenstand (Befund 4, Jakob 16.11.2026; docs/REGIME_BETRIEB.md, Abschnitt 9c): Jeder neue Protokolleintrag hält je Makroreihe
   das Datum der letzten verwendeten Beobachtung fest (`datenstand`); eine Neuberechnung sieht für protokollierte Monate
   genau diesen Stand. Eine nachgeholte Bewertung zählt bei den Tagesreihen (Zinskurve, Kreditaufschlag) den Wert vom Vortag
   des Monatsendes nicht mit, sieht also dasselbe wie eine pünktliche (FRED stellt ihn erst am Abend des Folgetags ein).
@@ -131,7 +131,7 @@ def signalwerte(monatsende, schlusskurse: pd.Series, makro) -> dict:
     fenster = kredit.reindex(pd.period_range(periode - (signale.KREDIT_MONATE - 1), periode, freq="M"))
     quote = makro(signale.REIHEN["arbeit"], tag - pd.Timedelta(days=1))
     sahm, luecke = signale.sahm_wert(quote), False
-    if sahm is None:                                         # Betriebsregel für Datenlücken (docs/REGIME.md, Abschnitt 9b)
+    if sahm is None:                                         # Betriebsregel für Datenlücken (docs/REGIME_BETRIEB.md, Abschnitt 9b)
         sahm = signale.sahm_wert_bei_datenluecke(quote)
         luecke = sahm is not None
 
