@@ -307,15 +307,38 @@ Volatilität und die VaR-Kontrolle (Verlust über VaR des Vortags) zählen den T
     Quartals-Review listet sie zur Bestätigung.
 - Kein Einfluss auf Backtests, c3, Prognose V1 oder Quartals-Review.
 
-## 9. Vorgemerkt: S5-Vorwarnung für das gesamte Prognose-Universum (Jakob 21.12.2026, nicht umgesetzt)
+## 9. S5 für das gesamte Prognose-Universum (Plan freigegeben von Jakob 22.12.2026)
 
-- **Ziel:** Abspaltungen nicht gehaltener Titel des Prognose-Universums (Betriebsuniversum, ungefiltert) als ungeprüfte
-  Einträge mit Quelle SEC in `daten/betrieb/prognose/abspaltungen_ungeprueft.jsonl` erfassen. Bisher kommen sie nur
-  aus Flex-Belegen, also nur für gehaltene Titel.
-- **Termin:** 23.12.2026. **Frist:** vor den ersten Labels des Vorwärtsprotokolls am 02.04.2027.
-- **Offen bis zum Plan:**
-  - Abruflast: rund 400 Ziele statt Bestand plus Top 40, SEC höchstens 10 Anfragen je Sekunde.
-  - Kursfaktor ohne Flex-Buchung: aus Verhältnis (8-K) und Schlusskursen am Ex-Tag wie S6.
-  - Kennzeichnung der Quelle „SEC“ gegenüber „Flex“.
-  - Verhalten, wenn später ein Flex-Beleg zum selben Ereignis kommt.
-- Erst Plan, dann Freigabe durch Jakob.
+**Festgelegt vor Code und Probe.** Bekannt war dabei nur die Handrechnung zu IP (Abschnitt 10); CTVA und HON waren noch nicht
+gerechnet. Die Toleranz ist deshalb aus dem Zweck der Prüfung abgeleitet, nicht aus den Fällen.
+
+- **Ziele:** alle Titel des Betriebsuniversums, die S5 noch nicht prüft (nicht im Bestand, nicht in den Top 40). Abruf nur im
+  wöchentlichen SEC-Lauf, nach der bisherigen Vorwarnung, dieselbe Drossel. Eigene Ablage, getrennt von S5.
+- **Erkennung:** 8-K der Mutter mit Abspaltungsbezug, daraus Verhältnis und Kürzel der Tochter (`verhaeltnis_aus_text`,
+  `symbol_aus_text`). Keins oder mehrere: kein Eintrag, nur Meldung.
+- **Ex-Tag (nur hier):** der Tag des Yahoo-Ereignisses (±3 Handelstage um den Verteilungstag), sonst der erste Handelstag der
+  Tochter ab dem Verteilungstag, sonst nur Meldung. Regel 5 (Stopp gehaltener Bücher) bleibt unverändert.
+- **Kursfaktor:** f = (C_M + r · C_T) / C_M aus unbereinigten Schlusskursen am Ex-Tag. Fehlt etwas: kein Eintrag, nur Meldung.
+- **Gegenprobe des Rückgangs (Jakob 22.12.2026):**
+  - Rest e = (C_M,Ex + r · C_T,Ex) / C_M,Vortag − 1 − m, mit m = Tagesrendite von SPY (Beta 1, unbereinigt).
+  - Abgegebener Anteil d = r · C_T,Ex / C_M,Vortag. σ = Standardabweichung der täglichen Rendite der Mutter minus SPY über die
+    60 Handelstage vor dem Ex-Tag (mindestens 40).
+  - **Bestanden, wenn |e| ≤ 3 σ und |e| < d / 2.**
+  - Begründung 3 σ: Mehr als drei übliche Tagesschwankungen erklärt die Aktie selbst selten; dann ist eher ein Kurs, das
+    Verhältnis oder der Tag falsch.
+  - Begründung d / 2: Bei falschem Ex-Tag fehlt der Rückgang ganz, dann ist e ungefähr d. Unter d / 2 liegt der Kurs näher an
+    „heute ex“ als an „heute nicht ex“. Darüber kann die Prüfung den falschen Tag nicht ausschließen.
+  - Folge: Kleine Abspaltungen und unruhige erste Tage fallen öfter durch. Das kostet nur eine Meldung und eine Handprüfung.
+  - Nicht bestanden: kein Eintrag, nur Meldung im SEC-Protokoll. Die Toleranz wird nach der Probe nicht geändert.
+- **Kennzeichnung:** Feld `quelle_art` (`flex` oder `sec`). Kommt später ein Flex-Beleg, wird er angehängt und der SEC-Eintrag
+  als „ersetzt“ vermerkt; nichts wird gelöscht. Labels nutzen dann den Flex-Eintrag.
+- **Nicht gehaltene Titel:** keine Stopps, kein Telegram. Meldungen nur gesammelt im SEC-Protokoll und im Quartals-Review.
+- **Fehler** in dieser Erweiterung brechen weder den SEC-Lauf noch die bisherige Vorwarnung ab.
+
+## 10. S8-Rest (22.12.2026)
+
+- **S5 scharf:** Läufe am 15. und 19.12.2026 erfolgreich, 51 Ziele, 0 Fehler, 0 Treffer.
+- **Top 40 (Festlegung 4):** Ereignisse ab 2025 nur bei CMCSA und J, beide geprüft. Wiederholung am **02.01.2027**.
+- **CTVA 01.10.2026:** nur vermerkt (Jakob 22.12.2026). Faktorabweichung 3,6 %, seit 06.10.2026 nicht mehr im Index.
+- **IP 07.12.2026:** Verhältnis und Tochterkurs belegt, der Rückgang der Mutter passt nicht (Rest +8,5 Prozentpunkte). Kein Eintrag,
+  Einordnung bei Jakob: `docs/berichte/2026-12-22_ip_dssmith_handrechnung.md`.
