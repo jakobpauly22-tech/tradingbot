@@ -225,6 +225,23 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
   Anzeige. Danach entscheidet Jakob anhand der Werte, ob und welche davon melden. Das Datum des ersten Laufs wird hier
   eingetragen. **Erster echter Lauf: 01.12.2026** (Anzeigephase bis 29.12.2026, danach Entscheidung Jakob).
 
+- **Umsetzung (Schritt 5, 22.12.2026, Plan freigegeben von Jakob 22.12.2026):** `risiko/schwellen.py`, Grenzen in
+  `config/risiko_uebersicht.yaml` (`schwellen`, `drift`).
+  - Ausgewertet je Buch und je Gesamtblock; Blöcke haben keine Rolle und bekommen keine rollenabhängige Schwelle (VaR
+    10 Tage, Einzelaktie). Gleichheit mit der Grenze gilt als „unter“. Stress: schlechtester maximaler Drawdown über die
+    Szenarien, die nicht „nicht aussagekräftig“ oder „nicht berechenbar“ sind. Ist der VaR nicht berechenbar, sind
+    Ersatzanteil und VaR-Schwelle „nicht anwendbar“.
+  - Ablage: Zeilen `schwelle:<name>` in `uebersicht.parquet` (1 über, 0 unter, leer nicht anwendbar; Text mit Messwert und
+    Grenze). Schlägt die ganze Übersicht fehl, steht für den Tag die Zeile `uebersicht_fehler` (Buch „alle“).
+  - Telegram (Entscheidung Jakob 22.12.2026: wie oben festgelegt): `VaR nicht berechenbar` und `Ersatzanteil > 25 %` von
+    Anfang an, nur für Bücher, als Zeile in der Kurzfassung, nur beim Wechsel gegenüber dem letzten abgelegten Stand (ein
+    früherer Lauf am selben Tag zählt, damit ein zweiter Lauf nicht doppelt meldet). Für Tage vor Schritt 5 wird der Stand
+    aus `var_status` und `var_ersatz_anteil` gelesen. Ein Fehler der ganzen Übersicht meldet „VaR nicht berechenbar“
+    einmal. Texte ohne Eurobeträge. Alle übrigen Schwellen bis zur Entscheidung am 29.12.2026 nur Anzeige
+    (`schwellen.telegram`).
+  - Oberfläche: je Buchkarte Zeilen Risiko (VaR/ES), Klumpen, Stress, VaR-Kontrolle (seit dem ersten Lauf) und
+    „Hinweis“ für überschrittene Schwellen; Karte „Risiko gesamt“ mit den Blöcken real und Skalierung, nie zusammengezählt.
+
 ## 9. Einbindung, Ablage und Daten
 
 - **Tageslauf:** letzter Schritt, nachdem die Vorschläge gespeichert sind; in `try/except`, ein Fehler erzeugt nur eine

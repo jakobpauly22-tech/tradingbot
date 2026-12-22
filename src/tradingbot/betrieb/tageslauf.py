@@ -56,6 +56,8 @@ class Laufergebnis:
     dauer: dict[str, float] = field(default_factory=dict)             # Sekunden je Abschnitt (Zeitmessung, nur Anzeige, 17.11.2026)
     briefing: list[str] = field(default_factory=list)                 # Zeilen zum Briefing-Archiv (Kurzfassung, nie Sofortmeldung, 30.11.2026)
     risiko: list[str] = field(default_factory=list)                   # Risiko-Übersicht: nur Bericht, nie Kurzfassung/Telegram (Schritt 4)
+    risiko_anzeige: dict = field(default_factory=dict)                # Risiko-Übersicht für die Oberfläche (Schritt 5): je Buch und gesamt
+    risiko_telegram: list[str] = field(default_factory=list)          # Schwellen mit Telegram beim Wechsel unter → über (Schritt 5, Abschnitt 8)
     prognose: list[str] = field(default_factory=list)                 # Prognose-Schnappschuss (Schritt S): Zeile für die Kurzfassung
     quartalsreview: list[str] = field(default_factory=list)           # Quartals-Review (Q7): Zeile für Kurzfassung und Telegram
     sec_ergaenzung: list[str] = field(default_factory=list)           # SEC-Ergänzung (Lücke A2, Schritt 8): Kurzfassung und Protokoll
@@ -1183,13 +1185,14 @@ def _risiko_uebersicht(risiko_uebersicht, journal, erg: Laufergebnis, tag, uhr) 
         erg.risiko = list(risiko_uebersicht(journal, erg, tag))
     except Exception as f:  # noqa: BLE001 – die Übersicht darf den Lauf nie abbrechen (Abschnitt 9)
         erg.risiko = [f"Risiko-Übersicht nicht berechenbar ({type(f).__name__}: {f}) – Tageslauf läuft weiter"]
+        erg.risiko_anzeige = {"fehler": f"nicht berechenbar ({type(f).__name__}: {f})"}
 
 
 def risiko_uebersicht_betrieb(journal, erg: Laufergebnis, tag) -> list[str]:
     """Berechnung mit den Kursen und Devisenkursen des Laufs, Ablage in daten/betrieb/risiko (Probe: Schicht)."""
     from tradingbot.betrieb.speicher import betriebspfad
     from tradingbot.konfiguration import lade_konfiguration
-    from tradingbot.risiko import uebersicht, var as rv
+    from tradingbot.risiko import schwellen, uebersicht, var as rv
     from tradingbot.risiko.zuordnung import SecStammdaten, zuordnen
 
     konfig = lade_konfiguration("risiko_uebersicht")
@@ -1202,10 +1205,25 @@ def risiko_uebersicht_betrieb(journal, erg: Laufergebnis, tag) -> list[str]:
             zuordnungen[t] = zuordnen(t, etfs=konfig["etfs"], kontrakte=kontrakte, sec=sec)
         return zuordnungen[t]
     ordner = betriebspfad() / "risiko"                    # Ordner erst beim Schreiben (Probe: nur in der Schicht)
-    u = uebersicht.berechnen(journal, erg.kurse_eur, erg.fx, tag, betrieb=lade_konfiguration("betrieb"), konfig=konfig,
-                             zuordnen=zuo, kurse=rv.cache_kurse(), vorige=uebersicht.lesen(ordner / "uebersicht.parquet"))
-    uebersicht.ablegen(u, ordner)
-    return uebersicht.berichtszeilen(u)
+    ablage = uebersicht.lesen(ordner / "uebersicht.parquet")
+    vorher = schwellen.vorheriger_stand(ablage, tag)
+    aktiv = konfig["schwellen"].get("telegram") or []
+    try:
+        u = uebersicht.berechnen(journal, erg.kurse_eur, erg.fx, tag, betrieb=lade_konfiguration("betrieb"), konfig=konfig,
+                                 zuordnen=zuo, kurse=rv.cache_kurse(), vorige=ablage)
+        befunde = schwellen.auswerten(u, konfig)
+        erg.risiko_telegram = schwellen.telegram(befunde, vorher, aktiv)
+        uebersicht.ablegen(u, ordner, zusatz=schwellen.zeilen(befunde, u.stichtag))
+    except Exception as f:                                # Abschnitt 9: Telegram „VaR nicht berechenbar“ (nur beim Wechsel)
+        erg.risiko_telegram = schwellen.fehler_telegram(vorher, aktiv, f)
+        try:
+            from tradingbot.risiko.stress import speichern
+            speichern(schwellen.fehler_zeilen(tag, f), ordner / "uebersicht.parquet")
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    erg.risiko_anzeige = schwellen.anzeige(u, befunde, uebersicht.lesen(ordner / "uebersicht.parquet"), aktiv)
+    return uebersicht.berichtszeilen(u) + schwellen.berichtszeilen(befunde, erg.risiko_telegram)
 
 
 def _regimebuch(journal, b: dict, tag, xetra, kurse_laden, k_real: dict, regime_daten, gest: dict, pruefen, werte_buch: dict, fx, aufschlag: float,

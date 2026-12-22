@@ -185,6 +185,7 @@ class BuchKarte:
     offene: list[dict] = field(default_factory=list)
     technik: bool = False           # Satellite-Buch (Stop-Spalte)
     zusatz: list[tuple[str, str]] = field(default_factory=list)   # weitere Zeilen (Buch regime: Zustand, Signale, Haltepflicht)
+    risiko: list[tuple[str, str]] = field(default_factory=list)   # Risiko-Übersicht (Schritt 5, nur Anzeige)
 
 
 def einzahlungen(journal, buch: str) -> pd.Series:
@@ -302,8 +303,25 @@ def buchuebersicht(journal, betrieb: dict, erg) -> list[BuchKarte]:
             None if letzter is None else letzter["wert"], None if letzter is None else letzter["wert_modell"],
             None if letzter is None else letzter["tag"], kasse, reserviert,
             rendite_seit_messbeginn(werte, einz), None if bis is None else rendite_spyi(erg.spyi, einz, bis), positionen, offene,
-            technik, regime_zeilen(journal, buch, erg)))
+            technik, regime_zeilen(journal, buch, erg), risiko_zeilen(erg, buch)))
     return karten
+
+
+def risiko_zeilen(erg, buch: str) -> list[tuple[str, str]]:
+    """Risiko-Übersicht je Buch (docs/RISIKO_UEBERSICHT.md, Schritt 5): VaR/ES, Klumpen, Stress, VaR-Kontrolle und
+    überschrittene Schwellen. Nur Anzeige; ohne Übersicht im Lauf (Probe ohne Betriebsmodus) keine Zeilen."""
+    r = getattr(erg, "risiko_anzeige", None) or {}
+    if "fehler" in r:
+        return [("Risiko", f"Risiko-Übersicht {r['fehler']}")]
+    return list(r.get("buecher", {}).get(buch, []))
+
+
+def risiko_gesamt(erg) -> tuple[str | None, list[tuple[str, str]]]:
+    """Karte „Risiko gesamt“: Blöcke real und Skalierungsbücher, getrennt und nie zusammengezählt."""
+    r = getattr(erg, "risiko_anzeige", None) or {}
+    if "fehler" in r:
+        return None, [("Risiko", f"Risiko-Übersicht {r['fehler']}")]
+    return r.get("stichtag"), list(r.get("gesamt", []))
 
 
 def regime_zeilen(journal, buch: str, erg) -> list[tuple[str, str]]:

@@ -205,6 +205,11 @@ class Tagesfenster:
             return
         for k in karten:
             self._karte(innen, k)
+        stichtag, gesamt = ansicht.risiko_gesamt(self.erg)
+        if gesamt:                                           # Risiko-Übersicht Schritt 5 (nur Anzeige)
+            rahmen = ttk.LabelFrame(innen, text=f"Risiko gesamt (Stichtag {stichtag or '–'}; real und Skalierung nie zusammengezählt)", padding=6)
+            rahmen.pack(fill="x", pady=4)
+            self._risiko_zeilen(rahmen, gesamt)
 
     def _karte(self, innen, k: ansicht.BuchKarte):
         rahmen = ttk.LabelFrame(innen, text=f"{k.buch}  ({k.art}, Budget {k.budget:,.0f} €)", padding=6)
@@ -236,6 +241,7 @@ class Tagesfenster:
             farbe = {"Achtung": "#c62828", "Hinweis": "#555555"}.get(name, "#222222")
             ttk.Label(z, text=text, wraplength=900, justify="left", foreground=farbe).pack(side="left")
         self.zusatz_zeilen[k.buch] = list(k.zusatz)
+        self._risiko_zeilen(rahmen, k.risiko)
         self._stopp_zeile(rahmen, k.buch)
         # Positionen (einklappbar, Jakob 10.11.2026)
         kopf = ttk.Frame(rahmen)
@@ -278,6 +284,15 @@ class Tagesfenster:
                 o.insert("", "end", values=(z["order_id"], z["art"], z["ticker"], z["stueck"],
                                             "ohne" if z["limit"] is None else f"{z['limit']:,.2f} {z['waehrung']}", z["status"]))
             o.pack(fill="x")
+
+    def _risiko_zeilen(self, rahmen, zeilen: list[tuple[str, str]]):
+        """Risiko-Übersicht (Schritt 5): Hinweise auf überschrittene Schwellen orange, sonst grau; ohne jede Wirkung."""
+        for name, text in zeilen:
+            z = ttk.Frame(rahmen)
+            z.pack(fill="x")
+            ttk.Label(z, text=f"{name}:", width=12, font=("Segoe UI", 9, "bold")).pack(side="left")
+            ttk.Label(z, text=text, wraplength=900, justify="left",
+                      foreground="#b26a00" if name == "Hinweis" else "#444444").pack(side="left")
 
     def _stopp_zeile(self, rahmen, buch: str):
         """Stopp je Buch (A1, Jakob 12.11.2026): rote Zeile; Quittieren nur, wenn die Abweichung ohne Beleg verschwunden ist."""

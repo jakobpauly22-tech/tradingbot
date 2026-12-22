@@ -200,9 +200,11 @@ def lesen(pfad: Path) -> pd.DataFrame | None:
     return pd.read_parquet(quelle) if quelle.exists() else None
 
 
-def ablegen(u: Uebersicht, ordner: Path) -> tuple[Path, Path]:
-    """Schreibt `uebersicht.parquet` und `stress.parquet` in `ordner` (Betrieb: daten/betrieb/risiko); Probe: Schicht."""
-    return rs.speichern(zeilen(u), Path(ordner) / "uebersicht.parquet"), rs.speichern(stress_zeilen(u), Path(ordner) / "stress.parquet")
+def ablegen(u: Uebersicht, ordner: Path, zusatz: pd.DataFrame | None = None) -> tuple[Path, Path]:
+    """Schreibt `uebersicht.parquet` und `stress.parquet` in `ordner` (Betrieb: daten/betrieb/risiko); Probe: Schicht.
+    `zusatz`: weitere Zeilen desselben Tags (Schwellen, Schritt 5)."""
+    df = zeilen(u) if zusatz is None or zusatz.empty else pd.concat([zeilen(u), zusatz], ignore_index=True)
+    return rs.speichern(df, Path(ordner) / "uebersicht.parquet"), rs.speichern(stress_zeilen(u), Path(ordner) / "stress.parquet")
 
 
 # --- Bericht ----------------------------------------------------------------------------------------------------------

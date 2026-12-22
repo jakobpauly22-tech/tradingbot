@@ -53,3 +53,13 @@ stress:
   # Annahme A8 (Jakob 30.11.2026): fester Hinweis je Titel, wenn er im Szenario mit Ersatz gerechnet wird.
   titel_hinweise:
     EXE: "EXE: Die Aktie vor 2021 (Chesapeake) wurde in der Insolvenz eingezogen, die heutige Reihe beginnt deshalb zu Recht 2021. Der Ersatz IUSA.DE unterzeichnet den Energiesektor 2020 deutlich."
+
+# Abschnitt 8: Schwellen und Meldungen (Schritt 5, Jakob 22.12.2026). Alle Schwellen sind Hinweise ohne jede Wirkung
+# (kein Veto, kein Zwangsverkauf, keine Sperre). Grenzen wie festgelegt am 25.11.2026; nach dem ersten Lauf nicht ändern.
+# Die Drift-Schwellen für Einzelaktien stehen oben unter `drift`, die Ersatz-Schwelle 25 % in risiko/var.py.
+schwellen:
+  var_10_99: {core: 0.15, satellite: 0.10}        # VaR(10 Tage, 99 %) als Anteil am Buchwert
+  stress_mdd: 0.20                                # maximaler Drawdown im Stresstest (A4), aussagekräftige Szenarien
+  # Telegram nur beim Wechsel von „unter“ auf „über“ (je Buch). Von Anfang an melden nur diese beiden (Abschnitt 8,
+  # bestätigt von Jakob 22.12.2026); alle übrigen nur Anzeige bis zur Entscheidung von Jakob am 29.12.2026.
+  telegram: [var_nicht_berechenbar, ersatz_anteil]
