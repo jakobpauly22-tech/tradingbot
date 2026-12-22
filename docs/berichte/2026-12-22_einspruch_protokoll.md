@@ -19,5 +19,5 @@ bewiesen, deshalb die beiden Läufe mit früherem Stand. Die Betriebsdaten blieb
 ## Grenzen
 
 - Der Knopf wurde automatisch in einem unsichtbaren Fenster getestet, nicht von Hand am Bildschirm.
-- `einsprueche.jsonl` ist nicht Teil der Journal-Sicherung.
+- `einsprueche.jsonl` war zunächst nicht Teil der Journal-Sicherung; seit dem Nachtrag vom selben Tag wird sie mitgesichert.
 - Bei Verkäufen ohne Wiedereinstieg zählt der Schlusskurs des 20. Handelstags; bis dahin steht der Fall auf „offen“.

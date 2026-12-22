@@ -659,5 +659,23 @@ class Journal:
         with kopie:
             self.db.backup(kopie)
         kopie.close()
-        self.ereignis("sicherung", f"Kopie nach {ziel.name}")
+        self.ereignis("sicherung", f"Kopie nach {ziel.name}" + self._einsprueche_sichern(ziel))
         return ziel
+
+    def _einsprueche_sichern(self, ziel: Path) -> str:
+        """Einspruch-Protokoll neben dem Journal mitsichern (Jakob 22.12.2026): gleicher Name, Endung `_einsprueche.jsonl`,
+        nach dem Kopieren gegen das Original geprüft. Ein Fehler steht nur im Ereignis und verhindert die Journal-Kopie nie."""
+        from tradingbot.betrieb.einspruch import DATEI
+
+        try:
+            quelle = self.datei.parent / DATEI
+            if not quelle.exists():
+                return ""
+            inhalt = quelle.read_bytes()
+            kopie = ziel.with_name(f"{ziel.stem}_einsprueche.jsonl")
+            kopie.write_bytes(inhalt)
+            if kopie.read_bytes() != inhalt:
+                raise OSError("Kopie stimmt nicht mit dem Original überein")
+            return f", Einsprüche nach {kopie.name}"
+        except Exception as f:  # noqa: BLE001 – die Journal-Sicherung ist schon fertig
+            return f"; Einsprüche NICHT gesichert ({type(f).__name__}: {f})"

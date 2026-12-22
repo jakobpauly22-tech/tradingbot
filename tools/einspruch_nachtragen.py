@@ -53,6 +53,7 @@ def main(argv=None) -> int:
     was.add_argument("--zuruecknehmen", metavar="VORSCHLAG")
     a.add_argument("--grund", choices=GRUENDE)
     a.add_argument("--text", default="")
+    a.add_argument("--vermerk", default="", help="ersetzt den bisherigen Vermerk; der alte Satz bleibt in der Datei")
     arg = a.parse_args(argv)
     jetzt = datetime.now(ZoneInfo("Europe/Berlin"))
     with betriebsmodus("Einspruch-Protokoll (Werkzeug)"):
@@ -66,10 +67,10 @@ def main(argv=None) -> int:
                 v = _zeilen(journal, [arg.vorschlag])
                 if not v:
                     raise ValueError(f"nicht im Journal: {arg.vorschlag}")
-                print(p.eintragen(v[arg.vorschlag], arg.grund, arg.text, jetzt))
+                print(p.eintragen(v[arg.vorschlag], arg.grund, arg.text, jetzt, vermerk=arg.vermerk))
             else:
                 for i, e in p.stand().items():
-                    print(f"{i}: {e['grund']}{' – ' + e['text'] if e['text'] else ''}; {e['zeit'][:16]}"
+                    print(f"{i}: {e['grund']}{' – ' + e['text'] if e['text'] else ''}{' [' + e['vermerk'] + ']' if e['vermerk'] else ''}; {e['zeit'][:16]}"
                           f"{', nachträglich' if e['nachtraeglich'] else ''}{', zurückgenommen (zählt weiter)' if e['zurueckgenommen'] else ''}")
         except ValueError as f:
             print(f"ABGEBROCHEN: {f}")

@@ -298,3 +298,31 @@ def test_altfaelle_einmal_und_nur_nachtraeglich(p, tmp_path):
     s = p.stand()
     assert set(s) == set(w.ALTFAELLE) and all(e["nachtraeglich"] and e["vermerk"] == w.VERMERK_ALT for e in s.values())
     assert all(x.startswith("schon vermerkt") for x in w.altfaelle(p, j, ABEND)) and len(p.saetze()) == 4
+
+
+def test_grund_ergaenzen_haengt_an_und_behaelt_die_gruppe(p):
+    p.eintragen(zeile("a"), es.SONSTIGES, "ohne Grund", MORGEN, vermerk="nachträglich")
+    vorher = p.datei.read_bytes()
+    p.eintragen(zeile("a"), "Kein Verkauf im Rücksetzer", "Jakob", MORGEN, vermerk="nachträglich; Grund nachgetragen")
+    assert p.datei.read_bytes().startswith(vorher) and len(p.saetze()) == 2
+    s = p.stand()["a"]
+    assert (s["grund"], s["vermerk"], s["nachtraeglich"]) == ("Kein Verkauf im Rücksetzer", "nachträglich; Grund nachgetragen", True)
+
+
+# --- Sicherung (Jakob 22.12.2026) ---------------------------------------------------------------------------------------------------
+def test_sicherung_nimmt_die_einsprueche_mit(journal, tmp_path, monkeypatch):  # noqa: F811
+    ordner = tmp_path / "s"
+    ziel = journal.sichern(str(ordner))
+    assert [x.name for x in ordner.iterdir()] == [ziel.name]                                   # ohne Datei: wie bisher
+    q = es.Protokoll(journal.datei.parent / es.DATEI)
+    q.eintragen(zeile("a"), "Kosten", "", ABEND)
+    ziel = journal.sichern(str(ordner))
+    kopie = ordner / f"{ziel.stem}_einsprueche.jsonl"
+    assert kopie.read_bytes() == q.datei.read_bytes() and es.Protokoll(kopie).stand()["a"]["grund"] == "Kosten"
+
+    def voll(self, inhalt):
+        raise OSError("Datenträger voll")
+    monkeypatch.setattr(Path, "write_bytes", voll)
+    ziel = journal.sichern(str(ordner))                                                         # Fehler: Journal-Kopie bleibt
+    assert ziel.exists() and not (ordner / f"{ziel.stem}_einsprueche.jsonl").exists()
+    assert "Einsprüche NICHT gesichert (OSError" in journal.db.execute("SELECT text FROM ereignisse WHERE art='sicherung' ORDER BY rowid DESC").fetchone()[0]

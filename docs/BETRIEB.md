@@ -2133,7 +2133,8 @@ Einspruch gibt es nur den Satz „keine Einsprüche“ und keine Kennzahlen.
 
 **Bedienung:** Reiter „Vorschläge“, Zeile anklicken, im grauen Feld rechts Grund wählen, „Einspruch (nur Protokoll)“. Danach
 normal freigeben. Nachträge und Liste per Konsole: `tools/einspruch_nachtragen.py`. Code: `betrieb/einspruch.py`. Die Datei
-ist nicht Teil der Journal-Sicherung.
+wird seit 22.12.2026 bei jeder Journal-Sicherung mitgesichert (gleicher Name, Endung `_einsprueche.jsonl`, nach dem Kopieren
+geprüft); ein Fehler steht im Ereignis „sicherung“ und hält nichts auf.
 
 ## Prognose-Vorwärtsprotokoll im Tageslauf (Nachtrag 21.12.2026, Jakob)
 
