@@ -2022,6 +2022,66 @@ Abweichungen (Q4), Übersicht (Q5) und Kriterien bleiben unverändert; die neue 
 - **Kurse** nur aus dem Betriebs-Kurscache. Ein Titel ohne Kurs am Anfang oder mit letztem Kurs vor S wird ausgelassen
   und in der Zeile gezählt; nichts wird geschätzt oder nachgeladen.
 
+### Nachtrag 22.12.2026 (Jakob): Ausführung und Whipsaw als Information
+
+Zusatz vor dem ersten Review (Plan und Entscheidungen (c), (d) freigegeben von Jakob 22.12.2026). Reine Messung: keine
+Regeländerung, keine Ampel, keine Schwelle; Kennzahlen (Q2), Benchmarks (Q3), Abweichungen und Perzentile (Q4), Übersicht
+und Kriterien (Q5) bleiben unverändert, die neuen Zeilen gehen in kein Kriterium ein. Neuer Abschnitt im Review
+„Ausführung und Whipsaw (nur Information)“, Zeilen auch in `kennzahlen.csv`. Festgelegt vor der ersten Auswertung; die
+Festlegungen werden nach Sicht eines Ergebnisses nicht geändert.
+
+**Quellen:** Journal (`ausfuehrungen` mit den aus Flex abgeglichenen Gebühren, `vorschlaege`), Betriebs-Kurscache
+(Eröffnung, Tief, Schluss), Trades der Referenzläufe aus Q4. Kein Flex-Abruf, kein Gateway, kein Netz.
+
+**Orders:** Teilausführungen derselben Order (`order_ref`) am selben Tag werden zu einer Order zusammengefasst
+(Stückzahl, mittlerer Preis nach Stück, Gebühren summiert). Bestand je Buch und Titel aus den Ausführungen seit
+Messbeginn. Beträge in Handelswährung (Satellite-ETFs: EUR), Gebühren in EUR (`gebuehr_eur`, angenommene gezählt).
+Handelstage: Xetra für `.DE`, sonst NYSE (`betrieb/kalender.py`); Abstand = Zahl der Handelstage nach dem ersten und bis
+einschließlich des zweiten Ausführungstags.
+
+**W1 Whipsaw (Bücher crossover und momentum):** Ein Verkauf bringt den Bestand eines Titels auf 0 (Ausstieg), und der
+nächste Kauf desselben Titels im selben Buch (Wiedereinstieg) folgt nach höchstens **N = 20 Handelstagen**. Zugeordnet
+wird der Fall dem Tag des Wiedereinstiegs. Kosten je Fall, positiv = Nachteil:
+- Gebühren beider Orders;
+- implizite Kosten: Verkauf Stück · (Eröffnung − Preis), Kauf Stück · (Preis − Eröffnung), Eröffnung des
+  Ausführungstags aus dem Kurscache;
+- verpasste Rendite: Stück des Wiedereinstiegs · (Eröffnung Wiedereinstieg − Eröffnung Ausstieg);
+- Summe auch in bp vom Kurswert des Wiedereinstiegs. Fehlt eine Eröffnung, wird die verpasste Rendite mit den
+  Ausführungspreisen gerechnet (enthält dann die impliziten Kosten), und der Fall ist „ohne Eröffnung“ markiert.
+  Dividenden zwischen Aus- und Einstieg werden nicht berücksichtigt.
+
+**W2 Fehlausbruch (dieselben Bücher):** Ein Kauf eröffnet einen Titel aus Bestand 0 (Einstieg), und der Bestand ist nach
+höchstens N = 20 Handelstagen wieder 0 (Ausstieg). Zugeordnet dem Tag des Ausstiegs. Gleiche Kostenrechnung über alle
+Orders der Runde, mit **realisierter** statt verpasster Rendite: Σ Verkäufe Stück · Eröffnung − Σ Käufe Stück ·
+Eröffnung; Kosten = Gebühren + implizite Kosten − realisierte Rendite, in bp vom Kurswert der Käufe.
+
+**W3 Zählung und Vergleich:** je Art die Fälle im Zeitraum und seit Messbeginn, Fälle je 100 Ausstiege (W1) bzw. je
+100 Einstiege (W2), Summen der Kostenbestandteile, mittlere Kosten in bp, Verteilung der Abstände (bis 5, 6–10, 11–20
+Handelstage; dazu nur als Information die Wiedereinstiege nach 21–63 Tagen) und offene Beobachtungen (Ausstieg bzw.
+Einstieg vor weniger als N Handelstagen bis S). Backtest-Erwartungswert: dieselben Regeln auf `trades.csv` der
+Referenzläufe aus Q4 (Ausführung = `ausfuehrungspreis`, Eröffnung = `eroeffnung`, Gebühr = `gebuehr`): Fälle je 100
+Ausstiege bzw. Einstiege, mittlere Kosten in bp, Perzentil der Fallzahl im Zeitraum unter den Fenstern aus Q4 (Rumpf:
+gleiche Länge). Der Referenzlauf rechnet mit 1.250 € statt 10.000 €: Gebühren in bp sind nur bedingt vergleichbar. Bei
+weniger als 10 Fällen seit Messbeginn steht beim Vergleich „zu wenige Fälle“.
+
+**L1 Limits (alle Bücher, Käufe mit Limit, Zuordnung nach Signaltag wie Orders in Q2):**
+- gesendet = Status ausgeführt, verfallen oder abgelehnt (mit Order-Nummer); nicht gesendet (abgelaufen) und noch
+  unterwegs werden getrennt gezählt; Ausführungsquote = ausgeführt / gesendet;
+- Abstand Limit zu Ausführung in bp: (Limit / Ausführungspreis − 1) · 10.000;
+- genutzter Puffer in bp: (Ausführungspreis / Schluss des Signaltags − 1) · 10.000, verglichen mit dem Aufschlag von
+  +2 % (letzter Schluss bis einschließlich Signaltag);
+- Eröffnung über Limit: Anzahl gesendeter Käufe, deren Eröffnung am Ausführungstag (verfallen: erster Handelstag nach
+  dem Signaltag) über dem Limit lag;
+- verfallene Käufe: Tagestief und Schluss dieses Tages gegen das Limit in bp, je Order gelistet.
+
+**L2 Slippage gegen Eröffnung:** wie Q4 (Käufe und Verkäufe getrennt), zusätzlich nach Gültigkeit getrennt: Tagesorder
+(DAY, seit 03.12.2026) und Eröffnungsorder (vorher OPG). Zuordnung nach Ausführungstag.
+
+**Wann:** ab dem Review Q4/2026 (05.01.2027) jedes Quartal, je Zeitraum und kumuliert seit Messbeginn, jeder Fall
+einzeln gelistet. Der Vergleich mit dem Backtest steht jedes Quartal (mit dem Vermerk bei weniger als 10 Fällen); ein
+statistischer Test frühestens nach vier Quartalen und nur nach Entscheidung von Jakob. Regeln wie Aufschlag, Limit oder
+Haltedauer werden frühestens nach dem Review Q2/2027 und nur mit eigenem Plan besprochen.
+
 ## Prognose-Vorwärtsprotokoll im Tageslauf (Nachtrag 21.12.2026, Jakob)
 
 Festlegungen in `docs/PROGNOSE.md`, Nachtrag 21.12.2026 (2), V1 und V2.

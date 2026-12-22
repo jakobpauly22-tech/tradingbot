@@ -316,6 +316,8 @@ class BuchErgebnis:
     fluss_von: date | None = None            # Flüsse (Kosten, Umschlag, Orders, Ereignisse) von … bis einschließlich S
     fluss_bis: date | None = None
     kurstage: dict[str, dict[str, str]] = field(default_factory=dict)   # Benchmark → angefragter Tag → verwendeter Schluss
+    faelle: pd.DataFrame | None = None       # Whipsaw und Fehlausbruch seit Messbeginn (Nachtrag 22.12.2026)
+    limitorders: pd.DataFrame | None = None  # Käufe mit Limit im Zeitraum (Nachtrag 22.12.2026, L1)
 
     def add(self, kennzahl: str, wert, einheit: str, quelle: str, hinweis: str = ""):
         w = None if wert is None or (isinstance(wert, float) and not math.isfinite(wert)) else float(wert)
@@ -900,9 +902,148 @@ def _buch_review(buch: str, bk: dict, q: Quartal, j: dict[str, pd.DataFrame], le
                                 f"keine {'Käufe' if richtung > 0 else 'Verkäufe'} mit Eröffnung im Cache")
         erg.add(f"abweichung:eroeffnung_{name}_ohne_vergleich", ohne, "Anzahl", f"{QUELLE_A}, Betriebs-Kurscache")
 
+    # Ausführung und Whipsaw, nur Information (Nachtrag 22.12.2026)
+    _ausfuehrung_messung(erg, buch, j, leser)
+
     # Einordnung gegen den Referenzlauf (Q4)
     _einordnen(erg, leser, buch)
     return erg
+
+
+# --- Ausführung und Whipsaw (Nachtrag 22.12.2026, W1–W3, L1, L2; nur Information) -------------------------------------
+WHIPSAW_BUECHER = ("crossover", "momentum")
+QUELLE_W = "ausfuehrungen, Betriebs-Kurscache"
+MIN_FAELLE_VERGLEICH = 10
+PRAEFIXE_AUSFUEHRUNG = ("whipsaw:", "fehlausbruch:", "limitorder:", "eroeffnung_tif:")
+
+
+def _mittel(werte) -> float:
+    w = pd.Series(werte, dtype=float).dropna()
+    return float(w.mean()) if len(w) else float("nan")
+
+
+def _median(werte) -> float:
+    w = pd.Series(werte, dtype=float).dropna()
+    return float(w.median()) if len(w) else float("nan")
+
+
+def _ausfuehrung_messung(erg: BuchErgebnis, buch: str, j: dict[str, pd.DataFrame], leser: _Leser) -> None:
+    from tradingbot.betrieb import ausfuehrung_messung as am
+
+    fv, fb = erg.fluss_von, erg.fluss_bis
+    a = j["ausfuehrungen"]
+    a = a[a["buch"] == buch].copy() if len(a) else a
+    if len(a):
+        a["tag"] = [_ausfuehrungstag(z, t) for z, t in zip(a["zeit"], a["ticker"])]
+        a = a[[t <= fb for t in a["tag"]]]                     # Bestand seit Messbeginn, bis einschließlich S
+    orders = am.orders_aus_journal(a, leser.kurse)
+    v = j["vorschlaege"]
+    v = v[v["buch"] == buch] if len(v) else v
+
+    # L1 Limits: Käufe mit Limit, Signaltag im Zeitraum
+    vz = v[[_im(_tag_iso(x), fv, fb) for x in v["signaltag"]]] if len(v) else v
+    lk = am.limit_kaeufe(vz, orders, leser.kurse)
+    erg.limitorders = lk
+    if not len(lk):
+        erg.add("limitorder:kaeufe", 0, "Anzahl", "vorschlaege", "keine Käufe mit Limit im Zeitraum (Signaltag)")
+    else:
+        gesendet = lk[lk["gesendet"]]
+        n_aus = int((gesendet["status"] == "ausgefuehrt").sum())
+        erg.add("limitorder:kaeufe", len(lk), "Anzahl", "vorschlaege", "Käufe mit Limit, Signaltag im Zeitraum")
+        erg.add("limitorder:gesendet", len(gesendet), "Anzahl", "vorschlaege", "ausgeführt, verfallen oder abgelehnt")
+        for st in am.GESENDET:
+            erg.add(f"limitorder:{st}", int((gesendet["status"] == st).sum()), "Anzahl", "vorschlaege")
+        erg.add("limitorder:nicht_gesendet", int((lk["status"] == "abgelaufen").sum()), "Anzahl", "vorschlaege", "abgelaufen")
+        erg.add("limitorder:unterwegs", int((lk["status"] == "gesendet").sum()), "Anzahl", "vorschlaege", "beim Review noch offen")
+        if len(gesendet):
+            erg.add("limitorder:ausfuehrungsquote", n_aus / len(gesendet), "Anteil", "vorschlaege", "ausgeführt / gesendet")
+        else:
+            erg.fehlt_zeile("limitorder:ausfuehrungsquote", "Anteil", "vorschlaege", "keine gesendeten Käufe")
+        aus = lk[lk["status"] == "ausgefuehrt"]
+        for k, spalte, text in (("abstand", "abstand_bp", "(Limit / Ausführungspreis − 1) · 10.000"),
+                                ("puffer_genutzt", "puffer_bp", "(Ausführungspreis / Schluss Signaltag − 1) · 10.000; Aufschlag +2 % = 200 bp")):
+            if aus[spalte].notna().any():
+                erg.add(f"limitorder:{k}_bp_mittel", _mittel(aus[spalte]), "bp", QUELLE_W, text)
+                erg.add(f"limitorder:{k}_bp_median", _median(aus[spalte]), "bp", QUELLE_W, text)
+            else:
+                erg.fehlt_zeile(f"limitorder:{k}_bp_mittel", "bp", QUELLE_W, "keine ausgeführten Käufe mit Kurs")
+        ueber = gesendet["eroeffnung_ueber_limit"]
+        erg.add("limitorder:eroeffnung_ueber_limit", int((ueber == True).sum()), "Anzahl", QUELLE_W,  # noqa: E712
+                "Eröffnung am Ausführungs- bzw. Gültigkeitstag über dem Limit" +
+                (f"; {int(ueber.isna().sum())} ohne Eröffnung im Cache" if ueber.isna().any() else ""))
+        verf = lk[lk["status"] == "verfallen"]
+        if len(verf):
+            erg.add("limitorder:verfallen_tief_bp_mittel", _mittel(verf["tief_bp"]), "bp", QUELLE_W,
+                    "(Tagestief / Limit − 1) · 10.000 am Gültigkeitstag; > 0: Limit nie erreicht")
+            erg.add("limitorder:verfallen_schluss_bp_mittel", _mittel(verf["schluss_bp"]), "bp", QUELLE_W,
+                    "(Schluss / Limit − 1) · 10.000 am Gültigkeitstag")
+
+    # L2 Slippage gegen Eröffnung nach Gültigkeit, Ausführungstag im Zeitraum
+    oz = orders[[fv <= pd.Timestamp(t).date() <= fb for t in orders["tag"]]] if len(orders) else orders
+    g = am.eroeffnung_nach_gueltigkeit(oz, v)
+    for richtung, name in ((1, "kauf"), (-1, "verkauf")):
+        for tif in ("DAY", "OPG"):
+            w = g.loc[(g["richtung"] == richtung) & (g["tif"] == tif), "bp"] if len(g) else pd.Series(dtype=float)
+            erg.add(f"eroeffnung_tif:{name}_{tif.lower()}_anzahl", len(w), "Anzahl", QUELLE_W)
+            if len(w):
+                erg.add(f"eroeffnung_tif:{name}_{tif.lower()}_bp_mittel", float(w.mean()), "bp", QUELLE_W,
+                        "(Preis / Eröffnung − 1) · 10.000 je Order, Handelswährung")
+
+    if buch not in WHIPSAW_BUECHER:
+        return
+    # W1–W3 Whipsaw und Fehlausbruch
+    f = am.faelle(orders, stichtag=fb)
+    erg.faelle = pd.concat([f["whipsaw"], f["fehlausbruch"]], ignore_index=True)
+    try:
+        ref = referenz_laden(leser, buch)
+        bf = am.faelle(am.orders_aus_backtest(ref.trades))
+        rumpf_tage = len(xetra_tage(erg.beginn, erg.stichtag)) if erg.rumpf and erg.stichtag else None
+        fenster = _fenster(ref, rumpf_tage=rumpf_tage)
+        ref_text = f"Referenzlauf {REFERENZLAEUFE[buch]['lauf']} (1.250 €; Gebühren in bp nur bedingt vergleichbar)"
+    except Fehlt as x:
+        ref, bf, fenster, ref_text = None, None, [], f"Referenzlauf fehlt ({x})"
+    for art, basis, rendite in (("whipsaw", "ausstiege", "verpasst"), ("fehlausbruch", "einstiege", "realisiert")):
+        alle, basis_df = f[art], f[basis]
+        for suffix, von in (("", fv), ("_seit_messbeginn", erg.messbeginn)):
+            fz, bz = am.im_zeitraum(alle, "bis", von, fb), am.im_zeitraum(basis_df, "tag", von, fb)
+            erg.add(f"{art}:faelle{suffix}", len(fz), "Anzahl", QUELLE_W, f"N = {am.N_HANDELSTAGE} Handelstage")
+            erg.add(f"{art}:{basis}{suffix}", len(bz), "Anzahl", QUELLE_W)
+            if len(bz):
+                erg.add(f"{art}:quote{suffix}", len(fz) / len(bz), "Anteil", QUELLE_W, f"Fälle je {basis[:-1].capitalize()} (× 100 = je 100)")
+            else:
+                erg.fehlt_zeile(f"{art}:quote{suffix}", "Anteil", QUELLE_W, f"keine {basis.capitalize()}")
+            erg.add(f"{art}:gebuehren_eur{suffix}", float(fz["gebuehren"].sum()) if len(fz) else 0.0, "EUR", QUELLE_W)
+            erg.add(f"{art}:implizit_eur{suffix}", float(fz["implizit"].sum()) if len(fz) else 0.0, "EUR", QUELLE_W,
+                    "Ausführung gegen Eröffnung" + (f"; {int(fz['ohne_eroeffnung'].sum())} Fälle ohne Eröffnung" if len(fz) and fz["ohne_eroeffnung"].any() else ""))
+            erg.add(f"{art}:{rendite}_eur{suffix}", float(fz["rendite"].sum()) if len(fz) else 0.0, "EUR", QUELLE_W,
+                    "Stück · (Eröffnung Wiedereinstieg − Eröffnung Ausstieg)" if art == "whipsaw" else "Σ Verkäufe − Σ Käufe zur Eröffnung")
+            erg.add(f"{art}:kosten_eur{suffix}", float(fz["kosten"].sum()) if len(fz) else 0.0, "EUR", QUELLE_W, "positiv = Nachteil")
+            if len(fz):
+                erg.add(f"{art}:kosten_bp_mittel{suffix}", _mittel(fz["kosten_bp"]), "bp", QUELLE_W, "vom Kurswert des (Wieder-)Einstiegs")
+        offen = f["offen_whipsaw" if art == "whipsaw" else "offen_fehlausbruch"]
+        erg.add(f"{art}:offen", len(offen), "Anzahl", QUELLE_W, f"{'Ausstieg' if art == 'whipsaw' else 'Einstieg'} vor weniger als "
+                f"{am.N_HANDELSTAGE} Handelstagen bis S, noch ohne Gegenstück")
+        seit = int(erg.wert(f"{art}:faelle_seit_messbeginn") or 0)
+        vermerk = "; zu wenige Fälle" if seit < MIN_FAELLE_VERGLEICH else ""
+        if bf is None:
+            erg.fehlt_zeile(f"{art}:backtest_quote", "Anteil", "Referenzlauf", ref_text)
+            continue
+        bfa = am.im_zeitraum(bf[art], "bis", ref.von, ref.bis)
+        bba = am.im_zeitraum(bf[basis], "tag", ref.von, ref.bis)
+        erg.add(f"{art}:backtest_faelle", len(bfa), "Anzahl", ref_text, f"{ref.von:%d.%m.%Y}–{ref.bis:%d.%m.%Y}")
+        if len(bba):
+            erg.add(f"{art}:backtest_quote", len(bfa) / len(bba), "Anteil", ref_text, f"Fälle je {basis[:-1].capitalize()}{vermerk}")
+        if len(bfa):
+            erg.add(f"{art}:backtest_kosten_bp_mittel", _mittel(bfa["kosten_bp"]), "bp", ref_text, vermerk.lstrip("; "))
+        if fenster:
+            p, n = perzentil(am.fenster_anzahl(bfa, fenster), float(erg.wert(f"{art}:faelle") or 0))
+            erg.add(f"{art}:perzentil_faelle", p, "Anteil", ref_text,
+                    f"{n} Fenster{' (Rumpf)' if rumpf_tage else ''}; Anteil mit Fallzahl ≤ Ist{vermerk}")
+    a_tage = am.im_zeitraum(f["abstaende"], "tag", fv, fb)
+    for name, lo, hi in (("bis_5", 0, 5), ("6_10", 6, 10), ("11_20", 11, 20), ("21_63_info", 21, am.INFO_BIS)):
+        n = int(((a_tage["abstand"] >= lo) & (a_tage["abstand"] <= hi)).sum()) if len(a_tage) else 0
+        erg.add(f"whipsaw:abstand_{name}", n, "Anzahl", QUELLE_W, "Handelstage zwischen Ausstieg und Wiedereinstieg im Zeitraum"
+                + ("; nicht als Whipsaw gezählt" if lo > am.N_HANDELSTAGE else ""))
 
 
 GLEICHGEWICHT_BUECHER = ("fundamental_a", "fundamental_b")
@@ -1145,6 +1286,7 @@ def review_md(r: Review) -> str:
         if b.fehlt:
             continue
         z += [f"### {b.buch}", ""] + _tabelle([x for x in b.zeilen if x.kennzahl.startswith(("abweichung:", "perzentil:"))]) + [""]
+    z += _ausfuehrung_md(r)
     z += ["## Über alle Bücher (Q5)", "", "### Übersicht Buch × Kennzahl", ""]
     kopf = ["Buch", "Rolle"] + list(UEBERSICHT)
     z += ["| " + " | ".join(kopf) + " |", "| " + " | ".join("---" for _ in kopf) + " |"]
@@ -1169,6 +1311,38 @@ def review_md(r: Review) -> str:
         z += [f"| {x.get('ticker')} | {x.get('firma')} | {x.get('datum')} | {float(x.get('kursfaktor')):.6f} | {x.get('quelle', '')} |"
               for x in r.pruefliste] + [""]
     return "\n".join(z) + "\n"
+
+
+def _ausfuehrung_md(r: Review) -> list[str]:
+    """Abschnitt „Ausführung und Whipsaw (nur Information)“ (Nachtrag 22.12.2026)."""
+    z = ["## Ausführung und Whipsaw (nur Information)", "",
+         "Festlegungen: docs/BETRIEB.md, Quartals-Review, Nachtrag 22.12.2026 (W1–W3, L1, L2). Keine Ampel, keine Schwelle, "
+         "kein Kriterium. Whipsaw: Ausstieg → Wiedereinstieg, Fehlausbruch: Einstieg → Ausstieg, je höchstens 20 Handelstage. "
+         "Kosten positiv = Nachteil.", ""]
+    for b in r.buecher.values():
+        if b.fehlt:
+            continue
+        z += [f"### {b.buch}", ""] + _tabelle([x for x in b.zeilen if x.kennzahl.startswith(PRAEFIXE_AUSFUEHRUNG)]) + [""]
+        if b.faelle is not None and len(b.faelle):
+            z += ["Fälle seit Messbeginn:", "", "| Art | Titel | von | bis | Handelstage | Stück aus/ein | Preis aus/ein | Gebühren | "
+                  "implizit | Rendite | Kosten | Kosten bp | Hinweis |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+            for _, f in b.faelle.sort_values("bis").iterrows():
+                hinweis = ", ".join(x for x, ja in (("ohne Eröffnung", f["ohne_eroeffnung"]), ("Gebühr angenommen", f["angenommen"])) if ja)
+                z.append(f"| {f['art']} | {f['ticker']} | {pd.Timestamp(f['von']):%d.%m.%Y} | {pd.Timestamp(f['bis']):%d.%m.%Y} | "
+                         f"{int(f['abstand'])} | {f['stueck_aus']:g}/{f['stueck_ein']:g} | {_zahl(f['preis_aus'], 3)}/{_zahl(f['preis_ein'], 3)} | "
+                         f"{_zahl(f['gebuehren'])} | {_zahl(f['implizit'])} | {_zahl(f['rendite'])} | {_zahl(f['kosten'])} | "
+                         f"{_zahl(f['kosten_bp'], 1)} | {hinweis} |")
+            z.append("")
+        lk = b.limitorders
+        if lk is not None and len(lk) and (lk["status"] == "verfallen").any():
+            z += ["Verfallene Käufe (Tief und Schluss am Gültigkeitstag gegen das Limit):", "",
+                  "| Titel | Signaltag | Gültigkeitstag | Limit | Tief bp | Schluss bp |", "| --- | --- | --- | --- | --- | --- |"]
+            for _, x in lk[lk["status"] == "verfallen"].iterrows():
+                gueltig = "–" if x["tag"] is None or pd.isna(x["tag"]) else f"{pd.Timestamp(x['tag']):%d.%m.%Y}"
+                z.append(f"| {x['ticker']} | {x['signaltag']} | {gueltig} | "
+                         f"{_zahl(x['limit'], 2)} | {_zahl(x['tief_bp'], 1)} | {_zahl(x['schluss_bp'], 1)} |")
+            z.append("")
+    return z
 
 
 def kennzahlen_csv(r: Review) -> str:
