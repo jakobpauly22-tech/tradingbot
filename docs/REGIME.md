@@ -238,6 +238,38 @@ verfehlt a. Der US-Langtest (Abschnitt 5) hätte nur zusätzlich Kriterium b gep
   Lauf zu 7f) genau treffen (`--vergleich-ablage`, ohne Ablage, ohne Eintrag in `daten/regime/varianten.csv`). Weicht es
   ab, geht das an Jakob.
 
+## 7h. Nachtrag 22.12.2026 (Jakob): Dateien, die seit der Festlegung geändert wurden
+
+Keine neue Festlegung, kein Lauf. Anlass: `tools/backtest_regime.py --vergleich-ablage` brach am 22.12.2026 mit
+`--festlegung d066bf6` ab und nannte vier geänderte Dateien (`docs/berichte/2026-12-22_kursluecken.md`).
+
+**Richtigstellung:** Gültig ist die Festlegung 7g (Commit 6f4712c), nicht d066bf6 (7f). Gegen 6f4712c sind es nur zwei
+Dateien (`docs/REGIME.md`, `kennzahlen/performance.py`); die Sperre greift auch dann.
+
+| Datei | Commits seit d066bf6 | Änderung | Warum das Ergebnis unberührt ist |
+| --- | --- | --- | --- |
+| `docs/REGIME.md` | 3c44de0 und 6f4712c (16.11.2026), 380e952 (17.11.2026) | Ergebnis zu 7f, Abschnitt 7g, Betriebsregel 9c | nur Text; 9c betrifft nur das Schattenbuch im Betrieb |
+| `engines/regime/buch.py` | 6f4712c (Teil von 7g) | Die statische Mischung wiederholt eine Order, wenn am Ausführungstag kein Handel war | betrifft nur die Mischung, nicht V1 und D1–D4; im gewerteten Lauf gab es keinen solchen Tag |
+| `tools/backtest_regime.py` | 6f4712c (Teil von 7g) | Liste der eingefrorenen Dateien erweitert, Beschreibung | keine Rechnung geändert |
+| `kennzahlen/performance.py` | f4264da (25.11.2026) | zwei neue Funktionen für die Risiko-Übersicht (`k_schlechteste`, `var_es_kte_schlechteste`) | 31 Zeilen ergänzt, keine geändert oder gelöscht; der Regime-Backtest ruft sie nicht auf |
+
+- **Nachweis:** Nach 7g traf das Werkzeug alle sechs Ablagen vom 16.11.2026. Am 22.12.2026 traf der heutige Code samt
+  geändertem Kurs-Laden sie erneut (Werte, Trades, Kriterien). Dieser zweite Vergleich lief über ein Hilfsskript, das die
+  Sperre überging; er wurde für diesen Nachtrag nicht wiederholt.
+- **`engines/regime/signale.py` ist unverändert:** Git-Blob `729b88a4…` in 65060e3 (15.11.2026), d066bf6, 6f4712c und
+  heute, auch im Arbeitsbaum. Gegenüber b628678 enthält die Datei nur die Betriebsregel für Datenlücken (9b).
+- **Die Sperre bleibt.** Das Urteil „V1 nicht bestanden“ bleibt.
+
+**Vorschlag zur Fortschreibung (nicht umgesetzt, Entscheidung bei Jakob):**
+1. Eine Änderung an eingefrorenen Dateien bekommt eine neue Festlegung als eigenen Commit: Datei, Commit, Grund und
+   erwartete Wirkung, wie in der Tabelle oben.
+2. Direkt danach läuft das unveränderte Werkzeug mit `--festlegung <dieser Commit> --vergleich-ablage` gegen die sechs
+   Ablagen vom 16.11.2026. Die Sperre gibt den Lauf dann regulär frei; er zählt nicht als gewertet.
+3. Trifft er die Ablagen, gilt die neue Festlegung. Weicht er ab, gilt weiter die alte, und der Fall geht an Jakob.
+4. Das Ergebnis steht in `docs/berichte/`, nicht hier, sonst bricht der Eintrag die neue Festlegung sofort wieder.
+5. Aus demselben Grund ziehen die Betriebsregeln (Abschnitt 9) in eine eigene, nicht eingefrorene Datei um.
+6. Hilfsskripte, die die Sperre übergehen, gibt es nicht mehr.
+
 ## 8. Sitzungen
 
 | Sitzung | Inhalt | Stand |

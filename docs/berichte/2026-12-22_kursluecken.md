@@ -26,6 +26,9 @@ vier Dateien geändert haben (`docs/REGIME.md`, `engines/regime/buch.py`, `kennz
 selbst). Diese Änderungen sind älter als dieser Umbau. Für den reinen Vergleich wurde nur diese Sperre in einem
 Hilfsskript übergangen; das Werkzeug ist unverändert.
 
+**Richtigstellung (22.12.2026):** Gültig ist die Festlegung 7g (6f4712c), nicht d066bf6. Gegen 6f4712c sind nur
+`docs/REGIME.md` und `kennzahlen/performance.py` geändert. Je Datei in `docs/REGIME.md`, Abschnitt 7h.
+
 ## Probe für den Signaltag 22.12. (Kopie des Journals, Probe-Schicht, ohne Gateway, nichts gesendet)
 
 Annahmen: Die Crossover-Käufe IUSA und EUNN sind am 21.12. zur Yahoo-Eröffnung ausgeführt; der Schluss vom 22.12. ist bei
