@@ -7,28 +7,30 @@ Wichtige Entscheidungen, so festgehalten, dass man später prüfen kann, ob die 
 - Eingetragen wird nur, was Regeln, Geld, Methode oder Zeitplan des Bots spürbar ändert, keine Umsetzungsdetails.
 - Einträge werden nach dem Anlegen nicht umgeschrieben. Die Auswertung kommt als eigener, datierter Zusatz unter
   „Auswertung“ dazu; in der Übersicht ändert sich nur die Spalte „Ergebnis“.
+- Neue Einträge nur mit Erwartung und Prüftermin.
 - Ergebnis: offen / eingetroffen / nicht eingetroffen / nicht prüfbar.
 - Vetos von Jakob („hätte mit Echtgeld abgelehnt“) gehören nicht hierher. Sie stehen im Veto-Protokoll der Roadmap
   (Claude-Doc; Ablauf im Skill `freigabe-pruefen`). Die Kopie `docs/ROADMAP.md` enthält das Protokoll nicht.
 
 Die Einträge 1 bis 10 wurden am 22.12.2026 rückwirkend aus `docs/` und `git log` angelegt. „Damals nicht festgehalten“
-heißt: In diesen Quellen steht dazu nichts; es wird nichts nachträglich ergänzt. War bei der Entscheidung oder beim
-Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
+heißt: In diesen Quellen steht dazu nichts. Erwartungen und Prüftermine, die Jakob später festgelegt hat, sind als
+„nachträglich festgelegt“ gekennzeichnet; „damals nicht festgehalten“ bleibt daneben stehen. War bei der Entscheidung
+oder beim Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 
 ## Übersicht
 
 | Nr. | Datum | Entscheidung | prüfen am | Ergebnis |
 | --- | --- | --- | --- | --- |
-| 1 | 02.11.2026 | Fundamental-Score geht nicht als Stockpicker ins Paper Trading; A und B laufen als Schatten | kein Termin festgehalten | offen |
-| 2 | 02.11.2026 | Technik ist kein Renditebaustein; echtes Geld bleibt im Core | kein Termin festgehalten | offen |
-| 3 | 03.11.2026 | Phase 2 mit dokumentierter Ausnahme abgeschlossen, Grenze unverändert | kein Termin festgehalten | offen |
-| 4 | 15.11.2026 | Regime V1 nicht bestanden, nicht nachjustiert; läuft als Schattenbuch | kein Termin festgehalten | offen |
-| 5 | 25.11.2026 / 01.12.2026 | SEC-Lücke aus den XBRL-Instanzen ergänzen, scharf ab 16.01.2027 | 16.01.2027, danach C2 Teil 2 | offen |
-| 6 | 03.12.2026 | US-Käufe von P als Tagesorder statt Limit-On-Open | 05.01.2027 (Quartals-Review) | offen |
-| 7 | 18.12.2026 | Datenkorrektur Bewertung, wirksam ab 04.01.2027 | 04.01.2027 | offen |
-| 8 | 21.12.2026 | Prognose V1 nicht nachgebessert; 2012–2016 für Version 2 reserviert | Januar 2030 (frühestens) | offen |
-| 9 | 21.12.2026 | Abspaltungen erst ab etwa 5 Pp. am Ex-Tag korrigieren | kein Termin festgehalten | offen |
-| 10 | 22.12.2026 | Whipsaw, Fehlausbruch und Limits nur messen | ab 05.01.2027; Regeln frühestens nach dem Review Q2/2027 | offen |
+| 1 | 02.11.2026 | Fundamental-Score geht nicht als Stockpicker ins Paper Trading; A und B laufen als Schatten | 2028-01-05 (vorläufig) | offen |
+| 2 | 02.11.2026 | Technik ist kein Renditebaustein; echtes Geld bleibt im Core | 2028-01-05 (vorläufig) | offen |
+| 3 | 03.11.2026 | Phase 2 mit dokumentierter Ausnahme abgeschlossen, Grenze unverändert | – | nicht prüfbar |
+| 4 | 15.11.2026 | Regime V1 nicht bestanden, nicht nachjustiert; läuft als Schattenbuch | 2028-01-05 (vorläufig) | offen |
+| 5 | 25.11.2026 / 01.12.2026 | SEC-Lücke aus den XBRL-Instanzen ergänzen, scharf ab 16.01.2027 | 2027-01-08, danach 2027-01-16 | offen |
+| 6 | 03.12.2026 | US-Käufe von P als Tagesorder statt Limit-On-Open | 2027-01-05 | offen |
+| 7 | 18.12.2026 | Datenkorrektur Bewertung, wirksam ab 04.01.2027 | 2027-01-04 | offen |
+| 8 | 21.12.2026 | Prognose V1 nicht nachgebessert; 2012–2016 für Version 2 reserviert | 2030-01-31 (vorläufig) | offen |
+| 9 | 21.12.2026 | Abspaltungen erst ab etwa 5 Pp. am Ex-Tag korrigieren | vor dem Test von Prognose Version 2 | offen |
+| 10 | 22.12.2026 | Whipsaw, Fehlausbruch und Limits nur messen | ab 2027-01-05 | offen |
 
 ## 1. Fundamental-Score kein Stockpicker (02.11.2026)
 
@@ -39,8 +41,11 @@ Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 - **Begründung:** Erster Lauf verfehlt beide Erfolgskriterien; keine Anpassung nach Ergebnis.
 - **Erwartung:** damals nicht festgehalten. Festgehalten ist nur: Erst die Vorwärtsdaten entscheiden über eine Rückkehr
   der Engine als Stockpicker.
+- **Erwartung, nachträglich festgelegt am 22.12.2026 (Jakob):** Buch A schlägt nach Kosten die Gleichgewichtung des
+  Universums nicht.
 - **Prüfung:** Wertentwicklung A und B gegen die Benchmarks im Quartals-Review. Termin und Maß für die Entscheidung:
   damals nicht festgehalten.
+- **Prüftermin, nachträglich festgelegt am 22.12.2026 (Jakob):** Review Q4/2027 (vorläufig 2028-01-05).
 - **Bei der Entscheidung bekannt:** das Backtest-Ergebnis. Nachtrag aus `docs/berichte/2026-12-18_datenkorrektur_bewertung.md`:
   Mit korrigierter Bewertung besteht (a), das Gesamturteil bleibt verfehlt.
 - **Quelle:** `docs/FUNDAMENTAL.md` („Entscheidungen nach dem ersten Lauf“), Commit c6343ad.
@@ -55,8 +60,11 @@ Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 - **Begründung:** Ohne Kosten erreicht weder Crossover noch Momentum den Sharpe von Buy & Hold in beiden Hälften. Beide
   senken den maximalen Drawdown und bleiben mögliche Risikosignale.
 - **Erwartung:** damals nicht festgehalten (keine Prognose für die Schattenbücher).
+- **Erwartung, nachträglich festgelegt am 22.12.2026 (Jakob):** crossover und momentum haben einen kleineren maximalen
+  Drawdown als ihr Buy-and-Hold-Zwilling, aber eine geringere Rendite.
 - **Prüfung:** Bücher crossover und momentum gegen den Buy-and-Hold-Zwilling im Quartals-Review. Termin: damals nicht
   festgehalten.
+- **Prüftermin, nachträglich festgelegt am 22.12.2026 (Jakob):** Review Q4/2027 (vorläufig 2028-01-05).
 - **Bei der Entscheidung bekannt:** das Backtest-Ergebnis.
 - **Quelle:** `docs/TECHNIK.md`, Commit a65e50e.
 - **Auswertung:** –
@@ -73,7 +81,8 @@ Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 - **Prüfung:** Termin und Maß damals nicht festgehalten.
 - **Bei der Entscheidung bekannt:** das Backtest-Ergebnis.
 - **Quelle:** `docs/PHASE2.md`, Commit 06f40db.
-- **Auswertung:** –
+- **Auswertung:**
+  - 22.12.2026 (Jakob): nicht prüfbar (abgeschlossene Phase).
 
 ## 4. Regime V1 nicht nachjustiert (15.11.2026)
 
@@ -83,7 +92,10 @@ Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 - **Begründung:** Die Kriterien mussten in beiden Hälften gelten; Hälfte 1 verfehlt a, b, c, Hälfte 2 verfehlt a. Der
   Langtest hätte das Urteil nicht ändern können.
 - **Erwartung:** damals nicht festgehalten.
+- **Erwartung, nachträglich festgelegt am 22.12.2026 (Jakob):** Das Schattenbuch erreicht keine höhere Sharpe Ratio als
+  SPYI Kaufen und Halten.
 - **Prüfung:** Buch regime gegen SPYI.DE im Quartals-Review. Termin und Maß: damals nicht festgehalten.
+- **Prüftermin, nachträglich festgelegt am 22.12.2026 (Jakob):** Review Q4/2027 (vorläufig 2028-01-05).
 - **Bei der Entscheidung bekannt:** das Backtest-Ergebnis.
 - **Quelle:** `docs/REGIME.md`, Abschnitt 7e, Commit f783269.
 - **Auswertung:** –
@@ -98,7 +110,8 @@ Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
   Backtest ergeben.
 - **Erwartung:** Die ergänzten Werte stimmen mit den FSDS überein (C2 Teil 2 mit 2026q4 = 100 %); Firmen ohne Ergänzung
   bleiben in der Bewertung identisch.
-- **Prüfung:** Protokoll des SEC-Laufs am 16.01.2027; C2 Teil 2, sobald FSDS 2026q4 vorliegt.
+- **Prüfung** (Reihenfolge berichtigt am 22.12.2026, Jakob): zuerst C2 Teil 2 um den 08.01.2027, danach scharf ab
+  16.01.2027 (Protokoll des SEC-Laufs).
 - **Beim Anlegen bekannt:** C2 Teil 1 bestanden mit Vermerk, Probelauf ohne Netz ohne Verletzung oder Fehler. Der
   scharfe Lauf und C2 Teil 2 stehen aus.
 - **Quelle:** `docs/BETRIEB.md` (Abschnitt „SEC-Lücke bei gemeinsamen Einreichungen“ und Umsetzungsplan), Commits
@@ -155,7 +168,10 @@ Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
 - **Wahl:** Richtwert 5 Pp. Differenz der Ex-Tag-Rendite. Korrigiert: RTX, DD, BIIB, K. FBHS (+3,4 Pp.) nur vermerkt.
 - **Begründung:** Auch bei richtigem Faktor entstehen Differenzen (WYN −2,0 Pp., T +1,5 Pp.).
 - **Erwartung:** damals nicht festgehalten.
+- **Erwartung, nachträglich festgelegt am 22.12.2026 (Jakob):** Die nicht korrigierten Fälle unter 5 Pp. ändern den
+  Index-Nachbau zusammen um weniger als 0,05 Pp. p. a.
 - **Prüfung:** Termin und Maß damals nicht festgehalten.
+- **Prüftermin, nachträglich festgelegt am 22.12.2026 (Jakob):** vor dem Test von Prognose Version 2.
 - **Bei der Entscheidung bekannt:** Die Korrektur der vier Fälle ändert den Index-Nachbau um +0,0067 Pp. p. a.; Urteile
   unverändert.
 - **Quelle:** `docs/ABSPALTUNGEN.md`, Abschnitt 7, Commits 6d29135, d9bd82c.
@@ -172,3 +188,10 @@ Anlegen schon ein Teil des Ergebnisses bekannt, steht es beim Eintrag.
   Fälle“.
 - **Quelle:** `docs/BETRIEB.md` (Nachtrag 22.12.2026), Commit 09d29ce.
 - **Auswertung:** –
+
+## Offener Vorschlag: Abschnitt im Quartals-Review (nicht umgesetzt, Stand 22.12.2026)
+
+- Am Ende des Reviews ein Abschnitt „Entscheidungen zur Prüfung“: offene Einträge, deren Prüftermin bis zum Stichtag
+  erreicht ist (Nummer, Titel, Erwartung, Fundstelle), dazu eine Zählung der offenen Einträge ohne festes Datum.
+- Der Bot listet nur. Er bewertet nichts und ändert diese Datei nicht; Ergebnis und datierten Zusatz trägt Jakob ein.
+- Umsetzung erst nach eigenem Plan und Jakobs Okay.
