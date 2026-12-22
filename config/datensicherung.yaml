@@ -1,0 +1,61 @@
+# Datensicherung der Bestände unter daten/, die nicht in Git liegen und sich nicht (identisch) neu erzeugen lassen
+# (Freigabe Jakob 22.12.2026, docs/BETRIEB.md, Abschnitt „Datensicherung“). Ziel: <JOURNAL_BACKUP_DIR>/datensicherung.
+# Schalter: Einschalten nur nach Freigabe durch Jakob. AUS = der Tageslauf verhält sich genau wie vorher.
+taeglich:
+  eingeschaltet: false                 # letzter Schritt des Tageslaufs
+  zeitgrenze_s: 20                     # danach wird abgebrochen, der Rest folgt beim nächsten Lauf
+  bestaende:                           # Reihenfolge = Vorrang; Pfade und Muster relativ zu daten/, Ordner mit Inhalt
+    - betrieb/prognose                 # Schnappschüsse, Vorwärtsprotokoll, ungeprüfte Abspaltungen
+    - betrieb/review
+    - betrieb/einsprueche.jsonl
+    - betrieb/alphavantage
+    - betrieb/risiko
+    - betrieb/abspaltung
+    - betrieb/*.log
+    - briefings
+    - betrieb/cache/universum
+    - betrieb/cache/sec/ergaenzung
+    - betrieb/cache/sec/*.json
+    - universum
+    - abspaltungen/tochterkurse
+    - abspaltungen/*.csv
+    - fundamental/*.csv
+    - fundamental/*.md
+    - technik
+    - regime
+    - prognose
+gross:                                 # Erstlauf einmalig nach Freigabe, danach nur Änderungen (Monatsaufgabe)
+  eingeschaltet: false
+  bestaende: [fundamental/einordnung, fundamental/sicherung, backtests, cache/tiingo]
+kurse:                                 # Yahoo-Kurse, einmal im Monat (Monatsaufgabe)
+  eingeschaltet: false
+  bestaende: [betrieb/cache/kurse, cache/kurse]
+
+# Bewusst nicht gesichert. Ein Ordner oder eine Datei, die weder oben noch hier steht, wird gemeldet.
+nicht_gesichert:
+  - betrieb/journal.sqlite             # eigene Journal-Sicherung
+  - betrieb/probe
+  - betrieb/sicherung_kurscache_2026-12-22   # einmalige Kopie vor dem Umbau
+  - betrieb/cache/makro                # erneut abrufbar (ALFRED)
+  - betrieb/cache/sec                  # erneut abrufbar (EDGAR); Ergänzung und Stand stehen oben
+  - betrieb/cache/sec_aktienfakten
+  - betrieb/cache/sec_aktienfakten_quartale
+  - betrieb/cache/sec_erstmeldungen
+  - cache/benchmarks
+  - cache/fundamental
+  - cache/makro
+  - cache/namen
+  - cache/sec
+  - cache/sec_aktienfakten
+  - cache/sec_aktienfakten_quartale
+  - cache/sec_erstmeldungen
+  - cache/universum
+  - abspaltungen/8k_texte              # erneut abrufbar (EDGAR)
+  - benchmarks
+  - sec_ergaenzung_probe
+
+max_teile: 60                          # angehängte Protokolle: nach so vielen Teilstücken wieder eine volle Fassung
+platzreserve_gb: 5                     # so viel muss am Ziel nach dem Kopieren frei bleiben, sonst nur Meldung
+hoechstgroesse_gb: 10                  # Obergrenze des Ordners datensicherung; der freie OneDrive-Platz ist lokal nicht lesbar
+monatlich_ueberfaellig_tage: 45        # Hinweis, wenn die Monatsaufgabe eingeschaltet ist, aber ausbleibt
+onedrive_wartezeit_h: 12               # erst ältere Sicherungsdateien gelten als „hätte synchronisiert sein müssen“

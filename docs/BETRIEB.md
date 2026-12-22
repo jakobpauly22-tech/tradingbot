@@ -2228,3 +2228,37 @@ Nur Gegenprobe und Nachtrag mit Freigabe, nie stiller Ersatz. Code: `daten/alpha
   Tagesbericht. Yahoo wird weiter abgefragt; liefert Yahoo den Schluss, gilt Yahoo.
 - Ausschüttungen und Splits an einem nachgetragenen Tag sind aus dieser Quelle nicht zu sehen.
 - Offen: Nutzungsbedingungen von Alpha Vantage und Unabhängigkeit von Yahoo sind nicht geklärt.
+
+## Datensicherung (Jakob 22.12.2026)
+
+Sichert die Bestände unter `daten/`, die weder in Git noch in der Journal-Sicherung liegen und sich nicht (identisch) neu
+erzeugen lassen. Code `betrieb/datensicherung.py`, Werkzeug `tools/datensicherung.py`, Bestände und Schalter in
+`config/datensicherung.yaml`. Ziel ist der Unterordner `datensicherung` im Sicherungsordner des Journals.
+
+- **Schalter:** `taeglich`, `gross` und `kurse` stehen zunächst auf AUS. Eingeschaltet wird nur nach Freigabe durch Jakob. Mit AUS
+  verhält sich der Tageslauf wie vorher (Test).
+- **Täglich:** letzter Schritt des Tageslaufs nach dem Quartals-Review, nie in der Probe und nie bei gestopptem Lauf.
+  Zeitgrenze 20 s in eigenem Thread; hängt das Ziel, geht der Lauf weiter. Der Rest folgt beim nächsten Lauf.
+- **Monatlich:** Windows-Aufgabe (`tools/datensicherung_einrichten.ps1`, sonntags 11:00, das Werkzeug sichert je Kalendermonat nur
+  einmal) für `gross` (Einordnung, Backtests, Tiingo; nach dem Erstlauf nur Änderungen) und `kurse` (Yahoo).
+- **Ablage:** Inhalte xz-komprimiert unter ihrer Prüfsumme, gleicher Inhalt nur einmal. Je Lauf mit Änderung ein Verzeichnis aller
+  Dateien. Jede Kopie wird zurückgelesen und geprüft, bevor sie gilt. Am Ziel wird nie etwas gelöscht oder überschrieben.
+- **Ältere Fassungen:** Wächst eine Datei nur am Ende (Protokolle, Logs), kommt nur das neue Ende dazu, nach 60 Teilstücken wieder
+  eine volle Fassung. Unveränderte Dateien kosten nichts. Neu geschriebene Tabellen (z. B. Risiko-Übersicht) werden bei
+  jeder Änderung voll abgelegt. Jede Fassung bleibt wiederherstellbar.
+- **Platz:** Vor dem Kopieren müssen am Ziel nach der Sicherung 5 GB frei bleiben, und der Ordner darf 10 GB nicht überschreiten,
+  sonst nur Meldung. Der freie Platz im OneDrive-Konto ist lokal nicht lesbar, deshalb die Obergrenze.
+- **Schlüssel:** nur eingetragene Bestände, `.env`, `.pem` und `.key` nie. Dateien mit einem Wert aus `.env` werden übersprungen und
+  gemeldet, bei reinen Ziffernwerten nur als eigenständige Zahl. In Parquet- und Zip-Dateien wird nur der Rohinhalt durchsucht.
+- **Meldungen in der Kurzfassung:** nur Fehler und Hinweise. Verschwindet eine Datei an der Quelle, bleibt die Kopie. Neue,
+  nicht eingeordnete Ordner unter `daten/` stehen im Protokoll.
+- **OneDrive:** Hinweis nur, wenn OneDrive nicht läuft oder Windows eine der letzten fünf Sicherungen, die älter als 12 Stunden
+  ist, als wartend oder fehlerhaft führt. Ist der Stand nicht lesbar, gibt es keinen Hinweis.
+- **Rücksicherung:** `tools/datensicherung.py --ruecksichern <leerer Ordner>`, einmal je Quartal. Der leere Ordner ist Pflicht,
+  jede Prüfsumme wird geprüft. `--abnahme` macht Sicherung und Rücksicherung nur in der Probe-Schicht.
+- **Abnahme 22.12.2026 (Probe-Schicht):** 4.011 Dateien, 427 MB, am Ziel 294 MB; Rücksicherung in einen leeren Ordner, alle
+  4.011 Prüfsummen gleich, zweiter Lauf ohne neue Daten.
+- **Platzbedarf im ersten Jahr (Schätzung, Obergrenze):** Erstlauf 0,3 GB, Yahoo-Kurse 11 × 95 MB = 1,05 GB (falls sich jeden Monat
+  jede Datei ändert), tägliche Bestände rund 0,35 GB (Annahmen: 250 Läufe, Prognose-Schnappschuss 8 MB je Monat,
+  Risiko-Übersicht wächst 3 KB je Tag). Zusammen rund 1,7 GB, dazu die Journal-Kopien wie bisher.
+- **Vorgemerkt, nicht gebaut (Jakob 22.12.2026):** monatliche Kopie auf einen USB-Datenträger; derzeit ist keiner vorhanden.

@@ -63,6 +63,7 @@ class Laufergebnis:
     quartalsreview: list[str] = field(default_factory=list)           # Quartals-Review (Q7): Zeile für Kurzfassung und Telegram
     kurse: list[str] = field(default_factory=list)                    # fehlende Schlusskurse: Zeilen für die Kurzfassung (22.12.2026)
     sec_ergaenzung: list[str] = field(default_factory=list)           # SEC-Ergänzung (Lücke A2, Schritt 8): Kurzfassung und Protokoll
+    datensicherung: list[str] = field(default_factory=list)           # Datensicherung: nur Fehler und Hinweise (Kurzfassung, 22.12.2026)
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -1207,7 +1208,27 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         ziel = journal.sichern(None, jetzt=jetzt)
         erg.meldungen.append(f"Journal gesichert: {ziel.name}" if ziel else "Journal NICHT gesichert: JOURNAL_BACKUP_DIR fehlt in .env")
     _quartalsreview(quartalsreview, journal, erg, jetzt, uhr)
+    if sichern:
+        _datensicherung(erg, jetzt, uhr)
     return mit_dauer(erg)
+
+
+def _datensicherung(erg: Laufergebnis, jetzt, uhr) -> None:
+    """Datensicherung (Jakob 22.12.2026, betrieb/datensicherung.py): nur im Betriebsmodus und bei eingeschaltetem Schalter
+    (config/datensicherung.yaml, `taeglich.eingeschaltet`), sonst ohne jede Wirkung. Jede Ausnahme wird nur gemeldet."""
+    from tradingbot.backtest.tresor import im_betriebsmodus
+    from tradingbot.konfiguration import lade_konfiguration
+
+    try:
+        if not im_betriebsmodus() or lade_konfiguration("datensicherung")["taeglich"]["eingeschaltet"] is not True:
+            return
+        uhr.abschnitt("Datensicherung")
+        from tradingbot.betrieb import datensicherung as ds
+        ds.im_tageslauf(erg, jetzt, lade_konfiguration("datensicherung"))
+    except Exception as f:  # noqa: BLE001 – die Sicherung darf den Lauf nie stoppen
+        zeile = f"Datensicherung nicht ausgeführt ({type(f).__name__})"
+        erg.meldungen.append(zeile)
+        erg.datensicherung.append(zeile)
 
 
 def _quartalsreview(quartalsreview, journal, erg: Laufergebnis, jetzt, uhr) -> None:
