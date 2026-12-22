@@ -45,3 +45,25 @@ Der Rückgang der Mutter passt nicht zum abgegebenen Wert:
 
 Das Ereignis (Tochter, Verhältnis, Tag) ist belegt, der Kursfaktor noch nicht. Deshalb IP vorerst **nicht** als geprüft eintragen,
 sondern vermerken. Nötig wäre ein Beleg für den IP-Schluss vom 04. und 07.12. und für den Ex-Tag aus einer dritten Quelle (NYSE oder IBKR).
+
+## Ergänzung 22.12.2026 (Entscheidung Jakob: nur vermerken)
+
+**IP wird nur vermerkt.** Kein `geprueft`-Eintrag, kein Eintrag für die Prognose.
+
+- **Es war eine echte Kursbewegung.** Alpha Vantage bestätigt als dritte Quelle die Schlusskurse 32,73 (04.12.) und 32,05 (07.12.),
+  Tagestief 29,73. Die Presse meldet für den Vormittag rund 30,2 bis 30,3 (Angaben von Jakob). IP fiel also zuerst etwa auf den
+  erwarteten Kurs von 29,27 und erholte sich bis zum Schluss. Ein falscher Schlusskurs scheidet damit als Erklärung aus.
+- **Endgültiges Verhältnis 0,359357 ADS je IP-Aktie:** in keiner SEC-Einreichung wörtlich genannt (Stand 22.12.2026).
+  - Geprüft: alle 8-K von IP ab 16.11.2026, die Einreichungen von DS Smith (CIK 2145470) ab 20.11.2026, der Schedule 13D vom
+    14.12.2026 und die SEC-Volltextsuche nach 0.359357 und 1.796785.
+  - Die 8-K vom 23.11. nennt „expected to be 0.36“ und kündigt das endgültige Verhältnis an. Die 8-K vom 11.12. nennt nur
+    „approximately 9 … ordinary shares for every 5 shares“ (= 0,36 ADS).
+  - Wörtlich steht der Wert nur in der Unternehmensmitteilung, gefunden als Nachdruck:
+    [6ix](https://6ix.com/news/confirmation-of-distribution-ratio-for-spin-off-of-emea-packaging-business),
+    [TradingView](https://www.tradingview.com/news/seekingalpha:a590fcf3c094b:0-international-paper-sets-final-terms-for-ds-smith-spin-off/).
+- **Aus SEC-Zahlen nachgerechnet, passt genau:**
+  - 1.188.000.000 Stammaktien − 236.416.895 von IP behaltene = 951.583.105 verteilte (Schedule 13D, 0001628280-26-079064).
+  - 951.583.105 / 5 = 190.316.621 ADS; geteilt durch 529.602.540 IP-Aktien am 30.10.2026 (10-Q, 0000051434-26-000154)
+    = **0,359357**.
+  - Einschränkung: Die Aktienzahl ist vom 30.10., nicht vom Stichtag 03.12.
+- **Wirkung auf die Rechnung oben:** Kursfaktor 1,0980 statt 1,0982, Rest weiter +8,5 Prozentpunkte. Die Ablehnung bleibt.

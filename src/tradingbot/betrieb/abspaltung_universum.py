@@ -16,7 +16,7 @@ from typing import Callable
 
 import pandas as pd
 
-from tradingbot.betrieb import abspaltung_vorwarnung as av
+from tradingbot.betrieb import abspaltung_text as at, abspaltung_vorwarnung as av
 
 ABLAGE = "abspaltung/universum.json"
 MARKT = "SPY"
@@ -78,8 +78,9 @@ def ex_tag_bestimmen(termin: date, yahoo_tage: list[date], tochter: pd.DataFrame
 
 # --- Ereignisse aus den Meldungen --------------------------------------------------------------------------------------------
 def ereignisse(eintraege: list[dict]) -> list[dict]:
-    """Je Mutter und genanntem Termin ein Ereignis aus allen aufbewahrten 8-K; Verhältnis und Kürzel der Tochter nur, wenn
-    alle Meldungen, die eins nennen, dasselbe nennen. Ohne Termin: kein Ereignis (nur Protokollzeile).
+    """Je Mutter und genanntem Termin ein Ereignis aus allen aufbewahrten 8-K; Kürzel der Tochter nur, wenn alle Meldungen, die
+    eins nennen, dasselbe nennen. Verhältnis nach `abspaltung_text.auswaehlen`: endgültig ersetzt erwartet, beide mit Quelle
+    (`verhaeltnis_art`, `verhaeltnis_quelle`, `verhaeltnis_erwartet`). Ohne Termin: kein Ereignis (nur Protokollzeile).
 
     Jeder Termin zählt einzeln, damit eine Fehllesung den richtigen nicht verdeckt (FLEX: 04.01.2027 aus der 8-K vom
     11.12.2026, 31.12.2027 aus der vom 14.12.); für den falschen gibt es keinen belegten Ex-Tag. Termine mit höchstens 3 Tagen
@@ -90,11 +91,38 @@ def ereignisse(eintraege: list[dict]) -> list[dict]:
         termine: list[str] = []
         for t in (x["termin"] for x in e if x.get("termin")):
             termine = [a for a in termine if abs((pd.Timestamp(a) - pd.Timestamp(t)).days) > 3] + [t]
-        r, s = {x["verhaeltnis"] for x in e if x.get("verhaeltnis")}, {x["tochter_symbol"] for x in e if x.get("tochter_symbol")}
+        gelesen = [_gelesen(x) for x in e]
+        r, erwartet = at.auswaehlen([v for v, _ in gelesen if v])
+        s = {k for _, k in gelesen if k}
         aus += [{"symbol": symbol, "cik": int(e[-1]["cik"]), "termin": t, "belege": [x["schluessel"] for x in e],
-                 "verhaeltnis": next(iter(r)) if len(r) == 1 else None, "tochter": next(iter(s)) if len(s) == 1 else None,
-                 "unklar": [n for n, m in (("Verhältnis", r), ("Kürzel der Tochter", s)) if len(m) != 1]} for t in sorted(termine)]
+                 "verhaeltnis": r and r["wert"], "verhaeltnis_art": r and r["art"], "verhaeltnis_quelle": r and r["quelle"],
+                 "verhaeltnis_erwartet": erwartet and {"wert": erwartet["wert"], "quelle": erwartet["quelle"]},
+                 "tochter": next(iter(s)) if len(s) == 1 else None,
+                 "unklar": [n for n, ok in (("Verhältnis", r), ("Kürzel der Tochter", len(s) == 1)) if not ok]} for t in sorted(termine)]
     return aus
+
+
+def _gelesen(x: dict) -> tuple[dict | None, str | None]:
+    """(Verhältnis {wert, einheit, art, quelle} oder None, Kürzel der Tochter) einer Meldung nach der erweiterten Erkennung;
+    Meldungen ohne das Feld `erweitert` (vor dem 22.12.2026 abgelegt) nach der alten, dann als erwartet."""
+    if "erweitert" in x:
+        v, kuerzel = x["erweitert"]["verhaeltnis"], x["erweitert"]["tochter_symbol"]
+    else:
+        v, kuerzel = x.get("verhaeltnis") and {"wert": x["verhaeltnis"], "einheit": at.AKTIE, "art": at.ERWARTET}, x.get("tochter_symbol")
+    return (v | {"quelle": f"{x['schluessel']} vom {x['filed']}"} if v else None), kuerzel
+
+
+def verhaeltnis_text(e: dict) -> str:
+    """„0.359357 endgültig (<Meldung>), zuvor erwartet 0.36 (<Meldung>)“ für Beleg und Protokoll."""
+    vorher = e.get("verhaeltnis_erwartet")
+    return f"Verhältnis {e['verhaeltnis']:.6g} {e['verhaeltnis_art']} ({e['verhaeltnis_quelle']})" + (
+        f", zuvor erwartet {vorher['wert']:.6g} ({vorher['quelle']})" if vorher and e["verhaeltnis_art"] == at.ENDGUELTIG else "")
+
+
+def _endgueltig_geworden(alt: dict, neu: dict) -> bool:
+    """Bewertet mit erwartetem Verhältnis, jetzt liegt ein anderes endgültiges vor."""
+    return alt.get("verhaeltnis_art") == at.ERWARTET and neu["verhaeltnis_art"] == at.ENDGUELTIG and \
+        abs(neu["verhaeltnis"] / alt["verhaeltnis"] - 1) > 1e-9
 
 
 def bewerten(e: dict, heute: date, kurse: Callable, yahoo_tage: Callable) -> dict:
@@ -134,7 +162,7 @@ def bewerten(e: dict, heute: date, kurse: Callable, yahoo_tage: Callable) -> dic
     f = kursfaktor(c_ex, c_t, r)
     return {**e, "status": EINGETRAGEN, "grund": rechnung,
             "eintrag": {"art": "eintrag", "quelle_art": "sec", "firma": e["cik"], "ticker": e["symbol"], "datum": str(ex.date()),
-                        "kursfaktor": round(f, 6), "quelle": f"SEC {', '.join(e['belege'])}; {rechnung}"}}
+                        "kursfaktor": round(f, 6), "quelle": f"SEC {', '.join(e['belege'])}; {verhaeltnis_text(e)}; {rechnung}"}}
 
 
 # --- Kursquellen ------------------------------------------------------------------------------------------------------------
@@ -226,17 +254,28 @@ def lauf(client, universum: pd.DataFrame, *, heute: date | None = None, kurse: C
     stand = {k: v for k, v in (alt.get("ereignisse") or {}).items() if v["status"] != OFFEN and v["termin"] >= grenze}
     for e in ereignisse(list(alle.values())):
         k = f"{e['symbol']}:{e['termin']}"
-        if k in stand or e["symbol"] in gehalten:
+        if e["symbol"] in gehalten:
             continue
-        if any(pv._gleich({"ticker": e["symbol"], "datum": e["termin"]}, x) for x in [*bestaetigt, *erfasst]):
+        neu_rechnen = k in stand and _endgueltig_geworden(stand[k], e)          # endgültiges Verhältnis ersetzt das erwartete
+        if k in stand and not neu_rechnen:
+            continue
+        schon = [*bestaetigt, *(x for x in erfasst if not (neu_rechnen and pv._ist_sec(x)))]
+        if any(pv._gleich({"ticker": e["symbol"], "datum": e["termin"]}, x) for x in schon):
             continue
         try:
             b = bewerten(e, heute, kurse, yahoo_tage)
         except Exception as f:  # noqa: BLE001 – ein Ereignis hält die anderen nicht auf
             b = {**e, "status": OFFEN, "grund": f"Kurse nicht abrufbar ({type(f).__name__})"}
         eintrag = b.pop("eintrag", None)
+        if neu_rechnen and not eintrag:                      # alter Stand bleibt, nächster Lauf versucht es wieder
+            zeilen.append(f"  {e['symbol']}, Verteilungstag {pd.Timestamp(e['termin']):%d.%m.%Y}: {verhaeltnis_text(e)}, noch nicht "
+                          f"übernommen – {b['grund']}")
+            continue
         if eintrag:
-            pv._ungeprueft_anhaengen(datei, schreibdatei, [{**eintrag, "erfasst": datetime.now().isoformat(timespec="seconds")}])
+            jetzt = datetime.now().isoformat(timespec="seconds")
+            vermerk = [{"art": "ersetzt", "ticker": x["ticker"], "datum": x["datum"], "erfasst": jetzt, "durch": verhaeltnis_text(e)}
+                       for x in erfasst if neu_rechnen and pv._ist_sec(x) and pv._gleich(x, eintrag)]
+            pv._ungeprueft_anhaengen(datei, schreibdatei, [*vermerk, {**eintrag, "erfasst": jetzt}])
             datei = lesepfad(roh)                            # Probe: ab jetzt die Datei der Schicht
             erfasst.append(eintrag)
             b["kursfaktor"] = eintrag["kursfaktor"]

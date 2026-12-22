@@ -225,13 +225,13 @@ def _gleich(a: dict, b: dict) -> bool:
 
 
 def offene_ungepruefte(saetze: list[dict]) -> list[dict]:
-    """Einträge der Datendatei ohne späteren Vermerk „übernommen“. Ein Vermerk „ersetzt“ (Flex-Beleg kam nach dem Eintrag aus
-    SEC-Meldungen, Jakob 22.12.2026) blendet nur den SEC-Eintrag aus, nie den Flex-Eintrag."""
-    eintraege = [s for s in saetze if s.get("art") == "eintrag"]
+    """Einträge der Datendatei ohne späteren Vermerk „übernommen“. Ein Vermerk „ersetzt“ (Flex-Beleg oder endgültiges Verhältnis
+    aus einer späteren SEC-Meldung, Jakob 22.12.2026) blendet nur SEC-Einträge aus, die davor stehen, nie den Flex-Eintrag."""
+    eintraege = [(i, s) for i, s in enumerate(saetze) if s.get("art") == "eintrag"]
     uebernommen = [s for s in saetze if s.get("art") == "übernommen"]
-    ersetzt = [s for s in saetze if s.get("art") == "ersetzt"]
-    return [e for e in eintraege if not any(_gleich(e, u) for u in uebernommen)
-            and not (_ist_sec(e) and any(_gleich(e, x) for x in ersetzt))]
+    ersetzt = [(i, s) for i, s in enumerate(saetze) if s.get("art") == "ersetzt"]
+    return [e for i, e in eintraege if not any(_gleich(e, u) for u in uebernommen)
+            and not (_ist_sec(e) and any(j > i and _gleich(e, x) for j, x in ersetzt))]
 
 
 def _ist_sec(e: dict) -> bool:

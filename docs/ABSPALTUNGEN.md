@@ -344,13 +344,31 @@ gerechnet. Die Toleranz ist deshalb aus dem Zweck der Prüfung abgeleitet, nicht
 - **Probe mit drei bekannten Fällen** (Bericht `docs/berichte/2026-12-22_abspaltungen_universum_probe.md`): CTVA besteht, HON und IP
   werden abgelehnt. Die Toleranz blieb unverändert.
 - **Mehrere Termine:** Jeder in den 8-K genannte Termin zählt einzeln, damit eine Fehllesung den richtigen nicht verdeckt (FLEX).
-- **Bekannte Lücke:** Verhältnisse in ADS („0.36 DS Smith ADSs for every share“) liest `verhaeltnis_aus_text` nicht. Die Funktion
-  speist auch den Anspruch G1 gehaltener Titel; eine Erweiterung braucht Jakobs Freigabe. Bis dahin nur Meldung.
+- **Bekannte Lücke (für das Prognose-Universum geschlossen, Abschnitt 11):** Verhältnisse in ADS („0.36 DS Smith ADSs for every share“)
+  liest `verhaeltnis_aus_text` nicht. Die Funktion speist weiter den Anspruch G1 gehaltener Titel.
 
 ## 10. S8-Rest (22.12.2026)
 
 - **S5 scharf:** Läufe am 15. und 19.12.2026 erfolgreich, 51 Ziele, 0 Fehler, 0 Treffer.
 - **Top 40 (Festlegung 4):** Ereignisse ab 2025 nur bei CMCSA und J, beide geprüft. Wiederholung am **02.01.2027**.
 - **CTVA 01.10.2026:** nur vermerkt (Jakob 22.12.2026). Faktorabweichung 3,6 %, seit 06.10.2026 nicht mehr im Index.
-- **IP 07.12.2026:** Verhältnis und Tochterkurs belegt, der Rückgang der Mutter passt nicht (Rest +8,5 Prozentpunkte). Kein Eintrag,
-  Einordnung bei Jakob: `docs/berichte/2026-12-22_ip_dssmith_handrechnung.md`.
+- **IP 07.12.2026:** Verhältnis und Tochterkurs belegt, der Rückgang der Mutter passt nicht (Rest +8,5 Prozentpunkte).
+  **Nur vermerkt (Jakob 22.12.2026):** echte Kursbewegung, `docs/berichte/2026-12-22_ip_dssmith_handrechnung.md`.
+
+## 11. Erweiterte Texterkennung (Jakob 22.12.2026)
+
+Code `betrieb/abspaltung_text.py`, Vergleich und FLEX-Befund in `docs/berichte/2026-12-22_abspaltungen_texterkennung.md`.
+
+- **Geltung:** sofort für das Prognose-Universum. Für gehaltene Titel, Vorwarnung (S5), Regel 5 und den vorläufigen Anspruch (G1) erst nach
+  Jakobs Freigabe. Bis dahin stehen die neuen Werte in einem eigenen Feld (`erweitert`), das diese Stellen nicht lesen.
+- **Neu lesbar:** ADS, Ordinary Shares, Bruchteile einer Aktie („one-third (1/3) of one share“). Nennt eine Abspaltung ADS und Stammaktien,
+  gelten die ADS; umgerechnet wird nicht.
+- **Kürzel per Erscheinen** (Nasdaq, fünf Buchstaben mit V am Ende, z. B. AXMVV) zählen nicht.
+- **Erwartet oder endgültig:** „erwartet“, wenn der Satz bis zum Verhältnis expected, approximately, estimated, anticipated oder assumed nennt.
+  „Definitive/final distribution ratio“ ist immer endgültig, alles andere auch.
+- **Endgültig ersetzt erwartet.** Beide stehen mit ihrer Meldung im Beleg.
+  - Ist schon ein Eintrag mit dem erwarteten Verhältnis da, wird er als „ersetzt“ vermerkt und der neue angehängt; nichts wird gelöscht.
+  - Ist das endgültige gleich dem erwarteten, bleibt der Eintrag unverändert.
+  - Besteht der neue Wert die Gegenprobe nicht oder fehlen Kurse, bleibt der alte Eintrag, mit Zeile im SEC-Protokoll.
+  - Weicht das endgültige um mehr als 5 % vom erwarteten ab, gilt das Verhältnis als unklar: Es gehört dann eher zu einer anderen Abspaltung.
+- **Grenze:** Gelesen werden nur 8-K. Ein endgültiges Verhältnis, das nur in der Presse steht (IP), kommt nicht an.

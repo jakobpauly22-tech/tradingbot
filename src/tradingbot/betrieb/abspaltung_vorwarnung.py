@@ -177,12 +177,14 @@ def acht_k_pruefen(client, cik: int, symbol: str, seit: date, bis: date, fehler:
             m = ankuendigung(d["text"])
             if m:
                 from tradingbot.betrieb.abspaltung_anspruch import symbol_aus_text, verhaeltnis_aus_text
+                from tradingbot.betrieb.abspaltung_text import angaben
 
                 alles = " ".join(x["text"] for x in doks)
                 termin = termin_aus_text(alles, ab=date.fromisoformat(filed))
                 aus.append({"schluessel": accn, "cik": int(cik), "symbol": symbol, "quelle": "8-K der Mutter", "form": form,
                             "filed": filed, "termin": termin.isoformat() if termin else None, "tochter": None,
                             "verhaeltnis": verhaeltnis_aus_text(alles), "tochter_symbol": symbol_aus_text(alles, symbol),
+                            "erweitert": angaben(alles, symbol),     # nur für das Prognose-Universum (abspaltung_text.py)
                             "ausschnitt": ausschnitt(d["text"], m)[:500], "url": url})
                 break
     return aus

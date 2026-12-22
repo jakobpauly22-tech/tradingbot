@@ -43,7 +43,8 @@ def _tochter(kurs, ab="2026-10-01"):
     return k[k.index >= T(ab)]
 
 
-EREIGNIS = {"symbol": "MUT", "cik": 7, "termin": "2026-10-01", "belege": ["a-1"], "verhaeltnis": 0.5, "tochter": "TOC", "unklar": []}
+EREIGNIS = {"symbol": "MUT", "cik": 7, "termin": "2026-10-01", "belege": ["a-1"], "verhaeltnis": 0.5, "verhaeltnis_art": "endgültig",
+            "verhaeltnis_quelle": "a-1 vom 2026-09-10", "verhaeltnis_erwartet": None, "tochter": "TOC", "unklar": []}
 
 
 def _bewerten(c_ex=80.0, c_t=40.0, heute=date(2026, 10, 8), yahoo=(date(2026, 10, 1),), ereignis=EREIGNIS, tochter=None, schwankung=0.01):
@@ -186,6 +187,33 @@ def test_ziele_ohne_s5_titel_und_gehaltene_nie_erfasst(betrieb, monkeypatch):
     av.schreibe(av.ZIELE, {"titel": {"MUT": {"cik": 7, "gruende": ["Top 40 A"]}}})            # Top 40 ohne Bestand: Meldung von S5 genutzt
     _lauf(monkeypatch, date(2026, 10, 8))
     assert len(pv.ungepruefte_abspaltungen()) == 1
+
+
+def test_endgueltiges_verhaeltnis_ersetzt_das_erwartete_und_beide_bleiben_stehen(betrieb, monkeypatch):
+    def meldung(accn, filed, wert, art, termin=None):
+        return {**MELDUNG_8K, "schluessel": accn, "filed": filed, "termin": termin,
+                "erweitert": {"verhaeltnis": {"wert": wert, "einheit": "ADS", "art": art}, "tochter_symbol": "TOC"}}
+    erst = meldung("a-1", "2026-09-10", 0.5, "erwartet", "2026-10-01")
+    spaeter = meldung("a-2", "2026-10-07", 0.49, "endgültig")
+    liste = [erst]
+    monkeypatch.setattr(av, "acht_k_pruefen", lambda client, cik, symbol, *a: list(liste) if symbol == "MUT" else [])
+    q = _quelle(MUT=_reihe(100, 80), TOC=_tochter(40), SPY=_markt())
+
+    def lauf(heute, quelle=q):
+        return au.lauf(None, _universum(("MUT", 7)), heute=heute, kurse=quelle, yahoo_tage=lambda *a: [date(2026, 10, 1)], bestaetigt=[])
+    lauf(date(2026, 10, 6))
+    (e,) = pv.ungepruefte_abspaltungen()
+    assert e["kursfaktor"] == 1.25 and "Verhältnis 0.5 erwartet (a-1 vom 2026-09-10)" in e["quelle"]
+    liste.append(spaeter)
+    z = lauf(date(2026, 10, 8), _quelle())                      # Kurse fehlen: alter Eintrag bleibt
+    assert any("noch nicht übernommen" in x for x in z) and pv.ungepruefte_abspaltungen() == [e]
+    lauf(date(2026, 10, 8))
+    (n,) = pv.ungepruefte_abspaltungen()
+    assert n["kursfaktor"] == pytest.approx(1.245) and "0.49 endgültig (a-2 vom 2026-10-07), zuvor erwartet 0.5 (a-1 vom 2026-09-10)" in n["quelle"]
+    alle = pv.ungeprueft_lesen(speicher.betriebspfad(pv.UNGEPRUEFT_DATEI))
+    assert [s["art"] for s in alle] == ["eintrag", "ersetzt", "eintrag"] and alle[0]["kursfaktor"] == 1.25
+    lauf(date(2026, 10, 15))
+    assert len(pv.ungeprueft_lesen(speicher.betriebspfad(pv.UNGEPRUEFT_DATEI))) == 3
 
 
 def test_sperre_der_sec_bricht_nur_die_erweiterung_ab_und_wiederholt_das_fenster(betrieb, monkeypatch):
