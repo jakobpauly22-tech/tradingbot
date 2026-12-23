@@ -70,6 +70,14 @@ class TiingoClient:
         datei.parent.mkdir(parents=True, exist_ok=True)
         datei.write_text(json.dumps(zeiten))
 
+    def _fehlertext(self, antwort) -> str:
+        """Nur die Meldung der Quelle (Feld „detail“), sonst die Länge: Fehlerausgaben zeigen nie Kurse (Jakob 23.12.2026)."""
+        try:
+            detail = antwort.json().get("detail")
+        except (ValueError, AttributeError):
+            detail = None
+        return detail[:200].replace(self._schluessel, "***") if isinstance(detail, str) else f"{len(antwort.content)} Bytes ohne Meldung"
+
     def _holen(self, url: str, params: dict) -> list | dict:
         self._limit_abwarten()
         try:
@@ -77,8 +85,12 @@ class TiingoClient:
         except requests.RequestException as fehler:
             raise VoruebergehenderFehler(f"Tiingo nicht erreichbar ({type(fehler).__name__})") from None
         if antwort.status_code == 200:
-            return antwort.json()
-        text = antwort.text[:200].replace(self._schluessel, "***")
+            try:
+                return antwort.json()
+            except ValueError:                               # abgeschnittene Antwort: der Text enthielte Kurse
+                kaputt = len(antwort.content)
+            raise VoruebergehenderFehler(f"Tiingo: Antwort nicht lesbar ({kaputt} Bytes)")
+        text = self._fehlertext(antwort)
         if antwort.status_code == 404:
             raise DatenFehler(f"Tiingo: {url} nicht gefunden")
         if antwort.status_code in (429, 500, 502, 503):

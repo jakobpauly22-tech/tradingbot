@@ -551,3 +551,40 @@ Freigegeben ist nur Schritt 1 (Universum). Bekannt waren beim Festlegen die Zäh
 - Am Demo-Beispiel IBM (nicht im Testuniversum) waren Schätzungen und Gewinne je Aktie bis 2026 zu sehen, also auch aus dem
   Tresorzeitraum. Beides fließt in keine Festlegung ein.
 - Ab jetzt zeigen die Werkzeuge der Version 2 bei Fehlern nur Fehlerart, Datei und Zeile, nie den Inhalt.
+
+### Ergebnis Schritt 1 (23.12.2026, nur Zählungen)
+
+Werkzeug `tools/prognose_v2_universum.py`, Regeln `src/tradingbot/prognose/v2_universum.py`, Festlegung und Handzuordnungen
+`config/prognose_v2.yaml`, Ablage `daten/prognose/v2_universum/` (nicht in Git). Die Regel (a) blieb wie festgelegt.
+
+| Stichtag | (a) gilt | (b) frühere S&P-Mitglieder erlaubt | (c) nie im S&P 500, verworfen | in (a), steigt später auf | in (a), heute ausgeschieden |
+| --- | --- | --- | --- | --- | --- |
+| 03.10.2016 | 311 | 311 | 257 | 54 | 107 |
+| 02.10.2017 | 297 | 313 | 242 | 55 | 90 |
+| 01.10.2018 | 281 | 294 | 240 | 41 | 78 |
+| 01.10.2019 (weitergeführt) | 275 | 296 | 243 | 32 | 71 |
+| 01.10.2020 | 280 | 304 | 256 | 24 | 65 |
+| 01.10.2021 | 294 | 320 | 277 | 17 | 62 |
+| 03.10.2022 | 314 | 348 | 296 | 18 | 53 |
+| 02.10.2023 | 305 | 341 | 290 | 15 | 38 |
+| 01.11.2024 (letzter) | 288 | 336 | 282 | 6 | 29 |
+
+- Über alle 98 Stichtage: (a) 272 bis 319 Firmen, (b) 291 bis 349, (c) 234 bis 301. In (a) kommen 678 verschiedene Firmen vor,
+  davon sind 211 heute ausgeschieden.
+- **Meldungen:** 32 Fondsmeldungen. Bei den 12 Textmeldungen stimmt die Summe der Positionen mit der gedruckten Summe überein.
+  Weitergeführt und gekennzeichnet sind die Stichtage 09, 10 und 11/2019.
+- **Zuordnung:** ab Rang 451 ist kein Name mehr offen. Von den Firmen mit Handzuordnung sind 20 von 45 ausgeschieden (44 %), bei den über
+  die Insider-Datensätze zugeordneten 294 von 1.063 (28 %). Die Lücke traf Ausgeschiedene also stärker; sie ist geschlossen.
+- **Rangpuffer:** 178 statt 420 Wiederaufnahmen in das Band über alle Meldungen.
+- **Schon abgemeldet, aber noch in der letzten Meldung:** je Stichtag höchstens 9 Firmen; Schritt 2 streicht sie über fehlende Kurse.
+
+**Präzisierungen beim Bau (nach dem ersten Zähllauf, aus der Prüfung der Zuordnung, nicht aus Ergebnissen):**
+- Umgründungen mit neuer CIK gelten als eine Firma und behalten ihre S&P-500-Vergangenheit (12 Paare in der Konfiguration). Ohne das
+  wären Xerox und HF Sinclair fälschlich in (a) gewesen, Envision drei Monate zu lange.
+- Als Beleg im Zeitraum zählt auch ein 10-Q, sonst fehlten Börsenneulinge und frische Abspaltungen.
+- Ein Treuhandanspruch (GCI Liberty) zählt nicht als Firma.
+- Dun & Bradstreet: bis 04/2017 im S&P 500, 2019 von der Börse genommen, 2020 neu an der Börse mit neuer CIK. Nach der Regel „Firma = CIK“
+  ist der Börsenneuling ab 12/2020 in (a). Offen für Jakob.
+
+**Für Schritt 2:** 20 Ticker gehörten im Zeitraum mehreren CIK, teils völlig verschiedenen Firmen (DCT, HCP, RBC, S, VAL, WOOF). Kurse werden
+deshalb nur mit Ticker und Zeitraum geholt, nie über den Ticker allein.

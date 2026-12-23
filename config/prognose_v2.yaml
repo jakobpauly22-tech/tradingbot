@@ -1,0 +1,126 @@
+# Prognose Version 2, Schritt 1: Universum (Festlegung vor Code und Zählung: docs/PROGNOSE.md, Nachtrag 23.12.2026 (2)).
+# Regeln nicht nach Ergebnissen ändern. Version 1 (config/prognose.yaml) bleibt unberührt.
+universum:
+  erster_stichtag: 2016-10-01             # erster NYSE-Handelstag jedes Monats
+  letzter_stichtag: 2024-11-30            # letztes 1-Monats-Ergebnis endet Anfang Dezember 2024, vor dem Tresor
+  rang_aufnahme: 501                      # neu ab diesem Rang
+  rang_verbleib: 451                      # wer dabei ist, scheidet erst bei Rang 450 oder besser aus
+  finanzwerte_sic: [6000, 6999]
+  sp500_ab: 2016-10-01                    # seitdem bis einschließlich Stichtag nie im S&P 500
+  fonds_cik: 1100663                      # iShares Trust; Fonds: Russell 1000 ETF
+  luecke_stand: 2019-06-30                # ohne Meldung; Stand 31.03.2019 wird weitergeführt und gekennzeichnet
+meldungen:                              # Erstmeldungen des iShares Russell 1000 ETF; gemeldet = Meldedatum bei der SEC
+  - {gemeldet: 2016-08-29, art: N-Q, accn: "0001193125-16-695276"}
+  - {gemeldet: 2016-12-08, art: N-CSR, accn: "0001193125-16-788378"}
+  - {gemeldet: 2017-03-01, art: N-Q, accn: "0001193125-17-065125"}
+  - {gemeldet: 2017-06-05, art: N-CSR, accn: "0001193125-17-194722"}
+  - {gemeldet: 2017-08-29, art: N-Q, accn: "0001193125-17-271743"}
+  - {gemeldet: 2017-12-04, art: N-CSR, accn: "0001193125-17-359934"}
+  - {gemeldet: 2018-02-28, art: N-Q, accn: "0001193125-18-063612"}
+  - {gemeldet: 2018-06-07, art: N-CSR, accn: "0001193125-18-186572"}
+  - {gemeldet: 2018-08-29, art: N-Q, accn: "0001193125-18-261300"}
+  - {gemeldet: 2018-12-07, art: N-CSR, accn: "0001193125-18-344229"}
+  - {gemeldet: 2019-03-01, art: N-Q, accn: "0001193125-19-059323"}
+  - {gemeldet: 2019-06-07, art: N-CSR, accn: "0001193125-19-167652"}
+  - {gemeldet: 2019-11-25, art: N-PORT, accn: "0001752724-19-177695"}
+  - {gemeldet: 2020-02-27, art: N-PORT, accn: "0001752724-20-038715"}
+  - {gemeldet: 2020-06-01, art: N-PORT, accn: "0001752724-20-112063"}
+  - {gemeldet: 2020-08-27, art: N-PORT, accn: "0001752724-20-176948"}
+  - {gemeldet: 2020-11-25, art: N-PORT, accn: "0001752724-20-247751"}
+  - {gemeldet: 2021-02-25, art: N-PORT, accn: "0001752724-21-040717"}
+  - {gemeldet: 2021-05-27, art: N-PORT, accn: "0001752724-21-116413"}
+  - {gemeldet: 2021-08-26, art: N-PORT, accn: "0001752724-21-186108"}
+  - {gemeldet: 2021-11-24, art: N-PORT, accn: "0001752724-21-255902"}
+  - {gemeldet: 2022-02-25, art: N-PORT, accn: "0001752724-22-046365"}
+  - {gemeldet: 2022-05-26, art: N-PORT, accn: "0001752724-22-122790"}
+  - {gemeldet: 2022-08-25, art: N-PORT, accn: "0001752724-22-193681"}
+  - {gemeldet: 2022-11-28, art: N-PORT, accn: "0001752724-22-269712"}
+  - {gemeldet: 2023-02-24, art: N-PORT, accn: "0001752724-23-039564"}
+  - {gemeldet: 2023-05-24, art: N-PORT, accn: "0001752724-23-114943"}
+  - {gemeldet: 2023-08-28, art: N-PORT, accn: "0001752724-23-192398"}
+  - {gemeldet: 2023-11-24, art: N-PORT, accn: "0001752724-23-265165"}
+  - {gemeldet: 2024-02-23, art: N-PORT, accn: "0001752724-24-034803"}
+  - {gemeldet: 2024-05-24, art: N-PORT, accn: "0001752724-24-118351"}
+  - {gemeldet: 2024-08-26, art: N-PORT, accn: "0001752724-24-189684"}
+# Von Hand geklärte Namen: name wie in der Meldung, cik, beleg. Verglichen wird der bereinigte Name
+# (ohne Rechtsform). Optional ab/bis (Berichtsstand), wenn der Name die Firma wechselte.
+zuordnung:
+  - {name: "Alcoa Inc.", cik: 4281, bis: 2016-10-31, beleg: "Ticker AA bis zur Teilung am 01.11.2016, danach Arconic/Howmet"}
+  - {name: "Alcoa Corp", cik: 1675149, ab: 2016-12-31, beleg: "neue Alcoa Corp (AA) ab 01.11.2016"}
+  - {name: "Arconic Inc", cik: 4281, bis: 2020-03-31, beleg: "Ticker ARNC bis 31.03.2020, heute Howmet Aerospace"}
+  - {name: "American National Group Inc", cik: 1801075, beleg: "Ticker ANAT; der zweite Kandidat trägt den Namen erst seit 2024"}
+  - {name: "A O Smith Corp", cik: 91142, beleg: "Insider-Datensatz: SMITH A O CORP (AOS)"}
+  - {name: "Apartment Income REIT Corp", cik: 1820877, beleg: "börsennotierte Gesellschaft (AIRC), der zweite Kandidat ist die Betriebsgesellschaft"}
+  - {name: "Ardagh Group SA", cik: 1689662, beleg: "20-F 2018–2021 (ARD)"}
+  - {name: "Ardagh Metal Packaging SA", cik: 1845097, beleg: "20-F (AMBP)"}
+  - {name: "Ashland Inc", cik: 1305014, bis: 2016-06-30, beleg: "berichtende Gesellschaft bis 09/2016, danach Ashland Global Holdings"}
+  - {name: "Bank of the Ozarks Inc", cik: 1038205, beleg: "Ticker OZRK; meldet seit 2017 an die FDIC, SIC 6022"}
+  - {name: "Bank OZK", cik: 1038205, beleg: "umbenannte Bank of the Ozarks (OZK), SIC 6022"}
+  - {name: "Blue Owl Capital Inc", cik: 1823945, beleg: "Ticker OWL; der zweite Kandidat ist der Fonds OBDC"}
+  - {name: "Caesars Entertainment Corp", cik: 858339, bis: 2020-06-30, beleg: "Ticker CZR bis zur Übernahme am 20.07.2020"}
+  - {name: "Carnival Corp", cik: 815097, beleg: "US-Gesellschaft (CCL), der zweite Kandidat ist Carnival plc"}
+  - {name: "Coherent Inc", cik: 21510, bis: 2022-06-30, beleg: "Ticker COHR bis zur Übernahme durch II-VI am 01.07.2022"}
+  - {name: "CONSOL Energy Inc", cik: 1070412, bis: 2017-09-30, beleg: "Ticker CNX bis zur Teilung am 28.11.2017, danach CNX Resources"}
+  - {name: "CONSOL Energy Inc", cik: 1710366, ab: 2017-12-31, beleg: "neue CONSOL Energy (CEIX)"}
+  - {name: "Copa Holdings SA", cik: 1345105, beleg: "20-F (CPA)"}
+  - {name: "Crane Co", cik: 1944013, ab: 2023-06-30, beleg: "neue Crane Co (CR) ab 03.04.2023"}
+  - {name: "Envision Healthcare Corp", cik: 1578318, bis: 2016-09-30, beleg: "Envision Healthcare Holdings (EVHC) bis zur Fusion am 01.12.2016"}
+  - {name: "Envision Healthcare Corp", cik: 1678531, ab: 2016-12-31, beleg: "nach der Fusion mit AmSurg (EVHC)"}
+  - {name: "First Republic Bank", cik: 1132979, sic: 6022, beleg: "meldete an die FDIC (FRC), Bank; die SEC führt keinen SIC"}
+  - {name: "FNF Group", cik: 1331875, beleg: "Fidelity National Financial (FNF)"}
+  - {name: "Globant SA", cik: 1557860, beleg: "20-F (GLOB)"}
+  - {name: "Graham Holdings Co", cik: 104889, beleg: "Ticker GHC; der zweite Kandidat ist Graham Corp (GHM)"}
+  - {name: "Hertz Global Holdings Inc", cik: 1657853, beleg: "Autovermietung (HTZ) nach der Teilung vom 30.06.2016; der zweite Kandidat ist Herc"}
+  - {name: "Horizon Therapeutics Plc", cik: 1492426, beleg: "früher Horizon Pharma (HZNP)"}
+  - {name: "Howard Hughes Holdings Inc", cik: 1981792, ab: 2023-09-30, beleg: "neue Holding (HHH) ab 08/2023"}
+  - {name: "IAC/InterActiveCorp", cik: 1800227, ab: 2020-09-30, beleg: "neue IAC ab 01.07.2020"}
+  - {name: "IAC/InterActiveCorp", cik: 891103, bis: 2020-06-30, beleg: "alte IAC, danach Match Group"}
+  - {name: "Ingersoll Rand Inc", cik: 1699150, ab: 2020-03-31, beleg: "früher Gardner Denver (IR)"}
+  - {name: "J B Hunt Transport Services Inc", cik: 728535, beleg: "Insider-Datensatz: HUNT J B TRANSPORT SERVICES INC (JBHT)"}
+  - {name: "JB Hunt Transport Services Inc", cik: 728535, beleg: "wie oben"}
+  - {name: "Kilroy Realty Corp", cik: 1025996, beleg: "börsennotierte Gesellschaft (KRC)"}
+  - {name: "Liberty Interactive Corp. QVC Group Series A", cik: 1355096, beleg: "Liberty Interactive (QVCA)"}
+  - {name: "Liberty Ventures Series A", cik: 1355096, beleg: "Liberty Interactive (LVNTA)"}
+  - {name: "Liberty Live", cik: 1560385, bis: 2024-12-31, beleg: "Gattung von Liberty Media (LLYVA)"}
+  - {name: "Liberty Media Corp - Formula One Group", cik: 1560385, beleg: "Gattung von Liberty Media"}
+  - {name: "Liberty Media Corp.-Liberty Formula One", cik: 1560385, beleg: "Gattung von Liberty Media"}
+  - {name: "Liberty Media Corp-Liberty SiriusXM", cik: 1560385, beleg: "Gattung von Liberty Media"}
+  - {name: "Liberty Sirius XM", cik: 1560385, bis: 2024-08-31, beleg: "Gattung von Liberty Media"}
+  - {name: "Match Group Inc", cik: 1575189, bis: 2020-06-30, beleg: "alte Match Group (MTCH) bis 30.06.2020"}
+  - {name: "Match Group Inc", cik: 891103, ab: 2020-09-30, beleg: "nach der Trennung von IAC (MTCH)"}
+  - {name: "Pinnacle Entertainment Inc", cik: 1656239, beleg: "Betreiber (PNK) nach der Abspaltung vom 28.04.2016"}
+  - {name: "Signature Bank", cik: 1288784, beleg: "meldete an die FDIC (SBNY), Bank"}
+  - {name: "Spectrum Brands Holdings Inc", cik: 1487730, bis: 2018-06-30, beleg: "Ticker SPB bis zur Fusion mit HRG am 13.07.2018"}
+  - {name: "Spectrum Brands Holdings Inc", cik: 109177, ab: 2018-09-30, beleg: "früher HRG Group (SPB)"}
+  - {name: "STERIS PLC", cik: 1624899, bis: 2018-12-31, beleg: "Ticker STE bis zum Umzug nach Irland 03/2019"}
+  - {name: "STERIS PLC", cik: 1757898, ab: 2019-03-31, beleg: "irische Gesellschaft (STE)"}
+  - {name: "Sterling Bancorp/DE", cik: 1070154, beleg: "Ticker STL; der zweite Kandidat ist Sterling Bancorp, Southfield"}
+  - {name: "TCF Financial Corp", cik: 814184, bis: 2019-06-30, beleg: "alte TCF bis zur Fusion am 01.08.2019"}
+  - {name: "TCF Financial Corp", cik: 19612, ab: 2019-09-30, beleg: "früher Chemical Financial (TCF)"}
+  - {name: "U.S. Cellular Corp", cik: 821130, beleg: "United States Cellular (USM)"}
+  - {name: "U.S. Steel Corp", cik: 1163302, beleg: "United States Steel (X)"}
+  - {name: "Western Alliance Bancorp", cik: 1212545, beleg: "Western Alliance Bancorporation (WAL)"}
+  - {name: "W R Berkley Corp", cik: 11544, beleg: "Insider-Datensatz: BERKLEY W R CORP (WRB)"}
+  - {name: "Xerox Corp", cik: 108772, bis: 2019-06-30, beleg: "Ticker XRX bis zur Holding 07/2019"}
+  - {name: "Xerox Holdings Corp", cik: 1770450, ab: 2019-09-30, beleg: "Holding (XRX)"}
+  - {name: "XEROX HOLDINGS CORP COMMON STOCK USD1.0", cik: 1770450, beleg: "Holding (XRX)"}
+  - {name: "Zions Bancorp", cik: 109380, beleg: "Zions Bancorporation (ZION)"}
+  - {name: "Zions Bancorp NA", cik: 109380, beleg: "wie oben"}
+  - {name: "Zions Bancorporation, National Association", cik: 109380, beleg: "wie oben"}
+# Positionen ohne Handel (Rechte, Treuhandansprüche) zählen nicht als Firma
+ohne_handel:
+  - {name: "ESC GCI LIBERTY INC SR", beleg: "Anspruch nach der Fusion vom 18.12.2020, nicht gehandelt"}
+# Umgründung derselben börsennotierten Firma mit neuer CIK: eine Firma, die S&P-500-Vergangenheit geht mit über
+nachfolger:
+  - {neu: 1770450, alt: 108772, beleg: "Xerox Holdings, 8-K12B vom 31.07.2019"}
+  - {neu: 1678531, alt: 1578318, beleg: "Envision Healthcare, Fusion vom 01.12.2016, Ticker EVHC"}
+  - {neu: 1915657, alt: 48039, beleg: "HF Sinclair, 8-K12B vom 14.03.2022, früher HollyFrontier"}
+  - {neu: 1883685, alt: 1772757, beleg: "DraftKings, 8-K12B vom 05.05.2022"}
+  - {neu: 1897982, alt: 929940, beleg: "Aspen Technology, 8-K12B vom 17.05.2022"}
+  - {neu: 1902733, alt: 1566895, beleg: "nCino, 8-K12B vom 10.01.2022"}
+  - {neu: 1906324, alt: 353569, beleg: "QuidelOrtho, 8-K12B vom 27.05.2022, früher Quidel"}
+  - {neu: 1910851, alt: 1472595, beleg: "R1 RCM, 8-K12B vom 21.06.2022"}
+  - {neu: 1981792, alt: 1498828, beleg: "Howard Hughes Holdings, 8-K12B vom 11.08.2023"}
+  - {neu: 1674862, alt: 1305014, beleg: "Ashland Global Holdings, 09/2016, Ticker ASH"}
+  - {neu: 1757898, alt: 1624899, beleg: "STERIS, Umzug nach Irland 03/2019, Ticker STE"}
+  - {neu: 1801075, alt: 904163, beleg: "American National Group, 8-K12B vom 02.07.2020"}
