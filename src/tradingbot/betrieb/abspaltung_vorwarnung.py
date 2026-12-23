@@ -38,6 +38,7 @@ from tradingbot.daten.abruf import DatenFehler, VoruebergehenderFehler
 from tradingbot.daten.sec import SecGesperrt
 
 ZIELE = "abspaltung/ziele.json"
+VARIANTEN = ("A", "B")                                   # Ranglisten von Fundamental A und B
 VORWARNUNGEN = "abspaltung/vorwarnungen.json"
 TOP = 40
 FENSTER_MAX_TAGE = 60
@@ -318,7 +319,7 @@ def abrufen(client, heute: date | None = None) -> tuple[dict, list[str]]:
              "letzter_erfolg": jetzt if not schutz else alt.get("letzter_erfolg"),
              "eintraege": sorted(eintraege.values(), key=lambda e: (e["filed"], e["symbol"]))}
     schreibe(VORWARNUNGEN, stand)
-    zeilen = [f"Vorwarnung Abspaltung: {len(titel)} Ziele (Stand {ziele.get('stand')}), Fenster {seit} bis {bis}, neu {len(neu)}, "
+    zeilen = [f"Vorwarnung Abspaltung: {len(titel)} Ziele (Stand {ziele.get('stand')}; {top_stand_text(ziele)}), Fenster {seit} bis {bis}, neu {len(neu)}, "
               f"gespeichert {len(eintraege)}, Abruffehler {len(fehler)}, fehlende Indextage {len(fehlend)}"]
     zeilen += [f"  VORWARNUNG: {text_eintrag(e)}" for e in neu]
     zeilen += [f"  Hinweis: daily-index fehlt für {d:%d.%m.%Y} (403/404), Tag übersprungen" for d in fehlend[:20]]
@@ -369,8 +370,9 @@ def schreibe(relativ: str, inhalt: dict):
 
 
 def ziele_bilden(bestaende: dict[str, dict[str, float]], top: dict[str, list[str]], cik_je_symbol: dict[str, int],
-                 name_je_cik: dict[int, str], tag) -> dict:
-    """Ziele für den SEC-Lauf: Bestand aller Bücher (ohne Xetra-Titel) und Top 40 je Rangliste, mit CIK und Name."""
+                 name_je_cik: dict[int, str], tag, top_stand: dict[str, str | None] | None = None) -> dict:
+    """Ziele für den SEC-Lauf: Bestand aller Bücher (ohne Xetra-Titel) und Top 40 je Rangliste, mit CIK und Name.
+    `top_stand`: Tag der Bewertung je Rangliste (None = unbekannt); ohne Angabe gilt `tag`."""
     titel: dict[str, dict] = {}
     for buch, b in sorted(bestaende.items()):
         for t, s in b.items():
@@ -382,7 +384,60 @@ def ziele_bilden(bestaende: dict[str, dict[str, float]], top: dict[str, list[str
                 titel.setdefault(t, {"cik": int(cik_je_symbol[t]), "gruende": []})["gruende"].append(f"Top {TOP} {name}")
     for z in titel.values():
         z["name"] = name_je_cik.get(z["cik"])
-    return {"stand": str(pd.Timestamp(tag).date()), "titel": titel}
+    stand = str(pd.Timestamp(tag).date())
+    return {"stand": stand, "top_stand": {v: (top_stand or {}).get(v, stand) for v in sorted(top)}, "titel": titel}
+
+
+def top_aus(ziele: dict | None, variante: str) -> list[str]:
+    """Top 40 einer Rangliste („A“ oder „B“) aus der abgelegten Zielliste."""
+    return [t for t, z in ((ziele or {}).get("titel") or {}).items() if f"Top {TOP} {variante}" in z.get("gruende", [])]
+
+
+def top_uebernehmen(top: dict[str, list[str]], alt: dict | None, tag) -> tuple[dict[str, list[str]], dict[str, str | None]]:
+    """Je Rangliste getrennt (Jakob 23.12.2026): heute bewertet → neue Liste mit heutigem Stand, sonst die alte Liste mit ihrem alten
+    Stand (None, wenn die alte Datei ihn noch nicht nennt). Gibt (Listen, Stand je Liste); `top` bleibt unverändert."""
+    listen, stand = {}, {}
+    for v in VARIANTEN:
+        if top.get(v):
+            listen[v], stand[v] = list(top[v]), str(pd.Timestamp(tag).date())
+        else:
+            listen[v], stand[v] = top_aus(alt, v), ((alt or {}).get("top_stand") or {}).get(v)
+    return listen, stand
+
+
+def top_ergaenzen(ziele: dict, variante: str, titel: dict[str, dict], tag) -> dict:
+    """Zielliste mit neuer Top 40 einer Rangliste (`titel`: Symbol → cik, name) und deren Stand; alles andere bleibt. Verweigert, wenn die
+    vorhandene Liste denselben oder einen neueren Stand hat. Nur für tools/vorwarnung_ziele_ergaenzen.py."""
+    stand, vorhanden = str(pd.Timestamp(tag).date()), (ziele.get("top_stand") or {}).get(variante)
+    if vorhanden and vorhanden >= stand and top_aus(ziele, variante):
+        raise ValueError(f"Top {TOP} {variante} hat schon den Stand {vorhanden}")
+    grund, neu = f"Top {TOP} {variante}", {}
+    for t, z in ziele["titel"].items():
+        gruende = [g for g in z["gruende"] if g != grund]
+        if gruende or t in titel:
+            neu[t] = {**z, "gruende": gruende}
+    for t, z in list(titel.items())[:TOP]:
+        neu.setdefault(t, {"cik": int(z["cik"]), "gruende": [], "name": z["name"]})["gruende"].append(grund)
+    return {**ziele, "top_stand": {**{v: None for v in VARIANTEN}, **(ziele.get("top_stand") or {}), variante: stand}, "titel": neu}
+
+
+def top_stand_text(ziele: dict | None) -> str:
+    """„Top 40 A fehlt, B vom 07.12.2026 (39 Titel)“ – Alter der Listen für Meldung, SEC-Protokoll und US-Nachtrag."""
+    teile = []
+    for v in VARIANTEN:
+        n, tag = len(top_aus(ziele, v)), ((ziele or {}).get("top_stand") or {}).get(v)
+        teile.append(f"{v} fehlt" if not n else f"{v} vom {pd.Timestamp(tag):%d.%m.%Y} ({n} Titel)" if tag else f"{v} mit unbekanntem Alter ({n} Titel)")
+    return f"Top {TOP} " + ", ".join(teile)
+
+
+def top_meldungen(ziele: dict) -> list[str]:
+    """Meldung im Tageslauf, wenn eine Liste übernommen wurde oder fehlt. Nur Anzeige, ohne Einfluss auf Vorschläge."""
+    if all(top_aus(ziele, v) and (ziele.get("top_stand") or {}).get(v) == ziele["stand"] for v in VARIANTEN):
+        return []
+    text = f"Vorwarnung Abspaltung: {top_stand_text(ziele)}"
+    if all(top_aus(ziele, v) for v in VARIANTEN):
+        return [mld.info(f"{text}; heute nicht neu bewertete Listen sind übernommen")]
+    return [mld.hinweis(f"{text}; ohne Liste prüft die Vorwarnung nur gehaltene Titel, bis das Buch wieder bewertet wird")]
 
 
 # --- Tageslauf ------------------------------------------------------------------------------------------------------------

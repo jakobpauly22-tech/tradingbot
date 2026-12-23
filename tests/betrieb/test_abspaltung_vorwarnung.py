@@ -315,3 +315,83 @@ def test_fehlschlag_vermerken_erhaelt_eintraege(ablage):
     av.fehlschlag_vermerken("kaputt")
     s = ablage[av.VORWARNUNGEN]
     assert s["erfolgreich"] is False and s["eintraege"] == [{"x": 1}] and s["bis"] == "2026-12-01" and s["abbruch"] == "kaputt"
+
+
+# --- Top 40 je Rangliste getrennt übernehmen (Fehler vom 07.12.2026, behoben 23.12.2026) ----------------------------------
+class JournalFake:
+    def bestand(self, buch):
+        return {"HELD": 3} if buch == "fundamental_a" else {}
+
+
+CIK = {"HELD": 1, "ALTA": 2, "ALTB": 3, "NEUA": 4, "NEUB": 5}
+
+
+@pytest.fixture
+def ziele_ablegen(ablage, monkeypatch):
+    from tradingbot.betrieb import tageslauf as tl
+    from tradingbot.daten import universum
+
+    u = pd.DataFrame({"ticker": list(CIK), "cik": list(CIK.values()), "name": [f"{t} Inc." for t in CIK], "bis": pd.NaT})
+    monkeypatch.setattr(universum, "lade_universum", lambda **k: (u, {}))
+    ablage[av.ZIELE] = av.ziele_bilden({"fundamental_a": {"HELD": 3}}, {"A": ["ALTA", "HELD"], "B": ["ALTB"]}, CIK, {}, "2026-12-01")
+    return lambda top: (tl._vorwarnung_ziele_ablegen(JournalFake(), ["fundamental_a", "fundamental_b"], top, None, date(2026, 12, 7)), ablage[av.ZIELE])
+
+
+@pytest.mark.parametrize("top, a, b, stand", [
+    ({"A": ["NEUA"]}, ["NEUA"], ["ALTB"], {"A": "2026-12-07", "B": "2026-12-01"}),                       # nur A bewertet
+    ({"B": ["NEUB"]}, ["HELD", "ALTA"], ["NEUB"], {"A": "2026-12-01", "B": "2026-12-07"}),               # nur B bewertet (der Fehler)
+    ({}, ["HELD", "ALTA"], ["ALTB"], {"A": "2026-12-01", "B": "2026-12-01"}),                            # keine
+    ({"A": ["NEUA"], "B": ["NEUB"]}, ["NEUA"], ["NEUB"], {"A": "2026-12-07", "B": "2026-12-07"})])       # beide
+def test_top_40_werden_je_rangliste_getrennt_uebernommen(ziele_ablegen, top, a, b, stand):
+    vorher = {k: list(v) for k, v in top.items()}
+    meldungen, ziele = ziele_ablegen(top)
+    assert (av.top_aus(ziele, "A"), av.top_aus(ziele, "B"), ziele["top_stand"], ziele["stand"]) == (a, b, stand, "2026-12-07")
+    assert "Bestand fundamental_a" in ziele["titel"]["HELD"]["gruende"] and top == vorher
+    if len(top) == 2:
+        assert meldungen == []
+    else:
+        assert len(meldungen) == 1 and "01.12.2026" in meldungen[0] and "übernommen" in meldungen[0]
+
+
+def test_alter_bleibt_ueber_mehrere_laeufe_und_fehlende_liste_wird_gemeldet(ziele_ablegen, ablage):
+    for _ in range(3):
+        meldungen, ziele = ziele_ablegen({})
+    assert ziele["top_stand"] == {"A": "2026-12-01", "B": "2026-12-01"}
+    ablage[av.ZIELE] = {"stand": "2026-12-21", "titel": {"ALTB": {"cik": 3, "gruende": ["Top 40 B"]}}}    # Datei wie am 21.12.2026
+    meldungen, ziele = ziele_ablegen({})
+    assert ziele["top_stand"] == {"A": None, "B": None}
+    assert "A fehlt, B mit unbekanntem Alter (1 Titel)" in meldungen[0]
+
+
+def test_top_ergaenzen_aendert_nur_die_eine_rangliste():
+    alt = {"stand": "2026-12-21", "titel": {"HELD": {"cik": 1, "gruende": ["Bestand fundamental_a"], "name": "H"},
+                                            "ALTB": {"cik": 3, "gruende": ["Top 40 B"], "name": "B"}}}
+    neu = av.top_ergaenzen(alt, "A", {"HELD": {"cik": 1, "name": "H"}, "NEUA": {"cik": 4, "name": "N"}}, "2026-12-21")
+    assert av.top_aus(neu, "A") == ["HELD", "NEUA"] and av.top_aus(neu, "B") == ["ALTB"] and neu["stand"] == "2026-12-21"
+    assert neu["top_stand"] == {"A": "2026-12-21", "B": None} and alt["titel"]["HELD"]["gruende"] == ["Bestand fundamental_a"]
+    ersetzt = av.top_ergaenzen(neu, "B", {"NEUA": {"cik": 4, "name": "N"}}, "2026-12-21")
+    assert av.top_aus(ersetzt, "B") == ["NEUA"] and "ALTB" not in ersetzt["titel"]
+    with pytest.raises(ValueError):
+        av.top_ergaenzen(neu, "A", {"NEUA": {"cik": 4, "name": "N"}}, "2026-12-18")
+
+
+def test_zielliste_aendert_keine_vorschlaege(tmp_path, monkeypatch):
+    from test_tageslauf import KOSTEN, lauf
+    from tradingbot.betrieb.journal import Journal
+    from tradingbot.konfiguration import lade_konfiguration
+    from tradingbot.daten import universum
+    from tradingbot.risiko.manager import RiskManager
+
+    u = pd.DataFrame({"ticker": list(CIK), "cik": list(CIK.values()), "name": list(CIK), "bis": pd.NaT})
+    monkeypatch.setattr(universum, "lade_universum", lambda **k: (u, {}))
+    aus = {}
+    for name, alt in (("leer", None), ("alt", {"stand": "2026-12-21", "titel": {"ALTB": {"cik": 3, "gruende": ["Top 40 B"]}}})):
+        speicher = {av.ZIELE: alt}
+        monkeypatch.setattr(av, "lies", speicher.get)
+        monkeypatch.setattr(av, "schreibe", speicher.__setitem__)
+        j2 = Journal(tmp_path / f"{name}.sqlite")
+        lauf(j2, RiskManager(lade_konfiguration("risiko"), lade_konfiguration("betrieb"), KOSTEN, tmp_path / name), vorwarnung=True)
+        aus[name] = j2.db.execute("SELECT buch, ticker, richtung, stueck, limit_preis, stop, frei, status FROM vorschlaege ORDER BY 1, 2, 3").fetchall()
+        assert set(speicher[av.ZIELE]["top_stand"]) == {"A", "B"}
+        j2.schliessen()
+    assert aus["leer"] and [tuple(z) for z in aus["leer"]] == [tuple(z) for z in aus["alt"]]

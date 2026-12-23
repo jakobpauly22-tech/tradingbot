@@ -118,7 +118,7 @@ nicht belegt; deshalb Festlegung 5.
   besteht. Quittiert von Jakob 07.12.2026 (config/betrieb.yaml); versiegelter Vergleich danach identisch mit 2 Quittungen.
 - **S5 + S6 (07.12.2026):** `betrieb/abspaltung_vorwarnung.py`.
   - *Ziele:* Der Tageslauf legt Bestand aller Bücher und Top 40 von A und B mit CIK und Namen ab
-    (`daten/betrieb/abspaltung/ziele.json`; ohne neue Rangliste bleiben die Top 40 vom letzten Mal).
+    (`daten/betrieb/abspaltung/ziele.json`; je Rangliste ohne neue Bewertung bleiben die Top 40 vom letzten Mal, siehe Abschnitt 13).
   - *Abruf im SEC-Lauf* (`tools/sec_aktualisieren.py`, nach der Aktualisierung, Fehler nur gemeldet): 8-K der Ziele
     (Hauptdokument, EX-99.x) mit Abspaltungsbezug **und** Ankündigung in der Nähe (record date, distribution date,
     expected to, intends to, will distribute/complete/…, Form 10, registration statement; Rückblicke in Quartalsberichten
@@ -392,3 +392,30 @@ Vorab-Festlegung.
 
 **02.01.2027:** mit der Wiederholung der Top 40 den Anteil von Axiom aus AXMVV und FLEXV bestimmen und den Rang von FLEX neu rechnen
 (Jakob stößt es an). Am 04.01. FLEX nicht als geprüft einordnen, Schnappschuss nicht ändern.
+
+## 13. Top 40 von A fehlten in der Zielliste (Befund 23.12.2026)
+
+- **Fehler:** Der Tageslauf übernahm die alten Top 40 nur, wenn an dem Tag gar keine Rangliste gerechnet wurde. Wurde nur B bewertet, ging A
+  verloren.
+- **Seit wann:** von Anfang an. S5 kam am 07.12.2026 mittags dazu; im ersten echten Lauf am selben Abend wurde nur B bewertet (Nachkauf von P).
+  Danach wurde bis 23.12. keines der beiden Bücher mehr bewertet. Eine Liste A stand nie in der echten Datei, nur in der Probe vom 07.12.
+- **Folge:** 51 statt 67 Titel. In B stehen 39 statt 40, weil TECH den Index am 04.12. verlassen hat (kein Fehler).
+- **Wer hat Titel ausgelassen?**
+
+  | Nutzer | Wirkung |
+  | --- | --- |
+  | SEC-Lauf, Vorwarnung S5 (15. und 19.12.) | ja, prüfte nur 51 Titel; gehaltene Titel waren alle dabei |
+  | US-Nachtrag (Probe 23.12.) | ja, Kandidaten aus A fehlten; echt eingetragen wurde nichts |
+  | Offizielle Meldungen in der Oberfläche | ja, zeigt nur Titel der Zielliste |
+  | Prognose-Universum (`abspaltung_universum.py`) | nein, prüft gerade die Titel, die S5 nicht hat; im Betrieb noch nicht gelaufen |
+  | Vorwärtsprotokoll (`prognose_vorwaerts.py`) | nein, sucht nur die CIK und hat einen Ersatzweg |
+
+- **Nachgeprüft:** Die Probe über das ganze Universum vom 22.12. (449 Titel, 60 Tage) enthielt die fehlenden Titel. Einziger Treffer war FLEX,
+  schon bekannt (Abschnitt 11).
+- **Vorschläge und Orders:** nicht betroffen, die Liste wird erst danach geschrieben und dort nicht gelesen.
+- **Korrektur:** A und B werden getrennt übernommen. `top_stand` in der Datei nennt je Liste den Tag der Bewertung. Der Tageslauf meldet
+  übernommene oder fehlende Listen, das SEC-Protokoll und der US-Nachtrag nennen ihr Alter.
+- **Wiederherstellung, noch nicht freigegeben:** `tools/vorwarnung_ziele_ergaenzen.py` rechnet A nach (Schluss 21.12.2026, Regeln ab 04.01.2027)
+  und schreibt erst mit `--schreiben`. **Erst nach dem SEC-Lauf vom 26.12.:** Der erste Lauf im Prognose-Universum schaut 60 Tage zurück, S5 nur
+  bis 16.12. Stünde FLEX vorher in der Zielliste, würde die Meldung vom 11.12. (Verteilungstag 04.01.2027) in keinem der beiden Läufe gelesen.
+- **Offen, allgemein:** Für neu aufgenommene Titel schaut S5 nur wenige Tage zurück. Vorschlag: neue Titel einmalig 60 Tage zurück prüfen.

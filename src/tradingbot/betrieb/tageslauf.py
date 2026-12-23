@@ -1173,7 +1173,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
 
     if vorwarnung:                                           # Ziele für die Vorwarnung im SEC-Lauf (Abspaltungen S5)
         try:
-            _vorwarnung_ziele_ablegen(journal, list(b["buecher"]), top_fb, bewertung if top_fb else None, nyse)
+            erg.meldungen += _vorwarnung_ziele_ablegen(journal, list(b["buecher"]), top_fb, bewertung if top_fb else None, nyse)
         except Exception as f:  # noqa: BLE001
             erg.meldungen.append(mld.fehler(f"Vorwarnung Abspaltung: Ziele nicht abgelegt ({type(f).__name__}: {f})"))
 
@@ -1298,8 +1298,9 @@ def _quartalsreview(quartalsreview, journal, erg: Laufergebnis, jetzt, uhr) -> N
         erg.quartalsreview.append(zeile)
 
 
-def _vorwarnung_ziele_ablegen(journal, buecher: list[str], top_fb: dict[str, list[str]], bewertung, tag) -> None:
-    """Ziele der Vorwarnung (Abspaltungen S5): Bestand aller Bücher und Top 40 A/B; ohne neue Rangliste die vom letzten Mal."""
+def _vorwarnung_ziele_ablegen(journal, buecher: list[str], top_fb: dict[str, list[str]], bewertung, tag) -> list[str]:
+    """Ziele der Vorwarnung (Abspaltungen S5): Bestand aller Bücher und Top 40 A/B; je Rangliste ohne neue Bewertung die vom letzten Mal
+    (Korrektur 23.12.2026: vorher nur, wenn beide fehlten). Gibt Meldungen zum Alter übernommener Listen."""
     from tradingbot.betrieb import abspaltung_vorwarnung as av
     from tradingbot.daten.universum import lade_universum
 
@@ -1310,11 +1311,10 @@ def _vorwarnung_ziele_ablegen(journal, buecher: list[str], top_fb: dict[str, lis
     if bewertung is not None and "firma" in bewertung.columns:
         cik_je_symbol.update({str(s): int(f) for s, f in zip(bewertung["symbol"], bewertung["firma"]) if s and not isinstance(f, str)})
     name_je_cik = {int(c): str(n) for c, n in zip(u["cik"], u["name"])}
-    if not top_fb:
-        alt = (av.lies(av.ZIELE) or {}).get("titel") or {}
-        for v in ("A", "B"):
-            top_fb[v] = [t for t, z in alt.items() if f"Top {av.TOP} {v}" in z.get("gruende", [])]
-    av.schreibe(av.ZIELE, av.ziele_bilden({n: journal.bestand(n) for n in buecher}, top_fb, cik_je_symbol, name_je_cik, tag))
+    top, stand = av.top_uebernehmen(top_fb, av.lies(av.ZIELE), tag)
+    ziele = av.ziele_bilden({n: journal.bestand(n) for n in buecher}, top, cik_je_symbol, name_je_cik, tag, stand)
+    av.schreibe(av.ZIELE, ziele)
+    return av.top_meldungen(ziele)
 
 
 def _risiko_uebersicht(risiko_uebersicht, journal, erg: Laufergebnis, tag, uhr) -> None:

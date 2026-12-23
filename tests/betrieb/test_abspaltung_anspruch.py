@@ -168,7 +168,7 @@ def test_quittierte_echte_abspaltung_behaelt_anspruch_bis_flex_abgesagte_endet(j
     monkeypatch.setattr(aa, "ansprueche", lambda *a, **k: gesehen.update(abgesagt=a[-1]) or ({}, []))
     monkeypatch.setattr(av, "lies", lambda relativ: None)
     monkeypatch.setattr(av, "schreibe", lambda relativ, inhalt: None)
-    monkeypatch.setattr(tl, "_vorwarnung_ziele_ablegen", lambda *a, **k: None)
+    monkeypatch.setattr(tl, "_vorwarnung_ziele_ablegen", lambda *a, **k: [])
     from test_tageslauf import KOSTEN, lauf
     from tradingbot.betrieb.journal import Journal
     from tradingbot.konfiguration import lade_konfiguration
@@ -202,7 +202,7 @@ def test_tageslauf_rechnet_den_anspruch_in_den_buchwert(tmp_path, monkeypatch):
 
     monkeypatch.setattr(av, "lies", lambda relativ: None)
     monkeypatch.setattr(av, "schreibe", lambda relativ, inhalt: None)
-    monkeypatch.setattr(tl, "_vorwarnung_ziele_ablegen", lambda *a, **k: None)
+    monkeypatch.setattr(tl, "_vorwarnung_ziele_ablegen", lambda *a, **k: [])
     werte = {}
     for name, zu in (("ohne", {}), ("mit", {"fundamental_a": 123.0})):
         monkeypatch.setattr(aa, "ansprueche", lambda *a, _zu=zu, **k: (dict(_zu), ["fundamental_a: vorläufiger Anspruch Test"] if _zu else []))

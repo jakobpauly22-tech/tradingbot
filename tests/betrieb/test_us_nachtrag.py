@@ -196,7 +196,7 @@ def test_titel_aus_dem_letzten_tageslauf_ohne_xetra(betrieb):  # noqa: F811
 
     av.schreibe(av.ZIELE, {"stand": "2026-12-22", "titel": {"AAA": {"gruende": ["Top 40 A"]}, "ZZZ": {"gruende": ["Bestand fundamental_a"]},
                                                               "IUSA.DE": {"gruende": ["Bestand crossover"]}}})
-    assert un.titel(["ko", ""]) == (["ZZZ", "AAA", "KO"], "2026-12-22")
+    assert un.titel(["ko", ""]) == (["ZZZ", "AAA", "KO"], "2026-12-22; Top 40 A mit unbekanntem Alter (1 Titel), B fehlt")
 
 
 def test_zaehler_schreibt_in_der_probe_nur_in_die_schicht(tmp_path, monkeypatch):

@@ -50,13 +50,14 @@ def endgueltig_ab(tag: date) -> datetime:
 
 
 def titel(zusaetzlich=()) -> tuple[list[str], str]:
-    """(US-Titel: Bestand zuerst, dann Top 40, dann von Hand genannte; Stand der Liste)."""
+    """(US-Titel: Bestand zuerst, dann Top 40, dann von Hand genannte; Stand der Liste und Alter der Top 40)."""
     from tradingbot.betrieb import abspaltung_vorwarnung as av
 
     z = av.lies(av.ZIELE) or {}
     us = {t: x.get("gruende", []) for t, x in (z.get("titel") or {}).items() if not t.endswith(".DE")}
     bestand = sorted(t for t, g in us.items() if any(x.startswith("Bestand") for x in g))
-    return list(dict.fromkeys([*bestand, *sorted(us), *(t.strip().upper() for t in zusaetzlich if t.strip())])), str(z.get("stand", "fehlt"))
+    alle = list(dict.fromkeys([*bestand, *sorted(us), *(t.strip().upper() for t in zusaetzlich if t.strip())]))
+    return alle, f"{z.get('stand', 'fehlt')}; {av.top_stand_text(z)}"
 
 
 def pruefen(ticker: str, tag: date, reihe: pd.DataFrame | None, abgerufen: datetime | None, kurse: pd.DataFrame | None, meta: dict, *,
