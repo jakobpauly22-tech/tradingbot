@@ -154,9 +154,33 @@ Bestätigt wäre ein Schluss, wenn die zweite Quelle höchstens 0,05 % abweicht.
 | Yahoo, Kopfwert der Kursabfrage (letzter Schluss) | ja | kostenlos, keine genannte Grenze, ein Titel je Abruf | nicht getestet; offen ist, ob er stimmt, wenn der Tageskurs fehlt |
 | Tiingo, Sammelabruf (Vortagesschluss) | nein, gleicher Anbieter | kostenlos, ein Abruf für alle Titel | am 23.12. bei 6 von 6 Titeln gleich dem Tagesschluss von Tiingo |
 
-**Empfehlung:** Alpha Vantage mit **höchstens 10 Titeln am Tag**. Vom eigenen Kontingent (14 am Tag) braucht die Messung werktags 2, es bleiben 2 als
+**Überholt durch die Entscheidung unten.** Damalige Empfehlung: Alpha Vantage mit **höchstens 10 Titeln am Tag**. Vom eigenen Kontingent (14 am Tag) braucht die Messung werktags 2, es bleiben 2 als
 Reserve; die Analysten-Schätzungen behalten ihre 11. Samstags belegt der Wochenvergleich 12, dann ist kein Platz.
 
 **Grenze der Empfehlung:** Das reicht für einzelne Titel. Fehlt der Schluss bei allen rund 34 gehaltenen Titeln und zugleich die Gegenprobe, dauert
 es vier Tage. Dafür käme nur der Kopfwert von Yahoo in Frage. Er lässt sich an der Lücke vom 22.12. oder der nächsten Lücke mit wenigen Abrufen
 testen, sobald der laufende Kursabruf fertig ist. Der Sammelabruf von Tiingo taugt nur als Hinweis, nicht als Bestätigung.
+
+### Entscheidung Jakob 23.12.2026: Alpha Vantage nicht als zweite Bestätigung
+
+Befund der Beratung (hier nicht nachgerechnet): Bei BF-B sind Eröffnung, Hoch, Tief, Schluss und Umsatz vom 14. bis 22.12.2026 bei Alpha
+Vantage und Tiingo identisch, der Umsatz auf die Aktie genau. Das spricht für dieselbe Datenbasis, also keine unabhängige Quelle. Der Weg wird
+nicht gebaut. Ziel bleibt eine unabhängige Bestätigung des Schlusses vor dem 04.01.2027 (höchstens 0,05 % Abweichung), danach Freigabe je Tag;
+eine Freigabe je Titel nur, wenn Yahoo dem Titel ausdrücklich widerspricht.
+
+### Prüfung a: IBKR Flex-Bericht
+
+- Der heutige Bericht enthält Trades, Bargeldtransaktionen und Kapitalmaßnahmen, **keine offenen Positionen**. Der Abschnitt muss ergänzt werden.
+- IBKR beschreibt „Mark Price“ dort als Schlusskurs der Position am Berichtstag, ohne die Börse oder Quelle zu nennen
+  (https://ibkrguides.com/reportingreference/reportguide/open%20positionsfq.htm).
+- Vorprobe mit dem Feld `closePrice` der vorhandenen Trades (ob es immer dem Mark Price entspricht, ist nicht belegt):
+
+  | Notierung laut IBKR | Vergleichbare Tage | Höchstens 0,05 % Abweichung | Größte Abweichung |
+  | --- | --- | --- | --- |
+  | US (NYSE) | 1 | 1 | 0,00 % |
+  | Xetra (SXR1) | 3 | 2 | 0,07 % |
+  | Amsterdam (IUSA) | 3 | 2 | 0,22 % |
+
+  Für US-Titel ist ein Treffer kein Beleg. Bei den ETFs führt IBKR viele unter Amsterdam: Für Xetra-Schlüsse taugt die Quelle dort nicht.
+- Zeitpunkt: Der Bericht vom 23.12., 17:54 Uhr, reicht bis zum 22.12. Ab wann der Vortag nachts enthalten ist, wird gemessen.
+- Gehaltene Titel sind abgedeckt, vorgeschlagene, nicht gehaltene nicht.
