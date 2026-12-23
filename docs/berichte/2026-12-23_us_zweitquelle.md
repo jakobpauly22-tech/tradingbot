@@ -184,3 +184,23 @@ eine Freigabe je Titel nur, wenn Yahoo dem Titel ausdrücklich widerspricht.
   Für US-Titel ist ein Treffer kein Beleg. Bei den ETFs führt IBKR viele unter Amsterdam: Für Xetra-Schlüsse taugt die Quelle dort nicht.
 - Zeitpunkt: Der Bericht vom 23.12., 17:54 Uhr, reicht bis zum 22.12. Ab wann der Vortag nachts enthalten ist, wird gemessen.
 - Gehaltene Titel sind abgedeckt, vorgeschlagene, nicht gehaltene nicht.
+
+### Nachtrag 23.12.2026, 18:05 Uhr: Abschnitt „Open Positions“ ergänzt und gezählt
+
+Jakob hat den Abschnitt in der vorhandenen Flex-Abfrage ergänzt (Summary, mit Mark Price). Er ersetzt die Aussage oben, dass er fehlt.
+
+- **Ankunft:** 41 Positionen (34 in USD, 7 in EUR), Berichtstag 22.12.2026. Im normalen Bericht (30 Tage) steht nur der letzte Tag.
+- **Bisherige Abschnitte:** dieselben 21 Trades, alle Werte gleich; es fehlen nur fünf Felder (`serialNumber`, `deliveryType`, `weight`,
+  `fineness`, `commodityType`), die der Code nicht nutzt. Bargeld weiter 11 Einträge (nur die Anzahl verglichen), Kapitalmaßnahmen weiter 0.
+- **Frühere Tage:** Mit den Datumsangaben `fd` und `td` in der Anfrage liefert IBKR einen einzelnen Tag, ohne Änderung der Abfrage.
+- **Zählung gegen Yahoo (gespeicherte Kurse, nur gehaltene US-Titel):**
+
+  | Tage | Vergleiche | Höchstens 0,05 % Abweichung | Auf den Cent gleich |
+  | --- | --- | --- | --- |
+  | 11., 14., 15., 16., 17., 18., 21.12.2026 | 238 (34 je Tag) | 238 | 238 |
+
+- **22.12.2026:** Yahoo fehlt für alle 34, daher kein Vergleich mit Yahoo. Gegen die Tagesreihe von Tiingo stimmen 34 von 34 (höchstens
+  0,05 %), auch BF-B (27,17 USD).
+- **Einordnung:** Für gehaltene US-Titel ist Mark Price in dieser Stichprobe der amtliche Schluss. IBKR ist ein anderer Anbieter als Tiingo;
+  woher IBKR den Schlusskurs bezieht, ist nicht dokumentiert. Offen: ab wann nachts der Vortag enthalten ist (Messung ab 22:50 Uhr) und
+  Titel, die nicht gehalten werden.
