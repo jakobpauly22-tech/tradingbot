@@ -2283,11 +2283,23 @@ Nur Nachtrag mit Freigabe je Tag, nie stiller Ersatz. Code `betrieb/us_nachtrag.
 - **Zeitpunkt:** ab 02:00 Uhr am Folgetag, so lange korrigiert Tiingo. Vorher muss ein Tageslauf Yahoo nach dem Tag gefragt haben.
 - **Prüfungen** wie bei Xetra. Zusätzlich muss der letzte gemeinsame Schluss davor bei beiden Quellen auf 0,05 % gleich sein. Nennt Tiingo ab
   dem Tag einen Split, wird nicht eingetragen. Eine Dividende wird angezeigt und mit eingetragen.
-- **Möglichst vor 15:30 Uhr am Folgetag:** Danach stehen bei Yahoo unter dem Vortag Eröffnung, Hoch und Tief des laufenden Tages. Solche Werte
-  zählen nicht als Gegenprobe, die Anzeige nennt das (Befund 23.12.2026, `docs/berichte/2026-12-23_us_zweitquelle.md`).
+- **Drei Urteile je Titel (Jakob 23.12.2026):** Eine nicht mögliche Gegenprobe ist keine bestandene.
+
+  | Urteil | Bedeutung | Eintragbar |
+  | --- | --- | --- |
+  | bestätigt | Eröffnung, Hoch und Tief von Yahoo liegen für den Tag vor und passen (0,5 %) | ja, mit Freigabe je Tag |
+  | ungeprüft | Yahoo-Werte fehlen oder wurden erst nach der nächsten Eröffnung geholt | nein, bis zu einer zweiten Bestätigung des Schlusses |
+  | abgelehnt | Werte passen nicht oder eine andere Prüfung ist gescheitert | nein |
+
+- **Eine Ablehnung wegen der Werte bleibt für den Tag bestehen** (`daten/betrieb/tiingo_nachtrag/ablehnungen.jsonl`), auch wenn die
+  Gegenprobe später entfällt. Gründe des Ablaufs (zu früh, Tiingo noch ohne Wert) gelten nur für den einen Aufruf.
+- **Zweite Bestätigung und Freigabe je Titel** für ungeprüfte und nur wegen Eröffnung, Hoch oder Tief abgelehnte Titel: nur Vorschlag,
+  nicht eingebaut (`docs/berichte/2026-12-23_us_zweitquelle.md`). Weicht der Schluss selbst ab, bleibt der Titel gesperrt.
+- **Der Tageslauf am Abend des Tags ist wichtig:** Nur ein Abruf bis zur nächsten US-Eröffnung (15:30 Uhr am Folgetag) liefert gültige
+  Yahoo-Werte. Sie bleiben mit Abrufzeit in der Kursdatei, die Gegenprobe ist damit auch später möglich.
 - **Grenzen von Tiingo:** 50 Abrufe je Stunde, 1.000 am Tag, 500 verschiedene Titel im Monat. An der Stundengrenze bleibt der Rest offen,
   derselbe Aufruf setzt später fort. Am Umschichtungstag sind es rund 66 Titel, also zwei Stundenfenster.
-- **Ein abgelehnter Titel sperrt weiter sein ganzes Buch** (`tageslauf.pruefen`), wenn er gehalten oder vorgeschlagen ist.
+- **Ein abgelehnter oder ungeprüfter Titel sperrt weiter sein ganzes Buch** (`tageslauf.pruefen`), wenn er gehalten oder vorgeschlagen ist.
 - **Yahoo gilt, sobald es liefert.** Bis dahin steht der Eintrag jeden Abend mit Quelle im Tagesbericht.
 
 **Freigabe von US-Orders nach einem Nachtrag am Folgetag:** erst ab 22:05 Uhr. Vor 22:00 Uhr würden Verkäufe und der Tausch EUR→USD noch am

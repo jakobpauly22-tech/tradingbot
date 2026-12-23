@@ -10,6 +10,10 @@
 - Yahoo beschriftet beim Abruf „bis zum Vortag“ Eröffnung, Hoch und Tief des laufenden Tages mit dem Vortag (Befund 23.12.2026).
   Solche Werte werden nicht gespeichert und zählen nicht als Gegenprobe (`daten.kurse.vermerke_pruefen`).
 - Nennt Tiingo ab dem Tag einen Split, wird nicht eingetragen. Eine Dividende wird angezeigt und mit eingetragen.
+- Eingetragen werden nur bestätigte Titel (Jakob 23.12.2026). Ungeprüfte und nur wegen Eröffnung, Hoch oder Tief abgelehnte brauchen eine
+  zweite Bestätigung des Schlusses und eine eigene Freigabe je Titel; das ist noch nicht eingebaut (Vorschlag in
+  docs/berichte/2026-12-23_us_zweitquelle.md). Weicht der Schluss selbst ab, bleibt der Titel gesperrt.
+- Eine Ablehnung wegen der Werte gilt für diesen Tag weiter (`ablehnungen.jsonl`), auch wenn die Gegenprobe später entfällt.
 - Antworten liegen in der Ablage; ein Abbruch an der Stundengrenze lässt sich mit demselben Aufruf fortsetzen.
 """
 from __future__ import annotations
@@ -68,6 +72,7 @@ def pruefen(ticker: str, tag: date, reihe: pd.DataFrame | None, abgerufen: datet
         return v
     if (reihe.loc[reihe.index >= t, "split"] > 0).any():
         v["gruende"].append("Tiingo nennt ab diesem Tag einen Split, bitte von Hand klären")
+        v["arten"].add("schluss")
     if (dividende := float(reihe.loc[t, "dividende"])) > 0:
         v["zeile"]["dividende"] = dividende
         v["hinweise"].append(f"Dividende laut Tiingo an diesem Tag: {dividende:g} USD je Aktie, wird mit eingetragen")
@@ -78,6 +83,33 @@ def pruefen(ticker: str, tag: date, reihe: pd.DataFrame | None, abgerufen: datet
         ab_vortag = float(reihe.loc[gemeinsam[-1], "close"]) / float(kurse.loc[gemeinsam[-1], "close"]) - 1
         if abs(ab_vortag) > toleranz_vortag:
             v["gruende"].append(f"Schluss vom {gemeinsam[-1]:%d.%m.%Y} weicht um {ab_vortag:+.2%} von Yahoo ab")
+            v["arten"].add("schluss")
+    return v
+
+
+def _ablehnungen(tag: date) -> dict[str, dict]:
+    """Frühere Ablehnungen wegen der Werte für diesen Tag: Titel → erster Eintrag."""
+    from tradingbot.daten.schicht import lesepfad
+
+    datei, aus = lesepfad(ablage() / "ablehnungen.jsonl"), {}
+    if datei.exists():
+        for z in map(json.loads, datei.read_text(encoding="utf-8").splitlines()):
+            if z["tag"] == str(tag):
+                aus.setdefault(z["ticker"], z)
+    return aus
+
+
+def _ablehnung_beachten(v: dict, tag: date, frueher: dict[str, dict], jetzt: datetime) -> dict:
+    """Neue Ablehnung wegen der Werte festhalten; eine frühere bleibt bestehen, auch ohne oder mit bestandener Gegenprobe."""
+    from tradingbot.betrieb.xetra_gegenprobe import _anhaengen
+
+    alt, arten = frueher.get(v["ticker"]), v["arten"] & {"spanne", "schluss"}
+    if alt is not None and not arten:
+        v["gruende"].append(f"schon am {datetime.fromisoformat(alt['um']):%d.%m.%Y %H:%M} abgelehnt: {'; '.join(alt['gruende'])}")
+        v["arten"] = set(alt["arten"])
+    elif arten and (alt is None or not arten <= set(alt["arten"])):
+        _anhaengen(ablage() / "ablehnungen.jsonl", {"tag": str(tag), "ticker": v["ticker"], "um": jetzt.isoformat(timespec="seconds"),
+                                                      "arten": sorted(arten), "gruende": list(v["gruende"])})
     return v
 
 
@@ -123,14 +155,14 @@ def vorschlaege(tag: date, titel_: list[str], client, zaehler, konfig: dict, jet
     """Prüft die Titel, denen der Tag fehlt. An der Stundengrenze bleiben die übrigen offen (`offen`: True)."""
     from tradingbot.daten.kurse import BEREICH, kurscache
 
-    cache, aus, halt = kurscache(), [], None
+    cache, aus, halt, frueher = kurscache(), [], None, _ablehnungen(tag)
     if jetzt < endgueltig_ab(tag):                           # vorher kein Abruf: das Ergebnis wäre ohnehin nicht eintragbar
         halt = f"Tiingo korrigiert bis {endgueltig_ab(tag):%d.%m.%Y %H:%M} Uhr, noch nichts abgefragt"
     for t in titel_:
         kurse, meta = cache.lesen(BEREICH, t)
         if kurse is not None and pd.Timestamp(tag) in kurse.index:
             continue
-        leer = {"ticker": t, "zeile": None, "vermerk": {}, "hinweise": []}
+        leer = {"ticker": t, "zeile": None, "vermerk": {}, "hinweise": [], "arten": {"ablauf"}}
         if kurse is None:
             aus.append({**leer, "gruende": ["keine Kursreihe im Betrieb"]})
             continue
@@ -147,18 +179,23 @@ def vorschlaege(tag: date, titel_: list[str], client, zaehler, konfig: dict, jet
         except DatenFehler as f:                             # auch vorübergehende Fehler: ein Titel hält die anderen nicht auf
             aus.append({**leer, "gruende": [f"Abruf fehlgeschlagen ({f})"], "offen": True})
             continue
-        aus.append(pruefen(t, tag, reihe, um, kurse, meta, jetzt=jetzt, luecken_ab=kern.luecken_ab(), toleranz=float(konfig["toleranz_spanne"]),
-                           toleranz_vortag=float(konfig["toleranz_vortag"])))
+        v = pruefen(t, tag, reihe, um, kurse, meta, jetzt=jetzt, luecken_ab=kern.luecken_ab(), toleranz=float(konfig["toleranz_spanne"]),
+                    toleranz_vortag=float(konfig["toleranz_vortag"]))
+        aus.append(_ablehnung_beachten(v, tag, frueher, jetzt))
     return aus
 
 
+def eintragbar(vorschlaege_: list[dict]) -> list[dict]:
+    return [v for v in vorschlaege_ if kern.stand(v) == kern.BESTAETIGT]
+
+
 def eintragen(tag: date, vorschlaege_: list[dict], freigabe: str, jetzt: datetime) -> list[str]:
-    return kern.eintragen(QUELLE, tag, vorschlaege_, freigabe, jetzt)
+    """Nur bestätigte Titel; ungeprüfte nie."""
+    return kern.eintragen(QUELLE, tag, eintragbar(vorschlaege_), freigabe, jetzt)
 
 
 def anzeige(tag: date, vorschlaege_: list[dict], geprueft: int, stand: str) -> list[str]:
-    ja = sum(not v["gruende"] for v in vorschlaege_)
-    offen = sum(bool(v.get("offen")) for v in vorschlaege_)
+    n = {s: sum(kern.stand(v) == s for v in vorschlaege_) for s in (kern.BESTAETIGT, kern.ABGELEHNT, kern.UNGEPRUEFT, kern.OFFEN)}
     kopf = (f"{geprueft} US-Titel (Bestand und Top 40, Stand {stand}): bei {geprueft - len(vorschlaege_)} ist der Schluss vom {tag:%d.%m.%Y} da, "
-            f"bei {len(vorschlaege_)} fehlt er. Eintragbar {ja}, noch offen {offen}, abgelehnt {len(vorschlaege_) - ja - offen}.")
-    return [kopf, *(kern.anzeige(QUELLE, tag, vorschlaege_) if vorschlaege_ else [])]
+            f"bei {len(vorschlaege_)} fehlt er. Davon " + ", ".join(f"{s} {x}" for s, x in n.items()) + ". Eintragbar sind nur bestätigte.")
+    return [kopf, *(kern.anzeige(QUELLE, tag, vorschlaege_, ungeprueft_eintragbar=False) if vorschlaege_ else [])]

@@ -72,6 +72,7 @@ def _gruende(tmp_path, antwort, **kw):
     import shutil
 
     shutil.rmtree(un.ablage() / "antworten", ignore_errors=True)
+    (un.ablage() / "ablehnungen.jsonl").unlink(missing_ok=True)
     return " | ".join(_vorschlaege(tmp_path, Client(antwort), **kw)[0]["gruende"])
 
 
@@ -81,7 +82,8 @@ def test_passender_wert_ist_eintragbar_und_vorhandene_tage_werden_nicht_abgefrag
     c = Client()
     v = _vorschlaege(tmp_path, c, ("ABBV", "KO"))
     assert [(x["ticker"], x["gruende"]) for x in v] == [("ABBV", [])] and c.titel == ["abbv"]
-    assert "Eintragbar 1, noch offen 0, abgelehnt 0" in un.anzeige(TAG, v, 2, "2026-12-22")[0]
+    a = un.anzeige(TAG, v, 2, "2026-12-22")
+    assert "bestätigt 1, abgelehnt 0, ungeprüft 0, offen 0" in a[0] and "bestätigt, eintragbar" in a[2]
 
 
 def test_ablehnungen(betrieb, tmp_path):  # noqa: F811
@@ -102,6 +104,38 @@ def test_vermerk_nach_der_naechsten_eroeffnung_zaehlt_nicht(betrieb, tmp_path): 
     _abgerufen(betrieb, "2026-12-23T14:30:00+00:00")
     v = _vorschlaege(tmp_path, Client(_tiingo(high=1e6)))[0]
     assert v["gruende"] == [] and v["vermerk"] == {} and any("Gegenprobe" in h and "entfällt" in h for h in v["hinweise"])
+
+
+def test_ungeprueft_ist_nicht_bestaetigt_und_wird_nie_eingetragen(betrieb, tmp_path):  # noqa: F811
+    _laden()
+    _abgerufen(betrieb, "2026-12-23T14:30:00+00:00")
+    v = _vorschlaege(tmp_path)
+    assert v[0]["gruende"] == [] and un.eintragbar(v) == [] and un.eintragen(TAG, v, "Test", JETZT) == []
+    a = un.anzeige(TAG, v, 1, "x")
+    assert "ungeprüft 1" in a[0] and "ungeprüft, NICHT eintragbar: zweite Bestätigung" in a[2]
+    assert pd.Timestamp(TAG) not in betrieb.lesen("kurse", "ABBV")[0].index
+
+
+def test_fruehere_ablehnung_bleibt_auch_ohne_gegenprobe(betrieb, tmp_path):  # noqa: F811
+    """BF-B am 23.12.2026: 14:43 Uhr abgelehnt (Hoch), 17:05 Uhr entfiel die Gegenprobe."""
+    _laden()
+    hoch = _tiingo()[-1]["high"] * 1.0073
+    v = _vorschlaege(tmp_path, Client(_tiingo(high=hoch)))[0]
+    assert v["arten"] == {"spanne"} and "+0.73%" in v["gruende"][0]
+    _abgerufen(betrieb, "2026-12-23T14:30:00+00:00")
+    v = _vorschlaege(tmp_path, jetzt=datetime(2026, 12, 23, 17, 5))
+    assert un.eintragbar(v) == [] and "schon am 23.12.2026 10:00 abgelehnt: Hoch passt nicht" in v[0]["gruende"][0] and v[0]["arten"] == {"spanne"}
+    zeilen = (un.ablage() / "ablehnungen.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(zeilen) == 1                                  # nur die erste Ablehnung, der spätere Aufruf wiederholt sie nicht
+
+
+def test_ablauf_gruende_gelten_nicht_als_ablehnung_der_werte(betrieb, tmp_path):  # noqa: F811
+    _laden()
+    v = _vorschlaege(tmp_path, Client(_tiingo(bis="2026-12-21")))
+    assert v[0]["arten"] == {"ablauf"} and not (un.ablage() / "ablehnungen.jsonl").exists()
+    import shutil
+    shutil.rmtree(un.ablage() / "antworten")                 # später liefert Tiingo den Tag
+    assert len(un.eintragbar(_vorschlaege(tmp_path))) == 1
 
 
 def test_erst_nach_der_korrekturzeit_und_erst_wenn_yahoo_gefragt_wurde(betrieb, tmp_path):  # noqa: F811

@@ -6,6 +6,8 @@ Regeln für beide Quellen:
 - Nie bei Verdacht auf fortgeschriebenen Kurs (`alphavantage.fortgeschrieben`: Eröffnung = Hoch = Tief = Schluss oder
   Schluss = Vortagesschluss) und nie, wenn die Kerze nicht zu Eröffnung, Hoch und Tief passt, die Yahoo für den Tag liefert.
 - Der Tag muss abgeschlossen sein, und die Reihe muss nach diesem Tag abgerufen worden sein.
+- Eine nicht mögliche Gegenprobe ist keine bestandene (Jakob 23.12.2026): Je Titel steht „bestätigt“, „abgelehnt“ oder „ungeprüft“
+  (`stand`). Was daraus folgt, legt die Hülle der Quelle fest.
 - Quelle: Metadaten der Kursdatei (`nachgetragen`), angehängtes Protokoll `nachtraege.jsonl` in der Ablage der Quelle und
   eine Zeile im Tagesbericht. Liefert Yahoo den Schluss später, gilt Yahoo, und der Vermerk entfällt (daten/kurse.py).
 """
@@ -32,12 +34,13 @@ class Quelle:
 
 def pruefen(quelle: Quelle, ticker: str, tag: date, reihe: pd.DataFrame | None, abgerufen: datetime | None, kurse: pd.DataFrame | None,
             meta: dict, *, heute: date, luecken_ab: date, toleranz: float) -> dict:
-    """Vorschlag für einen Titel: {ticker, zeile, vermerk, gruende, hinweise}; `gruende` nicht leer: nicht eintragbar."""
+    """Vorschlag für einen Titel: {ticker, zeile, vermerk, gruende, arten, hinweise}; `gruende` nicht leer: nicht eintragbar.
+    `arten`: „spanne“ (Eröffnung, Hoch oder Tief passt nicht), „schluss“ (der Schluss selbst ist zweifelhaft), „ablauf“ (Zeitpunkt, Daten)."""
     from tradingbot.betrieb.kalender import boerse_von, ist_handelstag
 
     from tradingbot.daten.kurse import vermerke_pruefen
 
-    t, gruende, hinweise, zeile = pd.Timestamp(tag), [], [], None
+    t, gruende, arten, hinweise, zeile = pd.Timestamp(tag), [], set(), [], None
     vermerke, falsch = vermerke_pruefen(ticker, dict(meta.get("ohne_schluss") or {}), meta.get("abgerufen_um"))
     vermerk = vermerke.get(str(tag)) or {}
     if tag >= heute:
@@ -61,19 +64,35 @@ def pruefen(quelle: Quelle, ticker: str, tag: date, reihe: pd.DataFrame | None, 
         vor = reihe[reihe.index < t]["close"]
         if (g := av.fortgeschrieben(zeile, vor.iloc[-1] if len(vor) else None)):
             gruende.append(f"Verdacht auf fortgeschriebenen Kurs ({g})")
+            arten.add("schluss")
         if not 0 < zeile["low"] <= min(zeile["open"], zeile["close"]) <= max(zeile["open"], zeile["close"]) <= zeile["high"]:
             gruende.append("Kerze ist in sich nicht stimmig")
+            arten.add("schluss")
         else:
             for s, name in (("open", "Eröffnung"), ("high", "Hoch"), ("low", "Tief")):
                 if vermerk.get(s) and abs(zeile[s] / vermerk[s] - 1) > toleranz:
-                    gruende.append(f"{name} passt nicht zu Yahoo ({zeile[s]} gegen {vermerk[s]:.4f})")
+                    gruende.append(f"{name} passt nicht zu Yahoo ({zeile[s]} gegen {vermerk[s]:.4f}, {zeile[s] / vermerk[s] - 1:+.2%})")
+                    arten.add("spanne")
         if not vermerk:
             hinweise.append("Gegenprobe von Eröffnung, Hoch und Tief entfällt: Yahoo-Werte erst nach der nächsten Eröffnung geholt" if str(tag) in falsch
                             else "Yahoo liefert für den Tag weder Eröffnung noch Hoch oder Tief, keine Gegenprobe möglich")
         if kurse is not None and not kurse.empty and (davor := kurse.index[kurse.index < t]).size:
             sprung = zeile["close"] / float(kurse.loc[davor[-1], "close"]) - 1
             hinweise.append(f"Änderung gegen den letzten Yahoo-Schluss vom {davor[-1]:%d.%m.%Y}: {sprung:+.2%}")
-    return {"ticker": ticker, "zeile": zeile, "vermerk": vermerk, "gruende": gruende, "hinweise": hinweise}
+    return {"ticker": ticker, "zeile": zeile, "vermerk": vermerk, "gruende": gruende, "arten": arten or ({"ablauf"} if gruende else set()),
+            "hinweise": hinweise}
+
+
+BESTAETIGT, ABGELEHNT, UNGEPRUEFT, OFFEN = "bestätigt", "abgelehnt", "ungeprüft", "offen"
+
+
+def stand(v: dict) -> str:
+    """Bestätigt nur, wenn Eröffnung, Hoch und Tief von Yahoo für diesen Tag vorlagen und passen."""
+    if v.get("offen"):
+        return OFFEN
+    if v["gruende"]:
+        return ABGELEHNT
+    return BESTAETIGT if all(v["vermerk"].get(s) for s in ("open", "high", "low")) else UNGEPRUEFT
 
 
 def luecken_ab() -> date:
@@ -118,17 +137,26 @@ def eintragen(quelle: Quelle, tag: date, vorschlaege: list[dict], freigabe: str,
     return meldungen
 
 
-def anzeige(quelle: Quelle, tag: date, vorschlaege: list[dict]) -> list[str]:
+def anzeige(quelle: Quelle, tag: date, vorschlaege: list[dict], ungeprueft_eintragbar: bool = True) -> list[str]:
     aus = [f"Fehlender Schlusskurs {tag:%d.%m.%Y}, Werte von {quelle.name} (nichts eingetragen):"]
     for v in vorschlaege:
         z = v["zeile"]
         werte = "–" if z is None else f"O {z['open']} H {z['high']} T {z['low']} S {z['close']} Vol {z['volume']:.0f}"
         y = v["vermerk"]
         yahoo = f" | Yahoo O {y.get('open', 0):.3f} H {y.get('high', 0):.3f} T {y.get('low', 0):.3f}" if y else ""
-        aus.append(f"  {v['ticker']:<8} {werte}{yahoo} → " + ("eintragbar" if not v["gruende"] else "NICHT eintragbar: " + "; ".join(v["gruende"])))
+        aus.append(f"  {v['ticker']:<8} {werte}{yahoo} → {_urteil(v, ungeprueft_eintragbar)}")
         aus += [f"           {h}" for h in v["hinweise"]]
     aus.append(f"  {quelle.fusszeile}")
     return aus
+
+
+def _urteil(v: dict, ungeprueft_eintragbar: bool) -> str:
+    s = stand(v)
+    if s == BESTAETIGT:
+        return "bestätigt, eintragbar"
+    if s == UNGEPRUEFT:
+        return "ungeprüft, " + ("eintragbar" if ungeprueft_eintragbar else "NICHT eintragbar: zweite Bestätigung des Schlusses fehlt")
+    return f"{s}, NICHT eintragbar: " + "; ".join(v["gruende"])
 
 
 def freigabe_einholen(tag: date) -> str | None:

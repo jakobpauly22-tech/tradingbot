@@ -135,3 +135,28 @@ Wert der amtliche Schluss ist.
 
 Verkauf und Kauf fielen also auf zwei Tage. **Empfehlung:** Tageslauf am 05.01. zwischen 21:50 und 22:10 Uhr starten, aber erst ab 22:05 Uhr
 freigeben. Die Vorschläge bleiben bis 24 Uhr freigebbar, solange kein weiterer Tageslauf startet.
+
+## Nachtrag 23.12.2026 (Abend): bestätigt, abgelehnt, ungeprüft
+
+Umgesetzt nach Jakobs Entscheidung: Der US-Nachtrag trennt „bestätigt“, „abgelehnt“ und „ungeprüft“ und trägt nur Bestätigtes ein
+(`docs/BETRIEB.md`, „Zweite Quelle für US-Titel“). BF-B und alle 34 Titel der Probe von 17:05 Uhr wären damit nicht eintragbar.
+
+**Folge für den 05.01.2027:** Eintragbar ist ein fehlender Schluss vom 04.01. nur, wenn der Tageslauf am 04.01. ab 22:15 Uhr
+Eröffnung, Hoch und Tief von Yahoo bekommen hat. Fehlen sie, bleibt das Buch gesperrt, solange es keine zweite Bestätigung gibt.
+
+### Vorschlag: zweite Bestätigung des Schlusses (nicht eingebaut)
+
+Bestätigt wäre ein Schluss, wenn die zweite Quelle höchstens 0,05 % abweicht. Danach tippt Jakob je Titel „FREIGABE Tag Titel“.
+
+| Quelle | Unabhängig von Tiingo | Kosten und Grenze | Stand |
+| --- | --- | --- | --- |
+| Alpha Vantage, Tageskurse | anderer Anbieter; woher die Daten stammen, ist nicht geklärt | kostenlos, 25 Abrufe am Tag für alles zusammen, ein Titel je Abruf | Zugang und Zähler vorhanden, für US-Titel nicht getestet |
+| Yahoo, Kopfwert der Kursabfrage (letzter Schluss) | ja | kostenlos, keine genannte Grenze, ein Titel je Abruf | nicht getestet; offen ist, ob er stimmt, wenn der Tageskurs fehlt |
+| Tiingo, Sammelabruf (Vortagesschluss) | nein, gleicher Anbieter | kostenlos, ein Abruf für alle Titel | am 23.12. bei 6 von 6 Titeln gleich dem Tagesschluss von Tiingo |
+
+**Empfehlung:** Alpha Vantage mit **höchstens 10 Titeln am Tag**. Vom eigenen Kontingent (14 am Tag) braucht die Messung werktags 2, es bleiben 2 als
+Reserve; die Analysten-Schätzungen behalten ihre 11. Samstags belegt der Wochenvergleich 12, dann ist kein Platz.
+
+**Grenze der Empfehlung:** Das reicht für einzelne Titel. Fehlt der Schluss bei allen rund 34 gehaltenen Titeln und zugleich die Gegenprobe, dauert
+es vier Tage. Dafür käme nur der Kopfwert von Yahoo in Frage. Er lässt sich an der Lücke vom 22.12. oder der nächsten Lücke mit wenigen Abrufen
+testen, sobald der laufende Kursabruf fertig ist. Der Sammelabruf von Tiingo taugt nur als Hinweis, nicht als Bestätigung.

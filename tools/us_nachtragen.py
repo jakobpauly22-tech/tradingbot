@@ -42,7 +42,7 @@ def main(argv=None) -> int:
         client = TiingoClient(anfragen_pro_stunde=k["je_stunde"], warten=False)
         v = un.vorschlaege(arg.tag, titel, client, Zaehler(gemeinsame_datei(), k["je_tag"], k["titel_je_monat"]), k, datetime.now())
         print("\n".join(un.anzeige(arg.tag, v, len(titel), stand)))
-        if not arg.eintragen or not any(not x["gruende"] for x in v):
+        if not arg.eintragen or not un.eintragbar(v):
             return 0
         freigabe = freigabe_einholen(arg.tag)
         if freigabe is None:

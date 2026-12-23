@@ -79,7 +79,7 @@ und 05.01. trotzdem etwas schief, muss der Nachholweg kurzfristig fertig werden 
 ## 5. Ablauf von Hand für den 04.01.2027 (gilt schon heute)
 
 1. **04.01.** Tageslauf **ab 22:15 Uhr**, Freigabe bis 22:50 Uhr oder nach 23:15 Uhr, spätestens 24 Uhr.
-2. Fehlen US-Schlüsse: **05.01. ab 02:00 Uhr**, praktisch am Vormittag, Nachtrag aus Tiingo mit Freigabe (`docs/BETRIEB.md`, „Zweite Quelle für US-Titel“).
+2. Fehlen US-Schlüsse: **05.01. ab 02:00 Uhr**, praktisch am Vormittag, Nachtrag aus Tiingo mit Freigabe (`docs/BETRIEB.md`, „Zweite Quelle für US-Titel“). Eintragbar sind nur Titel, für die der Lauf vom 04.01. Eröffnung, Hoch und Tief von Yahoo geholt hat.
 3. **05.01.** zweiter Tageslauf zwischen etwa 21:50 und 22:10 Uhr, **Freigabe ab 22:05 Uhr**. Alle Orders gelten dann für die Eröffnung am 06.01.
 4. Nach diesem Lauf **bis zur Freigabe keinen weiteren Tageslauf starten**: Nach 22:15 Uhr würde er die Vorschläge verwerfen.
 
