@@ -1,0 +1,13 @@
+# Free Cash Flow, Gross Profitability und ROIC: Begriffe genau nach docs/PROGNOSE.md, Abschnitt E3 (Jakob 23.12.2026). Eine Definition für
+# die Anzeige der neuen Oberfläche und für Prognose Version 2. Regeln der Anzeige stehen in config/cashflow_anzeige.yaml.
+investitionen:                            # feste Rangfolge: sachanlagen, sonst produktivvermoegen, sonst Summe der teile
+  sachanlagen: PaymentsToAcquirePropertyPlantAndEquipment
+  produktivvermoegen: PaymentsToAcquireProductiveAssets
+  teile: [PaymentsForCapitalImprovements, PaymentsToAcquireOtherPropertyPlantAndEquipment, PaymentsToAcquireMachineryAndEquipment,
+          PaymentsToAcquireOtherProductiveAssets, PaymentsToAcquireBuildings]
+  oel_gas: [PaymentsToAcquireOilAndGasPropertyAndEquipment, PaymentsToAcquireOilAndGasProperty,
+            PaymentsToExploreAndDevelopOilAndGasProperties]          # erster gemeldeter Begriff, zählt als ein Teil
+  software: [PaymentsToDevelopSoftware, PaymentsForSoftware, PaymentsToAcquireSoftware]   # erster gemeldeter Begriff; zu sachanlagen
+                                          # und teilen, nicht zu produktivvermoegen (Entscheidung Jakob 23.12.2026)
+aktienverguetung: ShareBasedCompensation
+roic_steuersatz: 0.21

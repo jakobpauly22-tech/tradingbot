@@ -12,7 +12,7 @@ import pandas as pd
 from tradingbot import meldung as mld
 from tradingbot.betrieb import ansicht
 from tradingbot.oberflaeche import fundamental as fu
-from tradingbot.oberflaeche.daten import euro, geld, kurzname, namen_verbinden, prozent, tag, zahl
+from tradingbot.oberflaeche.daten import einheitlich, euro, geld, kurzname, namen_verbinden, prozent, tag, zahl
 from tradingbot.oberflaeche.texte import buchtext
 
 ARTEN = {"KAUF": "Kaufen", "VERKAUF": "Verkaufen", "TAUSCH": "Tauschen"}
@@ -114,9 +114,12 @@ def _falsch(d: dict, art: str, stop, sonst: str) -> str:
     return f"Wenn der Kurs unter {geld(stop, 'EUR')} schließt oder {dann}." if stop else f"Wenn {dann}."
 
 
-def vorschlaege(erg, journal, betrieb: dict, *, probe: bool, heute, einsprueche: dict[str, dict], grenzen: dict | None = None) -> list[dict]:
+def vorschlaege(erg, journal, betrieb: dict, *, probe: bool, heute, einsprueche: dict[str, dict], grenzen: dict | None = None,
+                cashflow: dict | None = None) -> list[dict]:
     """Alle Vorschläge des Laufs. Optionale Blöcke `pruefungen` und `eingangswerte` ([[Name, Wert]]) füllt erst der Bot nach den
     Protokollschritten 3 und 4 (`BuchVorschlag.daten`); solange sie fehlen, zeigt die Seite sie nicht."""
+    from tradingbot.oberflaeche import cashflow as cf
+
     if grenzen is None:
         from tradingbot.konfiguration import lade_konfiguration
 
@@ -132,16 +135,19 @@ def vorschlaege(erg, journal, betrieb: dict, *, probe: bool, heute, einsprueche:
         e = einsprueche.get(z.id)
         warum = _warum(d, z.art, g["warum"])
         fx = z.art == "TAUSCH"
+        texte = einheitlich({
+            "warum": warum, "genauer": g["warum"] if warum != g["warum"] else "", "zahlen": list(g["zahlen"]), "dagegen": ([rk] if rk else []) + list(g["dagegen"]),
+            "kennzahlen": [fu.kennzahlzeile(a, b, c, "" if x is None else "gut" if x else "schlecht") for a, b, c, x in g["kennzahlen"]],
+            "filter": [fu.filterzeile(a, b, c, d.get("sic")) for a, b, c in g["filter"]], "falsch": _falsch(d, z.art, d.get("stop"), g["widerlegt"] or ""),
+            "technisch": list(g["technisch"]), "veto": list(g["veto"])})
         aus.append({
-            "id": z.id, "buch": z.buch, "buchname": buchtext(z.buch).name, "art": ARTEN[z.art], "verkauf": z.art == "VERKAUF", "kurz": "Euro in Dollar" if fx else kurzname(v.ticker),
+            **texte, "id": z.id, "buch": z.buch, "buchname": buchtext(z.buch).name, "art": ARTEN[z.art], "verkauf": z.art == "VERKAUF", "kurz": "Euro in Dollar" if fx else kurzname(v.ticker),
             "titel": "Euro in Dollar" if fx else g["titel"], "stueck": f"{zahl(v.stueck)} €" if fx else zahl(v.stueck), "tausch": fx, "wert": euro(z.wert), "wert_zahl": float(z.wert),
             "limit": geld(bv.limit_order, bv.waehrung) if bv.limit_order else "ohne Limit",
             "wert_sub": f"{'höchstens' if v.richtung > 0 else 'mindestens'}, Limit {geld(bv.limit_order, bv.waehrung)}" if bv.limit_order else "ungefähr, ohne Limit",
-            "warum": warum, "genauer": g["warum"] if warum != g["warum"] else "", "kurse": _kurse(bv, d), "fakten": _fakten(bv, d, journal, erg, grenzen.get(betrieb["buecher"].get(v.buch, {}).get("rolle"), {})),
-            "kennzahlen": [fu.kennzahlzeile(a, b, c, "" if x is None else "gut" if x else "schlecht") for a, b, c, x in g["kennzahlen"]], "kennzahlen_median": any(k[2] for k in g["kennzahlen"]),
-            "zahlen": list(g["zahlen"]), "filter": [fu.filterzeile(a, b, c, d.get("sic")) for a, b, c in g["filter"]], "dagegen": ([rk] if rk else []) + list(g["dagegen"]),
-            "falsch": _falsch(d, z.art, d.get("stop"), g["widerlegt"] or ""), "technisch": list(g["technisch"]),
-            "veto": list(g["veto"]), "gesperrt": "Dieses Buch ist noch nicht zum Senden freigeschaltet." if z.gesperrt else "Dieses Buch ist gestoppt." if gestoppt else "",
+            "kurse": _kurse(bv, d), "fakten": _fakten(bv, d, journal, erg, grenzen.get(betrieb["buecher"].get(v.buch, {}).get("rolle"), {})),
+            "cashflow": cf.firma(cashflow, v.ticker) if v.buch.startswith("fundamental") and not fx else None, "kennzahlen_median": any(k[2] for k in g["kennzahlen"]),
+            "gesperrt": "Dieses Buch ist noch nicht zum Senden freigeschaltet." if z.gesperrt else "Dieses Buch ist gestoppt." if gestoppt else "",
             "waehlbar": bool(z.waehlbar and not gestoppt and not erg.gestoppt and j is not None and j["status"] in SENDBAR), "sammel": z.freigabe == "sammel",
             "status": text, "status_art": art, "order": str(j["order_id"] or "") if j else "",
             "einspruch": None if e is None or e["zurueckgenommen"] else {"grund": e["grund"], "text": e["text"], "spaet": bool(e["nachtraeglich"])},

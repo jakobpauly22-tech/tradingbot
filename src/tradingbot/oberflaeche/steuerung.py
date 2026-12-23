@@ -41,12 +41,13 @@ def anklingeln(datei: Path) -> None:
 class Steuerung:
     def __init__(self, erg, journal, betrieb: dict, *, probe: bool, oeffner, senden_fn=None, status_fn=None, gateway: dict | None = None,
                  jetzt_fn=datetime.now, einspruch=None, laufprotokoll=None, letzter_stand: dict | None = None, muster=(), klingel: Path | None = None,
-                 bilanz_fn=None, vorschau: bool = False, uhr=time.monotonic):
+                 bilanz_fn=None, vorschau: bool = False, uhr=time.monotonic, cashflow: dict | None = None):
         self.erg, self.journal, self.betrieb, self.probe, self.vorschau = erg, journal, betrieb, probe, vorschau
         self.oeffner, self.senden_fn, self.status_fn = oeffner, senden_fn, status_fn
         self.gateway = gateway or ansicht.gateway_status(None)
         self.jetzt_fn, self.einspruch, self.laufprotokoll = jetzt_fn, einspruch, laufprotokoll
         self.letzter_stand, self.muster, self.klingel, self.uhr = letzter_stand, list(muster), klingel, uhr
+        self.cashflow = cashflow                           # Ablage aus oberflaeche/cashflow.laden, None = nicht berechnet
         self.meldungen: list[str] = [*erg.meldungen, *([mld.fehler(f"GESTOPPT: {erg.gestoppt}")] if erg.gestoppt else [])]
         self.notiz: dict | None = None                     # letzte Rückmeldung für die Seite
         self.vorgang: dict | None = None                   # läuft gerade: {name, text, fertig, gesamt}
@@ -78,7 +79,7 @@ class Steuerung:
     # --- Stand für die Seite ------------------------------------------------------------------------------------------------
     def inhalt(self) -> dict:
         jetzt = self.jetzt_fn()
-        b = daten.buecherseite(self.erg, self.journal, self.betrieb, letzter=self.letzter_stand, jetzt=jetzt)
+        b = daten.buecherseite(self.erg, self.journal, self.betrieb, letzter=self.letzter_stand, jetzt=jetzt, cashflow=self.cashflow)
         return {"kopf": daten.kopf(self.erg, probe=self.probe, vorschau=self.vorschau), **b,
                 "ampel": daten.ampel(self.erg, self.journal, self.betrieb, probe=self.probe, gateway=self.gateway, jetzt=jetzt),
                 "noch_offen": self.noch_offen(jetzt), "ergebnis": self.ergebnis, "bilanz": self.bilanz, **self._freigabeseiten(b, jetzt)}
@@ -93,7 +94,7 @@ class Steuerung:
                 b["fehler"].append(f"{name} nicht verfügbar ({type(e).__name__})")
                 return ersatz
         einsprueche = teil("Einspruch-Protokoll", lambda: self.einspruch.stand() if self.einspruch is not None else {}, None)
-        zeilen = teil("Vorschläge", lambda: vs.vorschlaege(self.erg, self.journal, self.betrieb, probe=self.probe, heute=jetzt.date(), einsprueche=einsprueche or {}), [])
+        zeilen = teil("Vorschläge", lambda: vs.vorschlaege(self.erg, self.journal, self.betrieb, probe=self.probe, heute=jetzt.date(), einsprueche=einsprueche or {}, cashflow=self.cashflow), [])
         lp = self.laufprotokoll
         return {"vorschlaege": zeilen, "einspruch_gruende": list(GRUENDE) if self.einspruch is not None and einsprueche is not None else [],
                 "freigabe": teil("Prüfungen", lambda: vs.freigabe(self.erg, self.journal, self.betrieb, self.gateway, jetzt, probe=self.probe, buecher=b["buecher"]),

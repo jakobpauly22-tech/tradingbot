@@ -1,0 +1,11 @@
+# Anzeige von Free Cash Flow, ROIC und DCF in der neuen Oberfläche (Plan freigegeben von Jakob 23.12.2026, docs/OBERFLAECHE.md, Teil 3).
+# Zählt nicht für Score, Filter, Auswahl, Risk-Manager oder Orders.
+anzeige:
+  median_min_werte: 5                     # Industry Median nur ab so vielen Werten in der Vergleichsgruppe
+  hinweis_aktienverguetung_ab: 0.20       # Anteil am Free Cash Flow
+  kursstand_anteil: 0.95                  # Stichtag = letzter Tag, für den so viele Firmen einen Kurs haben
+hinweise:                                 # geprüfte Datenfehler: Hinweis neben den Werten, gerechnet wird unverändert nach E3
+  RSG: >-
+    Der Umsatz ist hier zu hoch: 19,0 statt 16,6 Mrd. $ laut Geschäftsbericht, weil Umsätze innerhalb des Konzerns mitzählen.
+    Richtig wären etwa 14,5 % FCF Margin und 20,3 % Gross Profitability.
+  HAS: Der Umsatz ist hier zu hoch, weil Umsätze innerhalb des Konzerns mitzählen. FCF Margin und Gross Profitability stimmen deshalb nicht.

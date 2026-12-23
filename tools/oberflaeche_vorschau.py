@@ -26,7 +26,7 @@ from tradingbot.betrieb.buecher import BuchVorschlag, details_text, kennzahlen_f
 from tradingbot.betrieb.journal import Journal
 from tradingbot.betrieb.tageslauf import Laufergebnis
 from tradingbot.konfiguration import PROJEKT_WURZEL, lade_konfiguration
-from tradingbot.oberflaeche import steuerung as st
+from tradingbot.oberflaeche import cashflow as cf, steuerung as st
 from tradingbot.risiko.manager import OrderVorschlag, Urteil
 
 PROBE = PROJEKT_WURZEL / "daten" / "betrieb" / "probe"
@@ -182,7 +182,7 @@ class Vorschau(st.Steuerung):
         betrieb["buecher"] = {n: {**b, "senden_freigeschaltet": True} for n, b in betrieb["buecher"].items()}
         alt = self._frueherer_stand()
         super().__init__(erg, journal, betrieb, probe=False, vorschau=True, oeffner=oeffner, gateway=gateway, jetzt_fn=lambda: self.zeit, einspruch=self.einspruchdatei,
-                         laufprotokoll=Protokollattrappe(text), letzter_stand=alt, senden_fn=self._geuebt, status_fn=lambda: FREI,
+                         laufprotokoll=Protokollattrappe(text), cashflow=cf.laden(PROBE.parent / cf.DATEI), letzter_stand=alt, senden_fn=self._geuebt, status_fn=lambda: FREI,
                          bilanz_fn=lambda: {"text": "Noch zu wenige Fälle. Einen Vergleich gibt es ab 10 je Gruppe, getrennt nach Buch und Richtung.", "zeilen": []}, **kw)
         self.auftraege["vorschau"] = self._umschalten
         if zustand == "gesendet":
@@ -255,6 +255,7 @@ class Vorschau(st.Steuerung):
 
 # --- Bilder ohne Fenster ------------------------------------------------------------------------------------------------------------------
 GROESSEN = {"normal": (1360, 1500, 1.0), "1280x720": (1280, 720, 1.0), "150_prozent": (1280, 720, 1.5)}
+LANG = {"lang": (1360, 3400, 1.0)}             # alles aufgeklappt
 
 
 def bild(adresse: str, datei: Path, breite: int, hoehe: int, faktor: float) -> None:
@@ -281,9 +282,9 @@ class _Unsichtbar:
         pass
 
 
-def bilder(ordner: Path, nur: str = "") -> list[Path]:
+def bilder(ordner: Path, nur: str = "", nur_seite: str = "") -> list[Path]:
     ZIEL.mkdir(parents=True, exist_ok=True)
-    seiten = {"freigabebereit": ["buecher", "buch/crossover", "buch/fundamental_a", "vorschlaege", "vorschlaege/vorschau-3", "vorschlaege/vorschau-5", "vorschlaege/vorschau-6", "vorschlaege/vorschau-7", "freigeben", "protokoll"],
+    seiten = {"freigabebereit": ["buecher", "buch/crossover", "buch/fundamental_a", "vorschlaege", "vorschlaege/vorschau-3", "vorschlaege/vorschau-5", "vorschlaege/vorschau-6", "vorschlaege/vorschau-7", "freigeben", "protokoll", "buch/fundamental_a/offen", "vorschlaege/vorschau-5/offen", "vorschlaege/vorschau-6/offen", "vorschlaege/vorschau-7/offen"],
               "gesperrt": ["freigeben"], "keine": ["vorschlaege", "buecher"], "gesendet": ["freigeben"], "gestoppt": ["buecher", "freigeben"],
               "umschichtung": ["buecher", "buch/fundamental_a"]}
     aus = []
@@ -298,8 +299,8 @@ def bilder(ordner: Path, nur: str = "") -> list[Path]:
             datei = ZIEL / f"{z}_{seite.replace('/', '_')}_{name}.png"
             bild(server.neue_adresse() + "#" + seite, datei, b, h, f)
             return datei
-        for seite in liste:                                # nacheinander: jede neue Adresse beendet die Sitzung davor
-            for g in GROESSEN.items():
+        for seite in (x for x in liste if nur_seite in x):  # nacheinander: jede neue Adresse beendet die Sitzung davor
+            for g in LANG.items() if seite.endswith("/offen") else GROESSEN.items():
                 aus.append(aufnehmen((seite, g)))
         s.server.schliessen()
         s.journal.schliessen()
@@ -324,12 +325,13 @@ def _main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("--bilder", action="store_true", help="Bilder ohne sichtbares Fenster schreiben")
     a.add_argument("--nur", default="", help="mit --bilder: nur diesen Zustand")
+    a.add_argument("--seite", default="", help="mit --bilder: nur Seiten, deren Adresse diesen Text enthält")
     a.add_argument("--zustand", choices=ZUSTAENDE, default="freigabebereit")
     arg = a.parse_args()
     klingel = ZIEL / "vorschau.oeffnen"
     with tempfile.TemporaryDirectory(prefix="tradingbot_vorschau_", ignore_cleanup_errors=True) as t:
         if arg.bilder:
-            for p in bilder(Path(t), arg.nur):
+            for p in bilder(Path(t), arg.nur, arg.seite):
                 print(p.name, p.stat().st_size if p.exists() else "FEHLT")
             return 0
         from tradingbot.betrieb.sperre import LaufGesperrt, laufsperre

@@ -86,3 +86,32 @@ Bis Schritt 5 bleiben `Tageslauf_neu.bat` und die jetzige Oberfläche unverände
 - In `tools/tageslauf.py` verdrahten: Laufsperre samt Wiederöffnen, Fortschritt beim Senden, letzter Stand aus dem Laufprotokoll
   (kleine Lesefunktion in `betrieb/laufprotokoll.py`), Bilanz der Einsprüche.
 - Prüfergebnisse und Eingangswerte je Vorschlag erscheinen, sobald die Protokollschritte 3 und 4 sie liefern.
+
+## Teil 3: Free Cash Flow und DCF als Anzeige (Plan freigegeben, Jakob 23.12.2026)
+
+Reine Anzeige bei Vorschlägen und gehaltenen Firmen der Fundamental-Bücher, nur in der neuen Oberfläche und der Vorschau. Tageslauf,
+bisherige Oberfläche, Score, Filter, Auswahl, Risk-Manager und Orders bleiben unverändert. Keine Ranglisten nach DCF.
+
+| Schritt | Inhalt | Stand |
+| --- | --- | --- |
+| 1 | Free Cash Flow, FCF Margin, FCF Yield, ROIC, Gross Profitability mit Industry Median; einheitliche Zahlen | umgesetzt 23.12.2026 |
+| 2 | DCF-Spanne und Implied Growth | offen |
+
+### Kennzahlen (Schritt 1)
+
+- **Definition:** genau `docs/PROGNOSE.md`, Abschnitt E3, in `engines/fundamental/cashflow.py`. Prognose Version 2 nutzt dieselben Funktionen.
+  Getrennt gemeldete Software zählt als Investition (Entscheidung Jakob 23.12.2026). Begriffe: `config/cashflow.yaml`
+  (wird mit Version 2 eingefroren), Grenzen der Anzeige: `config/cashflow_anzeige.yaml`.
+- **Auslegung:** Ist ein verwendeter Investitionsbetrag negativ gemeldet, fehlt der Free Cash Flow ganz. Es wird nicht auf die nächste Stufe
+  ausgewichen.
+- **Name:** `free_cash_flow_nach_zinsen`, weil `free_cash_flow` in `tests/musterloesungen/referenz.py` die Lehrbuchformel vor Zinsen ist.
+- **Marktwert und Branchengruppe** wie bei der P/E Ratio (`bewertung_am`, Rangliste). Industry Median nur ab 5 Werten je Gruppe.
+- **Vorab gerechnet:** `.venv\Scripts\python tools\cashflow_anzeige.py` schreibt `daten/betrieb/anzeige/cashflow.json` (rund 100 Sekunden, ohne Kursabruf). Stichtag ist
+  der letzte Tag, für den 95 % der Firmen einen Kurs haben. Fehlt Datei oder Wert, steht dort ein Satz.
+- **Hinweise:** ab 20 % Aktienvergütung am Free Cash Flow. ROIC über 100 % steht als „über 100 %“.
+- **Zahlenformat:** `oberflaeche/daten.einheitlich` schreibt Texte des Bots mit Komma, Leerzeichen vor % und echtem Minus, nur hier.
+- **Abgleich mit drei Geschäftsberichten** (`tests/engines/test_cashflow.py`): Free Cash Flow bei Republic Services, McKesson und Henry Schein
+  auf die Million gleich.
+- **Befund Umsatz:** Bei RSG und HAS enthält der SEC-Begriff `Revenues` konzerninterne Umsätze (RSG 19.027 statt 16.591 Mio. $). Das
+  betrifft den bestehenden Umsatzbegriff des Bots und damit auch Piotroski und Beneish. Hier steht nur ein Hinweis, geändert ist nichts.
+- **Offen:** Wer die Vorabrechnung regelmäßig startet, klärt Schritt 4 aus Teil 2.

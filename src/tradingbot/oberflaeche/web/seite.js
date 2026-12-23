@@ -64,7 +64,7 @@ function ausgesperrt(text) {
 }
 
 // --- Rahmen ---------------------------------------------------------------------------------------------------------------
-function ort() { const [seite, wert] = decodeURIComponent(location.hash.slice(1)).split("/"); return {seite: seite || "buecher", wert}; }
+function ort() { const [seite, wert, offen] = decodeURIComponent(location.hash.slice(1)).split("/"); return {seite: seite || "buecher", wert, offen: offen === "offen"}; }
 function notiz(text, ok = true) {
   const n = $("notiz");
   n.textContent = text; n.className = "notiz" + (ok ? "" : " schlecht"); n.hidden = false;
@@ -125,6 +125,7 @@ function zeichnen() {
   $("seite").replaceChildren(...(SEITEN[o.seite] || seiteBuecher)(o.wert).flat().filter(Boolean));
   if (gleich) { document.querySelectorAll("details").forEach(d => { if (offene.has(d.dataset.name)) d.open = true; }); scrollTo(0, oben); }
   else scrollTo(0, 0);
+  if (o.offen && !gleich) document.querySelectorAll("details").forEach(d => { d.open = true; });      // Bilder der Vorschau
   zeichnen.ort = location.hash;
 }
 function klapp(name, ...kinder) { const d = el("details", {}, el("summary", {}, name), ...kinder); d.dataset.name = name; return d; }
@@ -234,6 +235,7 @@ function seiteBuch(id) {
         el("td", {}, p.stueck), el("td", {}, p.kaufkurs), el("td", {klasse: p.kurs === "fehlt" ? "minus" : null}, p.kurs), el("td", {}, p.wert), el("td", {}, p.anteil), el("td", {klasse: p.richtung}, el("b", {}, p.gewinn), el("div", {klasse: "klein"}, p.gewinn_eur)),
         ...(b.technik ? [el("td", {}, p.stop), el("td", {klasse: p.luft_zahl !== null && p.luft_zahl < 0 ? "minus" : null}, p.luft)] : [])); }))))));
   } else teile.push(karte(kopf, el("p", {}, "Das Buch hält gerade nichts, alles liegt in der Kasse.")));
+  if (b.firmen.length) teile.push(karte(el("h2", {}, "Free Cash Flow und ROIC der Firmen"), ...b.firmen.map(f => klapp(f.titel, ...cashflow(f)))));
   if (b.offene.length) teile.push(karte(el("h2", {}, "Offene Orders"), ...b.offene.map(o => el("div", {klasse: "zeile"}, el("span", {}, o.text + ", " + o.limit), el("span", {klasse: "leise"}, o.status + (o.order ? ", Nr. " + o.order : ""))))));
   if (b.zusatz.length || b.risiko.length) teile.push(karte(b.zusatz.length ? klapp("Weitere Angaben", paare(b.zusatz)) : null, b.risiko.length ? klapp("Risiko in diesem Buch", paare(b.risiko)) : null));
   return teile;
@@ -327,10 +329,18 @@ function einVorschlag(v) {
       el("span", {}, t === "nicht berechenbar" ? begriff(t) : t, ziel ? el("span", {klasse: "klein"}, ", " + ziel) : null)]))) : null,
     v.kennzahlen.length ? klapp("Kennzahlen", el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, ["Kennzahl", "Wert", ...(v.kennzahlen_median ? ["Industry Median"] : []), "Spricht dafür"].map(t => el("th", {scope: "col"}, begriff(t))))),
       el("tbody", {}, v.kennzahlen.map(([a, w, m, u, notiz]) => el("tr", {}, el("th", {scope: "row"}, begriff(a), notiz ? el("div", {klasse: "klein"}, notiz) : null), el("td", {}, w), v.kennzahlen_median ? el("td", {}, m || "–") : null, el("td", {klasse: u === "gut" ? "plus" : u ? "minus" : null}, u === "gut" ? "ja" : u ? "nein" : "–"))))))) : null,
+    v.cashflow ? klapp("Free Cash Flow und ROIC", ...cashflow(v.cashflow)) : null,
     v.pruefungen ? klapp("Prüfergebnisse", paare(v.pruefungen)) : null, v.eingangswerte ? klapp("Eingangswerte", paare(v.eingangswerte)) : null,
     v.zahlen.length || v.technisch.length ? klapp("Technisches", ...[...v.zahlen, ...v.technisch].map(t => el("p", {klasse: "klein"}, t))) : null,
     v.einspruch_moeglich && D.einspruch_gruende.length ? einspruch(v) : null,
     el("div", {klasse: "knopfzeile leiste"}, wahl ? knopf(wahl, () => umschalten(v), an ? "an" : "") : null, el("a", {href: "#freigeben", klasse: "knopf haupt"}, "Weiter zum Freigeben")));
+}
+function cashflow(c) {                                       // Block einer Firma, fertig gerechnet (oberflaeche/cashflow.py)
+  if (c.fehlt) return [el("p", {}, c.fehlt)];
+  return [el("p", {klasse: "klein"}, el("b", {}, c.satz), " " + c.stand),
+    el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, ["Kennzahl", "Wert", "Industry Median"].map(t => el("th", {scope: "col"}, begriff(t))))),
+      el("tbody", {}, c.zeilen.map(([a, w, m, notiz]) => el("tr", {}, el("th", {scope: "row"}, begriff(a), notiz ? el("div", {klasse: "klein"}, notiz) : null), el("td", {}, w), el("td", {}, m || "–")))))),
+    ...c.hinweise.map(t => el("p", {klasse: "klein"}, t))];
 }
 function einspruch(v) {
   if (v.einspruch) return el("div", {klasse: "hinweis reihe"}, el("span", {}, el("b", {}, "Einspruch notiert: "), v.einspruch.grund + (v.einspruch.text ? ", " + v.einspruch.text : "") + (v.einspruch.spaet ? " (nachträglich)" : "") + "."), knopf("Zurücknehmen", () => auftrag("einspruch_zurueck", {id: v.id})));

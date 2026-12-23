@@ -45,6 +45,22 @@ def prozent(x, stellen: int = 1, vorzeichen: bool = True) -> str:
     return "–" if x is None or pd.isna(x) else f"{zahl(100 * x, stellen, vorzeichen)} %"
 
 
+_ENGLISCH = re.compile(r"(?<![\d.,])\d{1,3}(?:,\d{3})+\.\d{1,2}(?![\d.])")
+_PUNKT = re.compile(r"(?<![\d.,])(\d+)\.(\d{1,2})(?![\d.]|,\d)")
+
+
+def einheitlich(x):
+    """Zahlen in Texten des Bots einheitlich schreiben (Jakob 23.12.2026): Komma, Leerzeichen vor %, echtes Minus. Datum und
+    Tausenderpunkte bleiben. Nur für diese Oberfläche; gilt für alle Texte einer Struktur."""
+    if isinstance(x, str):
+        x = _ENGLISCH.sub(lambda m: m.group(0).replace(",", "X").replace(".", ",").replace("X", "."), x)
+        x = _PUNKT.sub(r"\1,\2", x)
+        return re.sub(r"(?<![\w.,\-])-(?=\d)", "−", re.sub(r"(?<=\d)%", " %", x))
+    if isinstance(x, dict):
+        return {k: einheitlich(v) for k, v in x.items()}
+    return [einheitlich(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
 def tag(d, *, jahr: bool = False) -> str:
     if d is None:
         return "–"
@@ -159,8 +175,9 @@ def _massnahmen(journal, buch: str) -> dict:
             "form8937": [{"beleg": m["beleg_id"], "text": m["text"]} for m in km.form8937_offen(journal, buch)]}
 
 
-def buch(k, erg, journal, bk: dict) -> dict:
-    """Ein Buch für Bücherseite und Detailseite. `k`: ansicht.BuchKarte."""
+def buch(k, erg, journal, bk: dict, cashflow: dict | None = None) -> dict:
+    """Ein Buch für Bücherseite und Detailseite. `k`: ansicht.BuchKarte; `cashflow`: Ablage aus oberflaeche/cashflow.laden."""
+    from tradingbot.oberflaeche import cashflow as cf
     from tradingbot.betrieb.laufvergleich import alter_buchwert, grund_ohne_vorschlag
     from tradingbot.kennzahlen.performance import max_drawdown
 
@@ -196,8 +213,9 @@ def buch(k, erg, journal, bk: dict) -> dict:
                     "limit": "ohne Limit" if z["limit"] is None else f"Limit {geld(z['limit'], z['waehrung'])}",
                     "status": "unklar, bitte in IBKR prüfen" if z["status"] == "unbestaetigt" else "wartet auf Ausführung", "order": str(z["order_id"] or "")}
                    for z in k.offene],
-        "zusatz": [[n, x] for n, x in k.zusatz], "risiko": [[n, x] for n, x in k.risiko],
-        "vorschlaege": len(vorschlaege), "grund": grund, "sammel": bk.get("freigabe") != "einzeln", **_massnahmen(journal, k.buch)}
+        "firmen": [{"titel": kurzname(p.ticker), **cf.firma(cashflow, p.ticker)} for p in k.positionen] if k.buch.startswith("fundamental") else [],
+        "zusatz": einheitlich(k.zusatz), "risiko": einheitlich(k.risiko),
+        "vorschlaege": len(vorschlaege), "grund": einheitlich(grund), "sammel": bk.get("freigabe") != "einzeln", **_massnahmen(journal, k.buch)}
 
 
 # --- Umschichtung (Lesemodul von Fenster 1) -----------------------------------------------------------------------------------
@@ -321,7 +339,7 @@ def ampel(erg, journal, betrieb: dict, *, probe: bool, gateway: dict, jetzt: dat
 
 def risiko(erg) -> dict | None:
     stichtag, bloecke = ansicht.risiko_gesamt(erg)
-    return {"stichtag": stichtag or "–", "bloecke": [[n, [[a, b] for a, b in z]] for n, z in bloecke]} if bloecke else None
+    return {"stichtag": stichtag or "–", "bloecke": einheitlich([[n, z] for n, z in bloecke])} if bloecke else None
 
 
 def lage(erg, buecher: list[dict]) -> dict:
@@ -347,8 +365,10 @@ def _monat(m: int) -> str:
     return ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")[m - 1]
 
 
-def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: datetime) -> dict:
+def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: datetime, cashflow: dict | None = None) -> dict:
     """Alles für Bücher- und Buchseite. Ein Fehler in einem Teil verdeckt die anderen nicht."""
+    from tradingbot.oberflaeche import cashflow as cf
+
     fehler: list[str] = []
 
     def teil(name, f, ersatz):
@@ -358,7 +378,7 @@ def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: da
             fehler.append(f"{name} nicht verfügbar ({type(e).__name__})")
             return ersatz
     karten = teil("Übersicht der Bücher", lambda: ansicht.buchuebersicht(journal, betrieb, erg), [])
-    buecher = [b for k in karten if (b := teil(f"Buch {buchtext(k.buch).name}", lambda k=k: buch(k, erg, journal, betrieb["buecher"][k.buch]), None))]
+    buecher = [b for k in karten if (b := teil(f"Buch {buchtext(k.buch).name}", lambda k=k: buch(k, erg, journal, betrieb["buecher"][k.buch], cashflow), None))]
     hinweise = teil("Stand der Umschichtung", lambda: umschichtung(erg, journal, betrieb, jetzt), {})
     for b in buecher:
         b["umschichtung"] = h = hinweise.get(b["id"])
@@ -370,5 +390,5 @@ def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: da
                                                              for b in buecher if b["wert_alt"]])],
             "seit": teil("Seit dem letzten Lauf", lambda: seit_letztem_lauf(erg, journal, betrieb, letzter), {"kopf": "", "zeilen": [], "luecken": [], "leer": "Nicht verfügbar."}),
             "stops": teil("Abstand zu den Stops", lambda: naechste_stops(karten), []), "termine": teil("Termine", lambda: termine(jetzt, betrieb), []),
-            "risiko": teil("Risiko-Übersicht", lambda: risiko(erg), None), "erklaerungen": {**ERKLAERUNGEN, **fundamental.erklaerungen()},
+            "risiko": teil("Risiko-Übersicht", lambda: risiko(erg), None), "erklaerungen": {**ERKLAERUNGEN, **fundamental.erklaerungen(), **cf.ERKLAERUNGEN},
             "umschichtung": [str(m) for m in getattr(erg, "umschichtung", []) if mld.art(m) in (mld.FEHLER, mld.HINWEIS)]}
