@@ -96,8 +96,8 @@ class Steuerung:
         zeilen = teil("Vorschläge", lambda: vs.vorschlaege(self.erg, self.journal, self.betrieb, probe=self.probe, heute=jetzt.date(), einsprueche=einsprueche or {}), [])
         lp = self.laufprotokoll
         return {"vorschlaege": zeilen, "einspruch_gruende": list(GRUENDE) if self.einspruch is not None and einsprueche is not None else [],
-                "freigabe": teil("Prüfungen", lambda: vs.freigabe(self.erg, self.betrieb, self.gateway, jetzt, probe=self.probe, buecher=b["buecher"]),
-                                 {"titel": "Senden ist gesperrt", "unter": "Die Prüfungen sind nicht verfügbar.", "gesperrt": True, "pruefungen": [], "status_pruefen": True}),
+                "freigabe": teil("Prüfungen", lambda: vs.freigabe(self.erg, self.journal, self.betrieb, self.gateway, jetzt, probe=self.probe, buecher=b["buecher"]),
+                                 {"titel": "Senden ist gesperrt", "unter": "Die Prüfungen sind nicht verfügbar.", "gesperrt": True, "nicht_neu": "", "pruefungen": [], "status_pruefen": True}),
                 "protokoll": vs.protokoll(lp.text() if lp is not None else "\n".join(self.meldungen), self.meldungen, lp.datei.name if lp is not None and lp.datei else None)}
 
     @staticmethod
@@ -127,7 +127,7 @@ class Steuerung:
         if zeile is None or zeile["status"] not in vs.SENDBAR:
             return False
         frist = zeile["freigabe_bis"]
-        return not frist or datetime.fromisoformat(frist).replace(tzinfo=None) >= jetzt.replace(tzinfo=None)
+        return not frist or datetime.fromisoformat(frist).replace(tzinfo=None) >= jetzt.replace(tzinfo=None, microsecond=0)   # auf die Sekunde wie Journal.freigeben
 
     def veroeffentlichen(self, *, nur_vorgang: bool = False) -> None:
         """Stand neu bauen (Hauptthread). `nur_vorgang`: während eines Vorgangs nur den Fortschritt ändern."""
@@ -287,7 +287,7 @@ class Steuerung:
         return [z for i, z in status.items() if i in gewaehlt | schon]
 
     def _sperre_pruefen(self) -> None:
-        if (s := vs.sperren(self.gateway, self.erg, self.jetzt_fn(), probe=self.probe)):
+        if (s := vs.sperren(self.gateway, self.erg, self.betrieb, self.jetzt_fn(), probe=self.probe)):
             raise ValueError(" ".join(s))
 
     def _pruefen(self, inhalt: dict) -> dict:
@@ -301,7 +301,9 @@ class Steuerung:
         kennung = secrets.token_urlsafe(24)
         self._rueckfrage = (kennung, tuple(z["id"] for z in zeilen), self.uhr())
         return {"ok": True, "kennung": kennung, **vs.rueckfrage(zeilen, werte, getattr(self.erg, "fx", None) or {}),
-                "hinweise": [str(h).removeprefix("HINWEIS Zeitpunkt: ") for h in zeitfenster_hinweis(self.jetzt_fn(), zeilen)]}
+                "hinweise": [h for h in (vs.nicht_neu_starten(self.journal, self.betrieb, self.jetzt_fn()),) if h]
+                + vs.neuer_schluss(self.erg, [bv.vorschlag for bv, _ in self.erg.vorschlaege if bv.vorschlag.id in {z["id"] for z in zeilen}], self.jetzt_fn())
+                + [str(h).removeprefix("HINWEIS Zeitpunkt: ") for h in zeitfenster_hinweis(self.jetzt_fn(), zeilen)]}
 
     def _senden(self, inhalt: dict) -> dict:
         r, self._rueckfrage = self._rueckfrage, None       # jede Rückfrage sendet höchstens einmal
@@ -309,7 +311,7 @@ class Steuerung:
             raise ValueError("Diese Freigabe wurde schon verwendet oder ist ungültig. Es wurde nichts gesendet.")
         if self.uhr() - r[2] > RUECKFRAGE_S:
             raise ValueError("Die Rückfrage ist zu alt. Bitte noch einmal bestätigen.")
-        self._sperre_pruefen()                             # Alter, Freigabefenster, Signaltag und Zugriff unmittelbar vor dem Senden
+        self._sperre_pruefen()                             # Kalendertag, Freigabefenster und Zugriff unmittelbar vor dem Senden; Frist und Status je Order prüft die Auswahl
         if {z["id"] for z in self._auswahl_pruefen(list(r[1]))} != set(r[1]):
             raise ValueError("Die Auswahl passt nicht mehr zu den Vorschlägen. Bitte neu auswählen.")
         ids = self._sendet = r[1]
@@ -323,9 +325,11 @@ class Steuerung:
             meldungen = self.senden_fn(list(ids), self.puls)
             abbruch = any(str(m).startswith("Senden abgebrochen") for m in meldungen)
         except Exception as f:  # noqa: BLE001 – ein Fehler beim Senden beendet das Fenster nie
-            abbruch, meldungen = True, [f"Senden abgebrochen ({type(f).__name__}: {f}) – Journal und offene Orders prüfen, Tageslauf neu starten"]
+            abbruch, meldungen = True, [f"Senden abgebrochen ({type(f).__name__}: {f}) – Journal und offene Orders prüfen"]
         self._sendet = ()
         self._melden(meldungen, gesendet=True)
+        if vs.nicht_neu_starten(self.journal, self.betrieb, self.jetzt_fn()):   # der Sendeweg kennt diesen Fall nicht; das Protokoll behält den Wortlaut
+            meldungen = [str(m).replace("Tageslauf neu starten", "Tageslauf nicht neu starten") for m in meldungen]
         self.ergebnis = {"nr": self._nr + 1, **vs.ergebnis(self.journal, ids, meldungen, probe=self.probe, abbruch=abbruch)}
         if self.ergebnis["read_only"]:
             self.gateway = {**self.gateway, "schreiben": False, "grund": "Read-Only im Gateway ist aktiv"}

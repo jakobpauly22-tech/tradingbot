@@ -70,3 +70,19 @@ def test_vorschau_kennt_weder_gateway_noch_sendeweg():
     r = subprocess.run([sys.executable, "-X", "utf8", "-c", f"import sys; sys.path.insert(0, {str(WERKZEUG.parent)!r}); import oberflaeche_vorschau; print('ib_async' in sys.modules)"],
                        capture_output=True, text=True, timeout=60, check=True)
     assert r.stdout.strip() == "False"
+
+
+def test_ohne_probe_verstaendliche_meldung(tmp_path, monkeypatch, capsys):
+    gezeigt = []
+    monkeypatch.setattr(ov, "PROBE", tmp_path / "leer")
+    monkeypatch.setattr(ov, "ZIEL", tmp_path / "leer" / "oberflaeche")
+    monkeypatch.setattr(ov, "meldung", gezeigt.append)
+    monkeypatch.setattr(sys, "argv", ["vorschau"])
+    assert ov.main() == 1 and len(gezeigt) == 1 and "Tageslauf_Probe_neu.bat" in gezeigt[0]
+    monkeypatch.setattr(ov, "letzte_probe", lambda: 1 / 0)
+    assert ov.main() == 1 and "ZeroDivisionError" in gezeigt[1]
+    monkeypatch.undo()
+    monkeypatch.setattr(ov, "PROBE", tmp_path / "leer")
+    monkeypatch.setattr(ov, "ZIEL", tmp_path / "leer" / "oberflaeche")
+    monkeypatch.setattr(sys, "argv", ["vorschau", "--bilder"])
+    assert ov.main() == 1 and "Tageslauf_Probe_neu.bat" in capsys.readouterr().out

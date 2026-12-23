@@ -211,14 +211,140 @@ def test_sperre_gilt_noch_beim_senden(journal):
     assert not spielen(s, spiel)["ok"] and weg.aufrufe == []
 
 
-def test_neuer_signaltag_sperrt():
+def test_neuer_schluss_ist_nur_ein_hinweis():
     e = erg_mit()
     e.xetra = date(2026, 11, 9)
     v = vorschlag(1, "real", "SPYI.DE")[0].vorschlag
-    assert "Xetra geschlossen (10. Nov.)" in vs.veraltet(e, [v], ABEND) and vs.veraltet(e, [v], ABEND.replace(hour=17, minute=0)) == ""
-    us = vorschlag(1, "fundamental_a", "MSFT", art="aktie")[0].vorschlag
-    e.nyse = date(2026, 11, 9)
-    assert "US-Börse" in vs.veraltet(e, [us], ABEND.replace(minute=30)) and vs.veraltet(e, [us], ABEND.replace(hour=21)) == ""
+    assert vs.neuer_schluss(e, [v], ABEND) == ["Xetra hat inzwischen geschlossen. Diese Vorschläge beruhen auf dem Schluss vom 9. Nov."]
+    assert vs.neuer_schluss(e, [v], ABEND.replace(hour=17, minute=0)) == []
+
+
+# --- Beide Oberflächen entscheiden gleich (Jakob 23.12.2026) -----------------------------------------------------------------------------------
+UMSCHICHTUNG = date(2027, 1, 4)
+FAELLE = {   # (Lauf, Freigabe, US-Signaltag, ersetzt, gesendet?)
+    "Lauf 22:08, Freigabe 22:30": (datetime(2026, 11, 10, 22, 8), datetime(2026, 11, 10, 22, 30), date(2026, 11, 9), False, True),
+    "Umschichtung 05.01. 22:00, Freigabe 22:30": (datetime(2027, 1, 5, 22, 0), datetime(2027, 1, 5, 22, 30), UMSCHICHTUNG, False, True),
+    "letzte Sekunde der Frist": (datetime(2026, 11, 10, 22, 8), datetime(2026, 11, 10, 23, 59, 59, 500000), date(2026, 11, 9), False, True),
+    "nach Mitternacht": (datetime(2026, 11, 10, 22, 8), datetime(2026, 11, 11, 0, 5), date(2026, 11, 9), False, False),
+    "nächster Abend": (datetime(2026, 11, 10, 22, 8), datetime(2026, 11, 11, 18, 30), date(2026, 11, 9), False, False),
+    "von neuerem Lauf ersetzt": (datetime(2026, 11, 10, 22, 8), datetime(2026, 11, 10, 22, 30), date(2026, 11, 9), True, False),
+}
+
+
+def us_lauf(journal, beginn, nyse):
+    """Lauf mit zwei US-Käufen in Fundamental A, im Journal wie nach einem echten Tageslauf (Frist = Tag des Laufs, 24 Uhr)."""
+    import dataclasses
+    import json
+
+    import pandas as pd
+    paare = []
+    for nr, t in ((1, "MSFT"), (2, "KO")):
+        bv, u = vorschlag(nr, "fundamental_a", t, art="aktie")
+        bv.vorschlag = dataclasses.replace(bv.vorschlag, datum=pd.Timestamp(nyse))
+        journal.vorschlag_speichern(bv.vorschlag, u, waehrung="EUR", freigabe_bis=f"{beginn.date()}T23:59:59", limit_order=bv.limit_order, jetzt=beginn)
+        paare.append((bv, u))
+    journal.db.execute("INSERT OR REPLACE INTO zustand VALUES ('fundamental_a', ?, ?)", (json.dumps({"letzter_signaltag": str(nyse)}), beginn.isoformat()))
+    journal.db.commit()
+    e = erg_mit(paare, jetzt=beginn)
+    e.xetra, e.nyse, e.abgleich = beginn.date(), nyse, "ok"
+    return e
+
+
+@pytest.fixture
+def echter_weg(monkeypatch):
+    """Die echte Freigabe (`freigeben_und_senden`) mit einer Attrappe erst ab der Übergabe an den Broker."""
+    from tradingbot.betrieb import tageslauf
+
+    def senden(journal, b, broker, jetzt, risk, kurse_laden, meldungen, fortschritt=None):
+        for z in journal.vorschlaege(status=("freigegeben",)):
+            journal.status_setzen(z["id"], "gesendet", order_id="7", jetzt=jetzt)
+        return meldungen
+    monkeypatch.setattr(tageslauf, "_senden", senden)
+    return lambda journal, uhr: lambda ids, fortschritt=None: tageslauf.freigeben_und_senden(journal, list(ids), None, uhr, konfig_betrieb=betrieb(), probe=False)
+
+
+def _gesendet(journal):
+    return {z["id"] for z in journal.vorschlaege(status=("gesendet",))}
+
+
+@pytest.mark.parametrize("fall", FAELLE)
+def test_beide_oberflaechen_entscheiden_gleich(tmp_path, monkeypatch, echter_weg, fall):
+    import tkinter as tk
+    from tradingbot.betrieb import oberflaeche_neu as alt
+    from tradingbot.betrieb.journal import Journal
+    beginn, uhr, nyse, ersetzt, erwartet = FAELLE[fall]
+    ids, aus = ["fundamental_a-1", "fundamental_a-2"], []
+
+    def bisher(j, e):
+        for n in ("askyesno", "showinfo", "showwarning", "showerror"):
+            monkeypatch.setattr(alt.messagebox, n, lambda *a, **k: True)
+        try:
+            w = tk.Tk()
+        except tk.TclError:
+            pytest.skip("kein Tk")
+        w.withdraw()
+        f = alt.Tagesfenster(w, e, j, betrieb(), probe=False, senden_fn=echter_weg(j, uhr), gateway=FREI, jetzt_fn=lambda: uhr)
+        monkeypatch.setattr(f, "ausgewaehlt", lambda: ids)                               # Auswahl stand schon vor dem Ereignis
+        f.senden()
+        w.destroy()
+
+    def neu(j, e):
+        spielen(baue(j, e, probe=False, jetzt_fn=lambda: uhr, senden_fn=echter_weg(j, uhr)), lambda c: freigeben(c, *ids))
+    for nr, weg in enumerate((bisher, neu)):
+        j = Journal(tmp_path / f"{nr}.sqlite")
+        for n, bk in betrieb()["buecher"].items():
+            j.buch_anlegen(n, float(bk["budget_eur"]))
+        e = us_lauf(j, beginn, nyse)
+        if ersetzt:
+            j.db.execute("UPDATE vorschlaege SET status='ersetzt'")
+            j.db.commit()
+        weg(j, e)
+        aus.append(_gesendet(j))
+        j.schliessen()
+    assert aus == [set(ids) if erwartet else set()] * 2
+
+
+def _seite_um(journal, beginn, uhr, nyse):
+    s = baue(journal, us_lauf(journal, beginn, nyse), probe=False, jetzt_fn=lambda: uhr)
+
+    def spiel(c):
+        d = c.daten()
+        return d["freigabe"], c.auftrag("pruefen", ids=["fundamental_a-1", "fundamental_a-2"])
+    return spielen(s, spiel)
+
+
+def test_us_schluss_nach_dem_lauf_gelber_hinweis_ohne_neustart(journal):
+    f, r = _seite_um(journal, *FAELLE["Lauf 22:08, Freigabe 22:30"][:3])
+    text = "Die US-Börse hat inzwischen geschlossen. Diese Vorschläge beruhen auf dem Schluss vom 9. Nov."
+    assert not f["gesperrt"] and [p for p in f["pruefungen"] if p["farbe"] == "gelb"] == [{"name": "Alter der Vorschläge", "farbe": "gelb", "text": text}]
+    assert f["titel"] == "Du kannst freigeben, 1 Hinweis" and text in r["hinweise"] and f["nicht_neu"] == "" and "neu starten" not in str(f)
+
+
+def test_umschichtung_nach_dem_rechenfenster_warnt_vor_dem_neustart(journal):
+    f, r = _seite_um(journal, *FAELLE["Umschichtung 05.01. 22:00, Freigabe 22:30"][:3])
+    warnung = "Umschichtung Fundamental A: Nicht neu starten, sonst gehen diese Vorschläge verloren."
+    assert not f["gesperrt"] and f["nicht_neu"] == warnung and r["hinweise"][0] == warnung
+    assert "neu starten" not in str(f).replace("Nicht neu starten", "")
+    assert vs.nicht_neu_starten(journal, betrieb(), datetime(2027, 1, 5, 22, 10)) == ""     # bis 22:15 Uhr rechnet ein neuer Lauf sie noch
+
+
+@pytest.mark.parametrize("uhr, rat", [(datetime(2027, 1, 5, 0, 5), True), (datetime(2027, 1, 6, 0, 5), False)])
+def test_nach_mitternacht_neustart_nur_wenn_er_hilft(journal, uhr, rat):
+    beginn = datetime(2027, 1, 4, 22, 20) if rat else datetime(2027, 1, 5, 22, 0)
+    e = us_lauf(journal, beginn, UMSCHICHTUNG)
+    text = " ".join(vs.sperren(FREI, e, betrieb(), uhr, probe=False))
+    assert "Freigabefrist ist abgelaufen" in text and ("Bitte den Tageslauf neu starten" in text) == rat and ("rechnet ein neuer Lauf nicht mehr" in text) != rat
+
+
+def test_meldung_des_sendewegs_raet_bei_umschichtung_nicht_zum_neustart(journal):
+    beginn, uhr, nyse = FAELLE["Umschichtung 05.01. 22:00, Freigabe 22:30"][:3]
+    s = baue(journal, us_lauf(journal, beginn, nyse), probe=False, jetzt_fn=lambda: uhr, senden_fn=lambda ids, f: ["Neue Ausführungen – Tageslauf neu starten"])
+
+    def spiel(c):
+        freigeben(c, "fundamental_a-1", "fundamental_a-2")
+        return c.daten()
+    d = spielen(s, spiel)
+    assert d["ergebnis"]["meldungen"] == ["Neue Ausführungen – Tageslauf nicht neu starten"] and d["freigabe"]["nicht_neu"]
 
 
 # --- Ergebnis --------------------------------------------------------------------------------------------------------------------------------
@@ -376,4 +502,4 @@ def test_protokoll_ist_derselbe_text_wie_in_der_datei(journal, tmp_path, monkeyp
 def test_ansicht_bleibt_letzte_instanz(monkeypatch):
     """Sperrt die bisherige Regel aus einem neuen Grund, sperrt auch die Seite."""
     monkeypatch.setattr(ansicht, "senden_erlaubt", lambda *a: (False, "neuer Grund"))
-    assert vs.sperren(FREI, erg_mit(), ABEND, probe=False) == ["neuer Grund"]
+    assert vs.sperren(FREI, erg_mit(), betrieb(), ABEND, probe=False) == ["neuer Grund"]

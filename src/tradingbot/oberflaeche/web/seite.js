@@ -351,7 +351,7 @@ function beendenKnopf() {
 }
 function beenden() { auftrag("beenden").then(() => ausgesperrt("Der Lauf ist beendet. Du kannst dieses Fenster schließen.")); }
 function seiteFreigeben() {
-  const f = D.freigabe, g = D.vorschlaege.filter(v => auswahl.has(v.id)), offen = D.vorschlaege.filter(v => v.waehlbar), oben = D.ergebnis ? ergebnisseite(D.ergebnis) : [];
+  const f = D.freigabe, g = D.vorschlaege.filter(v => auswahl.has(v.id)), offen = D.vorschlaege.filter(v => v.waehlbar), oben = [f.nicht_neu ? el("div", {klasse: "fehler"}, el("b", {}, f.nicht_neu)) : null, ...(D.ergebnis ? ergebnisseite(D.ergebnis) : [])];
   if (D.ergebnis && !offen.length) return oben;
   const n = g.length, zu = f.gesperrt || !n || !!D.vorgang;
   const buecher = [...new Map(offen.filter(v => v.sammel).map(v => [v.buch, v])).values()], einzeln = offen.filter(v => !v.sammel);

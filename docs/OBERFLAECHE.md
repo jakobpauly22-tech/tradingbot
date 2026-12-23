@@ -34,8 +34,12 @@ Bis Schritt 5 bleiben `Tageslauf_neu.bat` und die jetzige Oberfläche unverände
 
 - Der Sendeknopf ist gesperrt bei: keine Verbindung, Read-Only an, gestoppter Lauf, außerhalb des Freigabefensters (mit Uhrzeit).
 - Gelbe Hinweise sperren nicht: fehlende Kurse, Uhrzeit für US-Orders, einzelnes gestopptes Buch. Dieses Buch selbst bleibt gesperrt.
-- Die Entscheidung trifft immer der Bot, die Seite zeigt sie nur. Unmittelbar vor dem Senden prüft er noch einmal, dazu Alter und
-  Signaltag der Vorschläge.
+- Die Entscheidung trifft immer der Bot, die Seite zeigt sie nur. Unmittelbar vor dem Senden prüft er noch einmal.
+- Die Seite ist nie strenger als die bisherige Oberfläche (Jakob 23.12.2026). Schließt eine Börse nach dem Lauf, gibt es nur einen
+  gelben Hinweis mit dem Tag des verwendeten Schlusskurses. Gesperrt ist: Frist abgelaufen, neuer Kalendertag, Vorschlag ersetzt oder
+  im Journal nicht mehr freigebbar.
+- Würde ein neuer Lauf eine noch freigebbare Umschichtung nicht mehr rechnen, warnt die Seite: „Nicht neu starten, sonst gehen diese
+  Vorschläge verloren.“ Zum Neustart rät sie dann nie.
 
 ### Auswahl
 

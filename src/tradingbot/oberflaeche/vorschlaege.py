@@ -11,7 +11,7 @@ import pandas as pd
 
 from tradingbot import meldung as mld
 from tradingbot.betrieb import ansicht
-from tradingbot.oberflaeche.daten import euro, geld, kurzname, prozent, tag, zahl
+from tradingbot.oberflaeche.daten import euro, geld, kurzname, namen_verbinden, prozent, tag, zahl
 from tradingbot.oberflaeche.texte import buchtext
 
 ARTEN = {"KAUF": "Kaufen", "VERKAUF": "Verkaufen", "TAUSCH": "Tauschen"}
@@ -204,21 +204,47 @@ def fenster_offen(jetzt: datetime) -> bool:
     return jetzt.time() >= FREIGABE_VON
 
 
-def veraltet(erg, vorschlaege, jetzt: datetime) -> str:
-    """Grund, wenn seit der Berechnung ein neuer Signaltag da ist: Der Bot würde heute mit anderen Schlusskursen rechnen."""
+def neuer_schluss(erg, vorschlaege, jetzt: datetime) -> list[str]:
+    """Gelber Hinweis, wenn seit der Berechnung eine Börse geschlossen hat. Sperrt nicht (Jakob 23.12.2026): Die Vorschläge bleiben
+    wie in der bisherigen Oberfläche bis zum Ende ihrer Freigabefrist sendbar."""
     from tradingbot.betrieb.kalender import boerse_von, letzte_abgeschlossene_sitzung
 
-    uhr = jetzt if jetzt.tzinfo else jetzt.astimezone()
-    for platz, stand, name in (("xetra", erg.xetra, "Xetra"), ("nyse", erg.nyse, "die US-Börse")):
+    uhr, aus = jetzt if jetzt.tzinfo else jetzt.astimezone(), []
+    for platz, stand, name in (("xetra", erg.xetra, "Xetra"), ("nyse", erg.nyse, "Die US-Börse")):
         if stand is None or not any(v.art != "fx" and boerse_von(v.ticker) == platz for v in vorschlaege):
             continue
-        neu = letzte_abgeschlossene_sitzung(platz, uhr)
-        if neu > pd.Timestamp(stand).date():
-            return f"Seit der Berechnung hat {name} geschlossen ({tag(neu)}). Bitte den Tageslauf neu starten."
-    return ""
+        if letzte_abgeschlossene_sitzung(platz, uhr) > pd.Timestamp(stand).date():
+            aus.append(f"{name} hat inzwischen geschlossen. Diese Vorschläge beruhen auf dem Schluss vom {tag(stand).rstrip('.')}.")
+    return aus
 
 
-def sperren(gateway: dict, erg, jetzt: datetime, *, probe: bool) -> list[str]:
+NICHT_NEU = "Nicht neu starten, sonst gehen diese Vorschläge verloren."
+
+
+def nicht_neu_starten(journal, betrieb: dict, jetzt: datetime) -> str:
+    """Warnung, solange Umschichtungsvorschläge noch freigebbar sind, die ein neuer Lauf ersetzen, aber nicht mehr rechnen würde
+    (Rechenfenster aus betrieb/umschichtung.py). Sonst leer."""
+    from tradingbot.betrieb import umschichtung as um
+
+    t = um.termin(jetzt, betrieb)
+    if t is None or t.rechenbar(jetzt):
+        return ""
+    namen = [buchtext(s.buch).name for s in um.staende(journal.db, betrieb, t, jetzt) if s.freigebbar]
+    return f"Umschichtung {namen_verbinden(namen)}: {NICHT_NEU}" if namen else ""
+
+
+def _abgelaufen(erg, betrieb: dict, jetzt: datetime) -> str:
+    """Text am neuen Kalendertag. Zum Neustart rät er nur, wenn ein neuer Lauf dieselben Vorschläge noch rechnen kann."""
+    from tradingbot.betrieb import umschichtung as um
+
+    text, t = "Die Freigabefrist ist abgelaufen, die Vorschläge sind von gestern.", um.termin(jetzt, betrieb)
+    if t is not None and not t.rechenbar(jetzt) and any(bv.vorschlag.buch in um.buecher(betrieb) and pd.Timestamp(bv.vorschlag.datum).date() == t.stichtag
+                                                       for bv, _ in erg.vorschlaege):
+        return f"{text} Die Umschichtung rechnet ein neuer Lauf nicht mehr."
+    return f"{text} Bitte den Tageslauf neu starten."
+
+
+def sperren(gateway: dict, erg, betrieb: dict, jetzt: datetime, *, probe: bool) -> list[str]:
     """Alles, was den Sendeknopf sperrt. Reihenfolge: das Wichtigste zuerst."""
     aus = []
     if erg.gestoppt:
@@ -229,35 +255,33 @@ def sperren(gateway: dict, erg, jetzt: datetime, *, probe: bool) -> list[str]:
         aus.append("Im Gateway Read-Only ausschalten, dann Status prüfen." if gateway.get("schreiben") is False else "Bitte Status prüfen.")
     if not probe and not fenster_offen(jetzt):
         aus.append("Freigeben geht ab 18 Uhr, bis 24 Uhr.")
-    veraltete = veraltet(erg, [bv.vorschlag for bv, u in erg.vorschlaege if u.frei], jetzt)
     if jetzt.date() != erg.jetzt.date():
-        aus.append("Die Vorschläge sind von gestern. Bitte den Tageslauf neu starten.")
-    elif veraltete:
-        aus.append(veraltete)
+        aus.append(_abgelaufen(erg, betrieb, jetzt))
     # letzte Instanz ist dieselbe Regel wie in der bisherigen Oberfläche
     ok, grund = ansicht.senden_erlaubt(gateway, probe, erg.gestoppt)
     return aus if ok or aus else [grund]
 
 
-def freigabe(erg, betrieb: dict, gateway: dict, jetzt: datetime, *, probe: bool, buecher: list[dict]) -> dict:
+def freigabe(erg, journal, betrieb: dict, gateway: dict, jetzt: datetime, *, probe: bool, buecher: list[dict]) -> dict:
     """Prüfliste der Freigabeseite. Rot sperrt, gelb ist nur ein Hinweis."""
     from tradingbot.betrieb.tageslauf import zeitfenster_hinweis
 
     vs = [bv.vorschlag for bv, u in erg.vorschlaege if u.frei]
-    s = sperren(gateway, erg, jetzt, probe=probe)
+    s = sperren(gateway, erg, betrieb, jetzt, probe=probe)
     offen, us = fenster_offen(jetzt), zeitfenster_hinweis(jetzt, vs)
     us_da = any(v.art == "fx" or (v.art == "aktie" and not v.ticker.endswith(".DE")) for v in vs)
     kurse = [re.sub(r" \([A-Z0-9.\-]+(, [^)]*)?\)", "", str(m)) for m in getattr(erg, "kurse", [])] + [f"{buchtext(b).name}: {x}" for b, t in erg.befunde.items() for x in t[:2]]
     kurse += [f"{b['name']}: Kurse für heute fehlen" for b in buecher if b["wert_alt"] and not kurse]
     gestoppt = [b["name"] for b in buecher if b["stopp"]]
     schreiben = gateway.get("schreiben")
-    alt = [x for x in s if "neu starten" in x]
+    vorbei = [x for x in s if x.startswith("Die Freigabefrist ist abgelaufen")]
+    schluss = [] if vorbei else neuer_schluss(erg, vs, jetzt)
     p = [("Lauf", "gruen", "Ohne Stopp durchgelaufen") if not erg.gestoppt else ("Lauf", "rot", f"Gestoppt: {erg.gestoppt}"),
          ("Verbindung", "gruen", "Gateway verbunden, Paper-Konto") if gateway.get("verbunden") else ("Verbindung", "rot", "Keine Verbindung zum Gateway"),
          ("Schreibzugriff", "gruen", "Frei, der Bot darf senden") if schreiben is True else
          ("Schreibzugriff", "rot", "Read-Only ist noch an" if gateway.get("verbunden") and schreiben is False else "Noch nicht geprüft"),
          ("Freigabefenster", "gruen", "Offen bis 24 Uhr") if offen else ("Freigabefenster", "gelb" if probe else "rot", "Öffnet um 18 Uhr" + (", die Probe geht trotzdem" if probe else "")),
-         *([("Alter der Vorschläge", "rot", alt[0])] if alt else []),
+         *([("Alter der Vorschläge", "rot", vorbei[0])] if vorbei else [("Alter der Vorschläge", "gelb", " ".join(schluss))] if schluss else []),
          ("Bestände und Kasse", "gruen", "Stimmen mit Interactive Brokers überein") if erg.abgleich == "ok" else
          ("Bestände und Kasse", "gelb", "Noch nicht vollständig abgeglichen, der Bot prüft vor dem Senden"),
          ("Kurse", "gelb", "; ".join(kurse[:3])) if kurse else ("Kurse", "gruen", "Alle Schlusskurse sind da"),
@@ -268,7 +292,7 @@ def freigabe(erg, betrieb: dict, gateway: dict, jetzt: datetime, *, probe: bool,
     hinweise = f", {gelb} {'Hinweis' if gelb == 1 else 'Hinweise'}" if gelb else ""
     titel = f"Du kannst freigeben{hinweise}" if not s else "Senden ist gesperrt" if len(s) > 1 or erg.gestoppt else "Eine Sache fehlt noch"
     return {"titel": titel, "unter": "Gelbe Hinweise sperren nicht." if not s and gelb else "Alle Prüfungen sind bestanden." if not s else " ".join(s),
-            "gesperrt": bool(s), "pruefungen": [{"name": n, "farbe": f, "text": t} for n, f, t in p],
+            "gesperrt": bool(s), "nicht_neu": nicht_neu_starten(journal, betrieb, jetzt), "pruefungen": [{"name": n, "farbe": f, "text": t} for n, f, t in p],
             "status_pruefen": bool(not gateway.get("verbunden") or schreiben is not True)}
 
 

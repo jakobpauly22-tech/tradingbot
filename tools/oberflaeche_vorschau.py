@@ -37,6 +37,20 @@ FREI = {"verbunden": True, "konto": "DU…", "schreiben": True, "grund": "Vorsch
 READ_ONLY = {**FREI, "schreiben": False}
 
 
+class KeineProbe(RuntimeError):
+    """Es fehlt eine Probe, deren Daten die Vorschau zeigen kann."""
+
+
+def meldung(text: str) -> None:
+    """Meldungsfenster: Die .bat startet ohne Konsole, eine Ausgabe sähe niemand."""
+    import tkinter as tk
+    from tkinter import messagebox
+    w = tk.Tk()
+    w.withdraw()
+    messagebox.showerror("Vorschau", text)
+    w.destroy()
+
+
 # --- Daten der letzten Probe ----------------------------------------------------------------------------------------------------
 def letzte_probe() -> tuple[Path, dict]:
     """(Journalkopie, Vergleichsstand) der letzten Probe, zu der beide noch da sind. Nur lesend."""
@@ -45,7 +59,7 @@ def letzte_probe() -> tuple[Path, dict]:
         kopien = sorted(PROBE.glob(f"kopie_{p.stem[:15]}*.sqlite"))       # gleiche Minute, die Kopie entsteht kurz nach dem Beginn
         if kopien:
             return kopien[-1], stand
-    raise SystemExit("Keine Probe gefunden. Bitte zuerst Tageslauf_Probe_neu.bat starten.")
+    raise KeineProbe("Es gibt noch keine Probe, die die Vorschau zeigen kann. Bitte zuerst Tageslauf_Probe_neu.bat starten.")
 
 
 def _kursreihe(ticker: str) -> pd.Series | None:
@@ -274,6 +288,20 @@ def bilder(ordner: Path, nur: str = "") -> list[Path]:
 
 
 def main() -> int:
+    try:
+        return _main()
+    except Exception as f:  # noqa: BLE001 – nie stilles Ende
+        text = str(f) if isinstance(f, KeineProbe) else f"Die Vorschau konnte nicht starten ({type(f).__name__}). Bitte Claude Code Bescheid geben."
+        if "--bilder" in sys.argv:
+            print(text)
+            if not isinstance(f, KeineProbe):
+                raise
+        else:
+            meldung(text)
+        return 1
+
+
+def _main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("--bilder", action="store_true", help="Bilder ohne sichtbares Fenster schreiben")
     a.add_argument("--nur", default="", help="mit --bilder: nur diesen Zustand")
@@ -298,11 +326,7 @@ def main() -> int:
             st.anklingeln(klingel)
             return 0
         if ergebnis_ == st.RUECKFALL:
-            import tkinter as tk
-            from tkinter import messagebox
-            w = tk.Tk()
-            w.withdraw()
-            messagebox.showerror("Vorschau", "Das Fenster hat sich nicht geöffnet. Im echten Lauf übernimmt jetzt die bisherige Oberfläche.")
+            meldung("Das Fenster hat sich nicht geöffnet. Im echten Lauf übernimmt jetzt die bisherige Oberfläche.")
             return 1
     return 0
 
