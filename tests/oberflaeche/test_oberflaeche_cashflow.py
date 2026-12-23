@@ -39,6 +39,8 @@ def test_hinweise_und_grobe_angaben():
     a = ablage()
     a["firmen"]["RSG"] = a["firmen"]["MSFT"]
     assert "Umsatz ist hier zu hoch" in an.firma(a, "RSG")["hinweise"][0]
+    a["firmen"]["NTAP"] = a["firmen"]["MSFT"]
+    assert "FCF Margin ist dadurch zu hoch" in an.firma(a, "NTAP")["hinweise"][0]
 
 
 def test_ohne_ablage_oder_firma_nur_ein_satz(tmp_path):

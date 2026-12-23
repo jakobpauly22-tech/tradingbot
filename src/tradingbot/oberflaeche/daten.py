@@ -175,8 +175,9 @@ def _massnahmen(journal, buch: str) -> dict:
             "form8937": [{"beleg": m["beleg_id"], "text": m["text"]} for m in km.form8937_offen(journal, buch)]}
 
 
-def buch(k, erg, journal, bk: dict, cashflow: dict | None = None) -> dict:
-    """Ein Buch für Bücherseite und Detailseite. `k`: ansicht.BuchKarte; `cashflow`: Ablage aus oberflaeche/cashflow.laden."""
+def buch(k, erg, journal, bk: dict, cashflow: dict | None = None, meldungen=None) -> dict:
+    """Ein Buch für Bücherseite und Detailseite. `k`: ansicht.BuchKarte; `cashflow`: Ablage aus oberflaeche/cashflow.laden;
+    `meldungen`: Ticker → Block mit Nachrichten (Steuerung.meldungen_zu), None = nicht zeigen."""
     from tradingbot.oberflaeche import cashflow as cf
     from tradingbot.betrieb.laufvergleich import alter_buchwert, grund_ohne_vorschlag
     from tradingbot.kennzahlen.performance import max_drawdown
@@ -214,6 +215,7 @@ def buch(k, erg, journal, bk: dict, cashflow: dict | None = None) -> dict:
                     "status": "unklar, bitte in IBKR prüfen" if z["status"] == "unbestaetigt" else "wartet auf Ausführung", "order": str(z["order_id"] or "")}
                    for z in k.offene],
         "firmen": [{"titel": kurzname(p.ticker), **cf.firma(cashflow, p.ticker)} for p in k.positionen] if k.buch.startswith("fundamental") else [],
+        "meldungen": [{"titel": kurzname(p.ticker), **meldungen(p.ticker)} for p in k.positionen] if meldungen else [],
         "zusatz": einheitlich(k.zusatz), "risiko": einheitlich(k.risiko),
         "vorschlaege": len(vorschlaege), "grund": einheitlich(grund), "sammel": bk.get("freigabe") != "einzeln", **_massnahmen(journal, k.buch)}
 
@@ -365,7 +367,7 @@ def _monat(m: int) -> str:
     return ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")[m - 1]
 
 
-def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: datetime, cashflow: dict | None = None) -> dict:
+def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: datetime, cashflow: dict | None = None, meldungen=None) -> dict:
     """Alles für Bücher- und Buchseite. Ein Fehler in einem Teil verdeckt die anderen nicht."""
     from tradingbot.oberflaeche import cashflow as cf
 
@@ -378,7 +380,7 @@ def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: da
             fehler.append(f"{name} nicht verfügbar ({type(e).__name__})")
             return ersatz
     karten = teil("Übersicht der Bücher", lambda: ansicht.buchuebersicht(journal, betrieb, erg), [])
-    buecher = [b for k in karten if (b := teil(f"Buch {buchtext(k.buch).name}", lambda k=k: buch(k, erg, journal, betrieb["buecher"][k.buch], cashflow), None))]
+    buecher = [b for k in karten if (b := teil(f"Buch {buchtext(k.buch).name}", lambda k=k: buch(k, erg, journal, betrieb["buecher"][k.buch], cashflow, meldungen), None))]
     hinweise = teil("Stand der Umschichtung", lambda: umschichtung(erg, journal, betrieb, jetzt), {})
     for b in buecher:
         b["umschichtung"] = h = hinweise.get(b["id"])

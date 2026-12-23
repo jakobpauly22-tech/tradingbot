@@ -21,4 +21,7 @@ hinweise:                                 # geprüfte Datenfehler: Hinweis neben
   RSG: >-
     Der Umsatz ist hier zu hoch: 19,0 statt 16,6 Mrd. $ laut Geschäftsbericht, weil Umsätze innerhalb des Konzerns mitzählen.
     Richtig wären etwa 14,5 % FCF Margin und 20,3 % Gross Profitability.
+  NTAP: >-
+    Der Umsatz ist hier zu niedrig: 6,2 statt 6,9 Mrd. $ laut Geschäftsbericht, weil nur die Sparte Hybrid Cloud zählt.
+    Die FCF Margin ist dadurch zu hoch, richtig wären etwa 27,0 %. Auch die DCF stimmt deshalb nicht.
   HAS: Der Umsatz ist hier zu hoch, weil Umsätze innerhalb des Konzerns mitzählen. FCF Margin und Gross Profitability stimmen deshalb nicht.

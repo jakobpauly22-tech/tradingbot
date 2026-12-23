@@ -115,7 +115,7 @@ def _falsch(d: dict, art: str, stop, sonst: str) -> str:
 
 
 def vorschlaege(erg, journal, betrieb: dict, *, probe: bool, heute, einsprueche: dict[str, dict], grenzen: dict | None = None,
-                cashflow: dict | None = None) -> list[dict]:
+                cashflow: dict | None = None, meldungen=None) -> list[dict]:
     """Alle Vorschläge des Laufs. Optionale Blöcke `pruefungen` und `eingangswerte` ([[Name, Wert]]) füllt erst der Bot nach den
     Protokollschritten 3 und 4 (`BuchVorschlag.daten`); solange sie fehlen, zeigt die Seite sie nicht."""
     from tradingbot.oberflaeche import cashflow as cf
@@ -146,7 +146,8 @@ def vorschlaege(erg, journal, betrieb: dict, *, probe: bool, heute, einsprueche:
             "limit": geld(bv.limit_order, bv.waehrung) if bv.limit_order else "ohne Limit",
             "wert_sub": f"{'höchstens' if v.richtung > 0 else 'mindestens'}, Limit {geld(bv.limit_order, bv.waehrung)}" if bv.limit_order else "ungefähr, ohne Limit",
             "kurse": _kurse(bv, d), "fakten": _fakten(bv, d, journal, erg, grenzen.get(betrieb["buecher"].get(v.buch, {}).get("rolle"), {})),
-            "cashflow": cf.firma(cashflow, v.ticker) if v.buch.startswith("fundamental") and not fx else None, "kennzahlen_median": any(k[2] for k in g["kennzahlen"]),
+            "cashflow": cf.firma(cashflow, v.ticker) if v.buch.startswith("fundamental") and not fx else None, "meldungen": meldungen(v.ticker) if meldungen and not fx else None,
+            "kennzahlen_median": any(k[2] for k in g["kennzahlen"]),
             "gesperrt": "Dieses Buch ist noch nicht zum Senden freigeschaltet." if z.gesperrt else "Dieses Buch ist gestoppt." if gestoppt else "",
             "waehlbar": bool(z.waehlbar and not gestoppt and not erg.gestoppt and j is not None and j["status"] in SENDBAR), "sammel": z.freigabe == "sammel",
             "status": text, "status_art": art, "order": str(j["order_id"] or "") if j else "",

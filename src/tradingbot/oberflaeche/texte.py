@@ -35,6 +35,7 @@ class Buchtext:
 FUND, TECH = "docs/FUNDAMENTAL.md", "docs/berichte/2026-11-16_1112_technik_satellite.md"
 K_FUND, K_TECH, K_BETR = "config/fundamental.yaml", "config/technik.yaml", "config/betrieb.yaml"
 REGIME = "docs/REGIME.md"
+BEWERTUNG = "docs/berichte/2026-12-18_datenkorrektur_bewertung.md"
 
 _ETFS = _s("11 ETFs: Aktien, Anleihen und Gold", (TECH, "11 ETFs/ETCs laut"))
 _FIRMEN = _s("Bis zu 20 Firmen aus dem S&P 500, ohne Banken, Versicherer und Immobilienfirmen", (K_FUND, "titel: 20 "))
@@ -57,12 +58,15 @@ BUECHER: dict[str, Buchtext] = {
         _s("Gute Firmen kaufen, solange sie günstig sind."),
         (("Auswahl", _FIRMEN), ("Kauft", _s("Die beste Mischung aus Qualität und günstigem Preis, je zur Hälfte gewichtet")),
          ("Verkauft", _FIRMA_RAUS), ("Prüft", _QUARTAL)),
-        (_s("Beide Testziele wurden verfehlt.", (FUND, "## Ergebnis erster Lauf (Variante 1, 02.11.2026): beide Kriterien verfehlt")),
-         _s("Ohne Kosten brachte die Auswahl 11,8 % im Jahr. Alle geprüften Firmen zu gleichen Teilen brachten 13,0 %, auch ohne Kosten.",
-            (FUND, "(11,80 % gegenüber 13,03 %)")),
-         _s("Nach Kosten blieben der Auswahl 10,2 % im Jahr.", (FUND, "| Schattenportfolio nach Kosten, vor Steuern | 10,24 % |")),
-         _s("Mit später berichtigten Daten waren es nach Kosten 12,3 %. Den Wert ohne Kosten gibt es dafür nicht.",
-            (FUND, "12,29 % p. a. nach Kosten vor Steuern")),
+        (_s("Der Test ist insgesamt nicht bestanden. Das Ziel für die Rendite wurde sehr knapp erreicht, die beiden Ziele für das Risiko nicht.",
+            (BEWERTUNG, "(a) knapp bestanden, Gesamturteil weiter verfehlt")),
+         _s("Nach Kosten brachte die Auswahl 13,15 % im Jahr. Alle geprüften Firmen zu gleichen Teilen brachten 13,01 %, ohne Kosten gerechnet. "
+            "Der Vorsprung ist sehr klein.",
+            (BEWERTUNG, "| (a) Rendite ≥ Kontrollportfolio | 13,15 % gegen 13,01 % |")),
+         _s("Der Ertrag je Risiko (Sharpe Ratio) lag bei 0,56, beim Vergleichsindex bei 0,80.",
+            (BEWERTUNG, "| (b1) Sharpe ≥ S&P 500 ohne Finanzwerte (EUR) | 0,56 gegen 0,80 |")),
+         _s("Der größte Rückgang war 44,7 %. Erlaubt waren höchstens 36,6 %.", (BEWERTUNG, "| −44,66 % | −36,57 % |")),
+         _s("Vor den Berichtigungen der Daten waren es nach Kosten nur 10,2 % im Jahr.", (FUND, "| Schattenportfolio nach Kosten, vor Steuern | 10,24 % |")),
          _s("Testzeitraum: Oktober 2016 bis Ende 2024, vor Steuern.", (FUND, "| Reihe (01.10.2016–31.12.2024) |")))),
     "fundamental_b": Buchtext(
         "Fundamental B", "Solide US-Firmen, nur Qualität",

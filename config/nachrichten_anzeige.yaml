@@ -1,0 +1,23 @@
+# Nachrichten zur Firma in der neuen Oberfläche (Plan freigegeben von Jakob 23.12.2026, docs/OBERFLAECHE.md, Teil 4).
+# Reine Anzeige: zählt nicht für Score, Filter, Auswahl, Risk-Manager oder Orders.
+nachrichten:
+  tage: 30                                # nur Meldungen aus so vielen Tagen
+  hoechstens: 5                           # je Titel, die neuesten zuerst
+  text_max: 200                           # Zeichen, danach gekürzt
+  # Firmen: Das Kürzel muss stimmen, und `anlage` muss zum Firmennamen passen (EL = Estée Lauder, im Archiv auch EssilorLuxottica).
+  # Diese Namen teilen sich zwei Firmen; ohne weiteren Zusatz gelten sie nur bei Region USA.
+  mehrdeutige_namen: [Merck]
+  # ETFs: nur wörtliche Treffer im Feld `anlage`. Weiter gefasste Begriffe („KI-Aktien“, „Euro-Aktien“, „Aktien China und EU“) fehlen mit Absicht.
+  etfs:
+    SPYI.DE: [Globale Aktien, Globale Aktienmärkte, Welt-Aktien]
+    IUSA.DE: [S&P 500, US-Aktien, US-Aktienmarkt, US-Aktienindizes, Aktien USA]
+    EUNK.DE: [Europäische Aktien, Aktien Europa, Stoxx Europe 600]
+    EUNN.DE: [Japanische Aktien, Aktien Japan, Nikkei 225]
+    SXR1.DE: [Aktien Pazifik, Aktien Pazifik ex Japan]
+    EUNM.DE: [Aktien Schwellenländer, Schwellenländer-Aktien]
+    EUNH.DE: [Staatsanleihen Eurozone, Euro-Staatsanleihen]
+    EUN5.DE: [Unternehmensanleihen Eurozone, Euro-Unternehmensanleihen]
+    IBCI.DE: [Inflationsindexierte Anleihen Eurozone]
+    IUSM.DE: [Staatsanleihen USA]
+    IUSP.DE: [Staatsanleihen Schwellenländer, Schwellenländeranleihen]
+    4GLD.DE: [Gold]

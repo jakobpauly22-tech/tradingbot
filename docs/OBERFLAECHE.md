@@ -135,3 +135,23 @@ Regeln vor der ersten Rechnung festgelegt (Jakob 23.12.2026), danach nicht anpas
 
 Erste Rechnung (Stichtag 07.12.2026, 396 Firmen): 272 mit DCF. Ohne DCF 124: Free Cash Flow nicht positiv 57, schwankt stark 37, Marktwert fehlt 14,
 Free Cash Flow fehlt 13, Umsatz fehlt 2, zu wenige Kurse 1.
+
+## Teil 4: Nachrichten und offizielle Meldungen zur Firma (Entscheidungen Jakob 23.12.2026)
+
+Reine Anzeige bei Vorschlägen und auf der Buchseite, nur in der neuen Oberfläche und der Vorschau. Tageslauf, bisherige Oberfläche, Score,
+Filter, Auswahl, Risk-Manager und Orders bleiben unverändert.
+
+### Nachrichten aus dem Briefing-Archiv
+
+- **Quelle:** `daten/briefings`, nur gültige Dateien und nur, was zum Zeitpunkt der Anzeige bekannt war (`erstellt_um`). Code in
+  `oberflaeche/nachrichten.py`, Grenzen in `config/nachrichten_anzeige.yaml`.
+- **Umfang:** höchstens 5 Meldungen aus 30 Tagen mit Datum, Text, Richtung, Stärke und Name des Newsletters. Kein Link, weil viele Links
+  Tracking-Zusätze enthalten und die vom 28. bis 30.10.2026 teils falsch sind.
+- **Firmen:** Das Kürzel muss stimmen, und der Name im Feld `anlage` muss zum Firmennamen passen. Im Titel wird nicht gesucht („Williams“ ist
+  meist der Fed-Präsident).
+- **ETFs:** nur wörtliche Treffer aus einer festen Liste.
+- **Texte von außen:** Steuerzeichen entfernt, gekürzt, nur als Textknoten gezeigt, nie ausgewertet.
+
+Zählung vom 23.12.2026 (49 Dateien, 1.471 Meldungen): 507 mit Ticker, davon 279 zu Firmen im S&P 500 und 12 zu 9 der 34 gehaltenen Firmen. Falsche Firma
+beim Kürzel: EL (EssilorLuxottica, 2), DTE (Deutsche Telekom), MRK (Merck KGaA). Mehrdeutig: „Halbleiter“ als NVDA, „Amazon und Alphabet“ als AMZN.
+Diese 6 werden nicht gezeigt.
