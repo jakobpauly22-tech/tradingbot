@@ -46,9 +46,9 @@ def zurueck(d, name="zurueck"):
 
 
 # --- Schalter ------------------------------------------------------------------------------------------------------------
-def test_alle_schalter_zunaechst_aus():
+def test_schalter_freigegeben_am_23_12_2026():
     k = lade_konfiguration("datensicherung")
-    assert [k[a]["eingeschaltet"] for a in ds.ARTEN] == [False, False, False]
+    assert [k[a]["eingeschaltet"] for a in ds.ARTEN] == [True, True, True]                # Freigabe Jakob 23.12.2026
 
 
 def _tageslauf(tmp_path, monkeypatch, name, ein):
@@ -210,6 +210,7 @@ def test_probe_nur_in_der_schicht(d, k, tmp_path):
 def test_erfolg_nur_im_protokoll_hinweise_in_der_kurzfassung(d, k, tmp_path):
     (d / "neu").mkdir()
     (d / "neu/x.csv").write_bytes(b"1")
+    k["kurse"]["eingeschaltet"] = False
     e = Laufergebnis(JETZT)
     ds.im_tageslauf(e, JETZT, k, orte_=(d, d.parent / "s", []))
     assert e.datensicherung == [] and "4 neue oder geänderte von 4" in e.meldungen[0] and "neu" in e.meldungen[1]

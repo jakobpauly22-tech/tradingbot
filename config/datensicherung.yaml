@@ -1,8 +1,8 @@
 # Datensicherung der Bestände unter daten/, die nicht in Git liegen und sich nicht (identisch) neu erzeugen lassen
 # (Freigabe Jakob 22.12.2026, docs/BETRIEB.md, Abschnitt „Datensicherung“). Ziel: <JOURNAL_BACKUP_DIR>/datensicherung.
-# Schalter: Einschalten nur nach Freigabe durch Jakob. AUS = der Tageslauf verhält sich genau wie vorher.
+# Schalter: alle drei am 23.12.2026 von Jakob freigegeben und eingeschaltet. AUS = der Tageslauf verhält sich genau wie vorher.
 taeglich:
-  eingeschaltet: false                 # letzter Schritt des Tageslaufs
+  eingeschaltet: true                  # letzter Schritt des Tageslaufs
   zeitgrenze_s: 20                     # danach wird abgebrochen, der Rest folgt beim nächsten Lauf
   bestaende:                           # Reihenfolge = Vorrang; Pfade und Muster relativ zu daten/, Ordner mit Inhalt
     - betrieb/prognose                 # Schnappschüsse, Vorwärtsprotokoll, ungeprüfte Abspaltungen
@@ -25,10 +25,10 @@ taeglich:
     - regime
     - prognose
 gross:                                 # Erstlauf einmalig nach Freigabe, danach nur Änderungen (Monatsaufgabe)
-  eingeschaltet: false
+  eingeschaltet: true
   bestaende: [fundamental/einordnung, fundamental/sicherung, backtests, cache/tiingo]
 kurse:                                 # Yahoo-Kurse, einmal im Monat (Monatsaufgabe)
-  eingeschaltet: false
+  eingeschaltet: true
   bestaende: [betrieb/cache/kurse, cache/kurse]
 
 # Bewusst nicht gesichert. Ein Ordner oder eine Datei, die weder oben noch hier steht, wird gemeldet.
