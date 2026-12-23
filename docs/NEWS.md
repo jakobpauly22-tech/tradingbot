@@ -236,6 +236,16 @@ werden nie umgeschrieben. Eine unbekannte Version ist ungültig. Gültiges Beisp
 
 **Prüfung am 23.12.2026:** Alle 49 vorhandenen Dateien liefern vor und nach dem Umbau bytegleich dasselbe Ergebnis in Prüfung, Übernahme, Mitschrift und Anzeige.
 
+### 2.12 Amtliche Termine 2027
+
+`config/termine_2027.yaml` enthält 88 Termine: Zinsentscheide von Fed und EZB, US-Arbeitsmarkt, US-CPI, US-PCE, US-BIP und die Inflation im Euroraum (Schnellschätzung und endgültige Zahl).
+Gelesen und geprüft wird sie mit `src/tradingbot/daten/termine.py`. **Noch ohne Wirkung im Bot.**
+
+- **Quellen:** Fed, EZB, BEA, Eurostat und der Terminplan der US-Regierung (OMB), alle am 23.12.2026 abgerufen. Nichts ist geschätzt.
+- **Prüfung:** Dubletten, Wochenenden und ein falsches Jahr sind Fehler. Ein Börsenfeiertag ist nur ein Hinweis, weil Behörden auch dann veröffentlichen. Zurzeit gibt es keinen Befund.
+- **Offen:** Eurostat nennt nur den Tag, die Uhrzeit bleibt leer. Die Fed nennt für 2027 noch keine Uhrzeiten (zuletzt 14:00 Uhr in New York) und hält jeden Termin für vorläufig, bis ihn die Sitzung davor
+  bestätigt. Die US-Statistikbehörde BLS sperrt automatische Abrufe: Die Tage für Arbeitsmarkt und CPI kommen vom OMB, die Uhrzeit ist nur über die Websuche auf bls.gov gelesen.
+
 ## 3. Testregeln
 
 ### 3.1 Test an alten Daten (a)

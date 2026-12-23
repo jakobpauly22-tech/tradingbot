@@ -1,0 +1,196 @@
+# Amtliche Termine 2027 (Auftrag Jakob 23.12.2026). Noch ohne Wirkung im Bot: Nichts im Tageslauf, Score oder Risk-Manager liest diese Datei.
+# Lesen und Prüfen: src/tradingbot/daten/termine.py. Prüfung von Hand: .venv\Scripts\python -m tradingbot.daten.termine
+#
+# Alle Tage stammen von den unten genannten amtlichen Seiten, nichts ist geschätzt. Uhrzeiten sind Ortszeiten der Zeitzone.
+# `uhrzeit_beleg`: termin = amtlich bei diesen Terminen genannt; regel = amtliche Seite nennt die übliche Uhrzeit allgemein;
+#                  indirekt = amtliche Seite nur über die Websuche gelesen, nicht selbst abgerufen;
+#                  zuletzt = nur von den bisherigen Terminen bekannt; offen = keine amtliche Angabe gefunden, `uhrzeit` ist null.
+# `zeitraum`: Monat oder Quartal, auf das sich die Zahlen beziehen.
+jahr: 2027
+
+quellen:
+  fed:
+    name: Federal Reserve Board
+    url: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+    abgerufen: 2026-12-23
+    hinweis: "Seitenstand 09.12.2026. Jeder Termin gilt laut Fed als vorläufig, bis ihn die Sitzung davor bestätigt. Uhrzeit aus der Pressemitteilung vom 09.12.2026."
+  ezb:
+    name: Europäische Zentralbank
+    url: https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html
+    abgerufen: 2026-12-23
+    hinweis: "Zweiter Tag der geldpolitischen Sitzung. Uhrzeit laut https://www.ecb.europa.eu/press/govcdec/mopo/html/index.en.html („14:15 CET“, hier als Frankfurter Ortszeit gelesen)."
+  omb:
+    name: US-Regierung (OMB), Terminplan der wichtigsten Konjunkturdaten 2027
+    url: https://www.whitehouse.gov/wp-content/uploads/2026/10/FY2027-PFEI.pdf
+    abgerufen: 2026-12-23
+    hinweis: "Die Statistikbehörde BLS (https://www.bls.gov/schedule/2027/home.htm) sperrt automatische Abrufe. Ihre Uhrzeit ist nur über die Websuche auf bls.gov gelesen, nicht auf der Seite selbst."
+  bea:
+    name: Bureau of Economic Analysis
+    url: https://www.bea.gov/news/schedule/next-year
+    abgerufen: 2026-12-23
+    hinweis: "Tag und Uhrzeit stehen dort bei jedem Termin."
+  eurostat:
+    name: Eurostat
+    url: https://ec.europa.eu/eurostat/news/release-calendar
+    abgerufen: 2026-12-23
+    hinweis: "Der Kalender nennt nur den Tag."
+
+reihen:
+  fed_zinsentscheid:
+    ereignis: Zinsentscheid der Fed
+    region: USA
+    uhrzeit: "14:00"
+    zeitzone: America/New_York
+    uhrzeit_beleg: zuletzt
+    quelle: fed
+    termine:
+      - {datum: 2027-01-27}
+      - {datum: 2027-03-17}
+      - {datum: 2027-04-28}
+      - {datum: 2027-06-09}
+      - {datum: 2027-07-28}
+      - {datum: 2027-09-15}
+      - {datum: 2027-10-27}
+      - {datum: 2027-11-17}
+  ezb_zinsentscheid:
+    ereignis: Zinsentscheid der EZB
+    region: Eurozone
+    uhrzeit: "14:15"
+    zeitzone: Europe/Berlin
+    uhrzeit_beleg: regel
+    quelle: ezb
+    termine:
+      - {datum: 2027-02-04}
+      - {datum: 2027-03-18}
+      - {datum: 2027-04-29}
+      - {datum: 2027-06-10}
+      - {datum: 2027-07-22}
+      - {datum: 2027-09-09}
+      - {datum: 2027-10-28}
+      - {datum: 2027-12-16}
+  us_arbeitsmarkt:
+    ereignis: US-Arbeitsmarktbericht
+    region: USA
+    uhrzeit: "08:30"
+    zeitzone: America/New_York
+    uhrzeit_beleg: indirekt
+    quelle: omb
+    termine:
+      - {datum: 2027-01-08, zeitraum: "2026-12"}
+      - {datum: 2027-02-05, zeitraum: "2027-01"}
+      - {datum: 2027-03-05, zeitraum: "2027-02"}
+      - {datum: 2027-04-02, zeitraum: "2027-03"}
+      - {datum: 2027-05-07, zeitraum: "2027-04"}
+      - {datum: 2027-06-04, zeitraum: "2027-05"}
+      - {datum: 2027-07-02, zeitraum: "2027-06"}
+      - {datum: 2027-08-06, zeitraum: "2027-07"}
+      - {datum: 2027-09-03, zeitraum: "2027-08"}
+      - {datum: 2027-10-08, zeitraum: "2027-09"}
+      - {datum: 2027-11-05, zeitraum: "2027-10"}
+      - {datum: 2027-12-03, zeitraum: "2027-11"}
+  us_cpi:
+    ereignis: US-Verbraucherpreise (CPI)
+    region: USA
+    uhrzeit: "08:30"
+    zeitzone: America/New_York
+    uhrzeit_beleg: indirekt
+    quelle: omb
+    termine:
+      - {datum: 2027-01-13, zeitraum: "2026-12"}
+      - {datum: 2027-02-11, zeitraum: "2027-01"}
+      - {datum: 2027-03-10, zeitraum: "2027-02"}
+      - {datum: 2027-04-13, zeitraum: "2027-03"}
+      - {datum: 2027-05-12, zeitraum: "2027-04"}
+      - {datum: 2027-06-10, zeitraum: "2027-05"}
+      - {datum: 2027-07-14, zeitraum: "2027-06"}
+      - {datum: 2027-08-11, zeitraum: "2027-07"}
+      - {datum: 2027-09-14, zeitraum: "2027-08"}
+      - {datum: 2027-10-14, zeitraum: "2027-09"}
+      - {datum: 2027-11-10, zeitraum: "2027-10"}
+      - {datum: 2027-12-10, zeitraum: "2027-11"}
+  us_pce:
+    ereignis: US-Konsumausgaben und Preise (PCE)
+    region: USA
+    uhrzeit: "08:30"
+    zeitzone: America/New_York
+    uhrzeit_beleg: termin
+    quelle: bea
+    termine:
+      - {datum: 2027-01-28, zeitraum: "2026-12"}
+      - {datum: 2027-02-25, zeitraum: "2027-01"}
+      - {datum: 2027-03-31, zeitraum: "2027-02"}
+      - {datum: 2027-04-29, zeitraum: "2027-03"}
+      - {datum: 2027-05-27, zeitraum: "2027-04"}
+      - {datum: 2027-06-25, zeitraum: "2027-05"}
+      - {datum: 2027-07-29, zeitraum: "2027-06"}
+      - {datum: 2027-08-25, zeitraum: "2027-07"}
+      - {datum: 2027-09-30, zeitraum: "2027-08"}
+      - {datum: 2027-10-28, zeitraum: "2027-09"}
+      - {datum: 2027-11-24, zeitraum: "2027-10"}
+      - {datum: 2027-12-22, zeitraum: "2027-11"}
+  us_bip:
+    ereignis: US-Bruttoinlandsprodukt
+    region: USA
+    uhrzeit: "08:30"
+    zeitzone: America/New_York
+    uhrzeit_beleg: termin
+    quelle: bea
+    termine:
+      - {datum: 2027-01-28, zeitraum: "2026-Q4", schaetzung: erste}
+      - {datum: 2027-02-25, zeitraum: "2026-Q4", schaetzung: zweite}
+      - {datum: 2027-03-31, zeitraum: "2026-Q4", schaetzung: dritte}
+      - {datum: 2027-04-29, zeitraum: "2027-Q1", schaetzung: erste}
+      - {datum: 2027-05-27, zeitraum: "2027-Q1", schaetzung: zweite}
+      - {datum: 2027-06-25, zeitraum: "2027-Q1", schaetzung: dritte}
+      - {datum: 2027-07-29, zeitraum: "2027-Q2", schaetzung: erste}
+      - {datum: 2027-08-25, zeitraum: "2027-Q2", schaetzung: zweite}
+      - {datum: 2027-09-30, zeitraum: "2027-Q2", schaetzung: dritte}
+      - {datum: 2027-10-28, zeitraum: "2027-Q3", schaetzung: erste}
+      - {datum: 2027-11-24, zeitraum: "2027-Q3", schaetzung: zweite}
+      - {datum: 2027-12-22, zeitraum: "2027-Q3", schaetzung: dritte}
+  euro_inflation_schnell:
+    ereignis: Inflation im Euroraum, Schnellschätzung
+    region: Eurozone
+    uhrzeit: null
+    zeitzone: Europe/Luxembourg
+    uhrzeit_beleg: offen
+    quelle: eurostat
+    termine:
+      - {datum: 2027-01-06, zeitraum: "2026-12"}
+      - {datum: 2027-02-02, zeitraum: "2027-01"}
+      - {datum: 2027-03-02, zeitraum: "2027-02"}
+      - {datum: 2027-04-01, zeitraum: "2027-03"}
+      - {datum: 2027-05-03, zeitraum: "2027-04"}
+      - {datum: 2027-06-01, zeitraum: "2027-05"}
+      - {datum: 2027-07-01, zeitraum: "2027-06"}
+      - {datum: 2027-08-03, zeitraum: "2027-07"}
+      - {datum: 2027-09-01, zeitraum: "2027-08"}
+      - {datum: 2027-10-01, zeitraum: "2027-09"}
+      - {datum: 2027-11-04, zeitraum: "2027-10"}
+      - {datum: 2027-12-01, zeitraum: "2027-11"}
+  euro_inflation:
+    ereignis: Inflation im Euroraum, endgültige Zahl
+    region: Eurozone
+    uhrzeit: null
+    zeitzone: Europe/Luxembourg
+    uhrzeit_beleg: offen
+    quelle: eurostat
+    termine:
+      - {datum: 2027-01-19, zeitraum: "2026-12"}
+      - {datum: 2027-02-24, zeitraum: "2027-01"}
+      - {datum: 2027-03-17, zeitraum: "2027-02"}
+      - {datum: 2027-04-19, zeitraum: "2027-03"}
+      - {datum: 2027-05-20, zeitraum: "2027-04"}
+      - {datum: 2027-06-17, zeitraum: "2027-05"}
+      - {datum: 2027-07-19, zeitraum: "2027-06"}
+      - {datum: 2027-08-18, zeitraum: "2027-07"}
+      - {datum: 2027-09-17, zeitraum: "2027-08"}
+      - {datum: 2027-10-19, zeitraum: "2027-09"}
+      - {datum: 2027-11-17, zeitraum: "2027-10"}
+      - {datum: 2027-12-17, zeitraum: "2027-11"}
+
+offen:
+  - "Eurostat nennt keine Uhrzeit. Die Tage sind amtlich, die Uhrzeit bleibt leer."
+  - "Die Fed nennt für 2027 noch keine Uhrzeiten. 14:00 Uhr galt zuletzt am 09.12.2026."
+  - "Uhrzeit und Tage von BLS (Arbeitsmarkt, CPI) direkt auf bls.gov vergleichen, sobald die Seite von Hand geöffnet wird."
+  - "BIP des Euroraums ist nicht enthalten: Der Auftrag nennt BIP bei den US-Daten."
