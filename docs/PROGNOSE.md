@@ -719,7 +719,8 @@ freigegeben ist. Version 1 und die Bücher Fundamental A und B bleiben unveränd
 
 ### E3. Qualität, Bewertung, Trend
 
-**Qualität (Entscheidung Jakob): je ein Drittel** Rang Piotroski, Rang der negativen Accruals und Rang Gross Profitability je Vergleichsgruppe,
+**Qualität (Entscheidung Jakob): je ein Drittel** Rang Piotroski, Rang der negativen Accruals und Rang **ROIC** je Vergleichsgruppe. ROIC ersetzt nach der
+Abdeckungsregel unten die zuerst vorgesehene Gross Profitability,
 mit allen Datenkorrekturen, die ab 04.01.2027 im Betrieb gelten. Abschluss höchstens 15 Monate alt, sonst fehlt der Wert.
 
     Gross Profitability = Bruttoergebnis / Bilanzsumme,    beides aus demselben Geschäftsjahr, Bilanzsumme am Jahresende
@@ -742,6 +743,35 @@ mit allen Datenkorrekturen, die ab 04.01.2027 im Betrieb gelten. Abschluss höch
   EBIT, Schulden und Zahlungsmittel wie bei EBIT/EV (samt Datenkorrektur Bewertung), Eigenkapital aus derselben Bilanz. Der feste Steuersatz ändert keinen Rang.
   Investiertes Kapital nicht größer als 0: Der Wert fehlt. Liegt auch ROIC unter 80 %, entscheidet Jakob vor dem Einfrieren.
 - Entschieden wird nur nach dieser Zählung, nie nach einem Ergebnis.
+
+**Ergebnis der Zählung (23.12.2026, 21:29 Uhr, nach dem Commit der Regel 4923c5a): ROIC ersetzt Gross Profitability.** Gezählt über 98 Stichtage und 28.866
+Firma-Stichtage, nach Meldedatum, ohne Beträge anzusehen:
+
+| Maß | Durchschnitt der Stichtage | niedrigster | höchster |
+| --- | --- | --- | --- |
+| **Gross Profitability** | **71,8 %** | 66,6 % | 74,6 % |
+| **ROIC** | **89,4 %** | 81,8 % | 93,5 % |
+| Free Cash Flow (ohne Software, Marktwert nicht geprüft) | 95,3 % | 86,6 % | 98,9 % |
+| Netto-Aktienausgabe (vor den Ausschlüssen in E6) | 92,5 % | 84,4 % | 95,5 % |
+| Abschluss höchstens 15 Monate alt | 96,3 % | 88,5 % | 98,9 % |
+
+| Branche (SIC-Division) | Firmen | Firma-Stichtage | Gross Profitability | ROIC |
+| --- | --- | --- | --- | --- |
+| A Landwirtschaft | 2 | 17 | 88 % | 88 % |
+| B Bergbau, Öl und Gas | 37 | 1.172 | 25 % | 93 % |
+| C Bau | 9 | 287 | 63 % | 51 % |
+| D Verarbeitendes Gewerbe | 269 | 12.687 | 88 % | 91 % |
+| E Transport, Versorger, Kommunikation | 57 | 2.588 | 30 % | 98 % |
+| F Großhandel | 25 | 1.399 | 91 % | 99 % |
+| G Einzelhandel | 46 | 1.877 | 85 % | 88 % |
+| I Dienstleistungen | 219 | 8.223 | 64 % | 88 % |
+| ohne SIC-Zuordnung | 15 | 616 | 33 % | 36 % |
+
+- Grund: 22,5 % der Firmen melden einen Umsatz, aber keine Umsatzkosten nach unserer Begriffsliste, vor allem Versorger, Ölförderer, Kliniken und Kabelnetze. Die Liste wird
+  nach dieser Zählung nicht erweitert, um die Grenze doch noch zu erreichen.
+- **ROIC leicht überschätzt:** Ob das investierte Kapital größer als 0 ist, wurde nicht geprüft, weil dafür Beträge nötig wären. Fallen mehr Firmen weg als erwartet, zeigt
+  es der blinde Trockenlauf.
+- **Zu beachten:** ROIC und EBIT/EV nutzen dasselbe EBIT, die Gruppen Qualität und Bewertung hängen dadurch etwas enger zusammen als mit Gross Profitability.
 
 **Bewertung (Entscheidung Jakob): je ein Drittel** Rang E/P, Rang EBIT/EV und Rang FCF Yield je Vergleichsgruppe.
 
@@ -767,7 +797,7 @@ mit allen Datenkorrekturen, die ab 04.01.2027 im Betrieb gelten. Abschluss höch
 - **Negativer Free Cash Flow** ist ein gültiger Wert und landet unten im Rang, wie ein negatives E/P. Das geht, weil der Nenner immer positiv ist.
   EBIT/EV bei negativem EV bleibt wie bisher „fehlt“.
 - **Fehlt eines der drei Maße:** Median der Vergleichsgruppe, markiert (heutige Regel). Fehlen alle drei, fehlt die Gruppe: R = 0,5.
-- **Eine Definition für alles:** Test und Anzeige nutzen dieselbe Funktion und dieselbe Begriffsliste. Die Lehrbuchformel
+- **Eine Definition für alles:** Test und Anzeige nutzen dieselbe Funktion und dieselbe Begriffsliste. Stand 23.12.2026 gibt es noch keine Anzeige und keinen Code dafür. Die Lehrbuchformel
   EBIT·(1 − t) + Abschreibungen − Investitionen − ΔWorking Capital (`wissen/01`, Abschnitt 9) misst den Cashflow vor Zinsen; diese hier
   misst ihn nach Zinsen und passt deshalb zum Marktwert des Eigenkapitals.
 - **Abdeckung, nur gezählt** (SEC-Sammellisten je Begriff, 23.12.2026; Firmen, die im Folgejahr mindestens einmal in (a) sind):
@@ -959,7 +989,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
 5. Einfacher t-Wert, 95-%-Bereich des IC, Ergebnis je Kalenderjahr und nach Regime V1.
 6. Branchenanteile des besten Fünftels; Rang-IC innerhalb der Branchen.
 7. Nur Firmen mit mindestens fünf vorhandenen Gruppen.
-8. Bewertung ohne FCF Yield; Qualität ohne Gross Profitability (jeweils wie Version 1); K ohne SUE und K ohne Aktienausgabe.
+8. Bewertung ohne FCF Yield; Qualität ohne ROIC (jeweils wie Version 1); K ohne SUE und K ohne Aktienausgabe.
 9. Labels roh gegen bereinigt (Abspaltungen); Obergrenze Extraction; Aktienausgabe ohne Übernahmefälle.
 10. **Depot mit 20 Titeln** nach K, Regeln und Kosten von Buch A, monatlich, 10.000 €, nur zur Information.
 11. MSCI ACWI IMI und S&P 500 in Euro, nur zur Einordnung.
@@ -1001,7 +1031,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
 
 ### E14. Liste für Version 3 (nicht in Version 2, nichts davon wird mitgerechnet)
 
-- Crossover, DCF, EV/EBITDA, Kurs-Umsatz, Kurs-Buchwert, ROIC (falls in Version 2 nicht gebraucht)
+- Crossover, DCF, EV/EBITDA, Kurs-Umsatz, Kurs-Buchwert, Gross Profitability (Abdeckung in Version 2 zu gering)
 - Analysten-Revisionen aus dem Vorwärtssammeln ab 2027
 - Insider-Käufe getrennt nach Routine und Gelegenheit (Cohen/Malloy/Pomorski 2012)
 - 13F-Bestände, Nachrichten
