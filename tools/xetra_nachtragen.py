@@ -16,22 +16,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tradingbot.backtest.tresor import betriebsmodus  # noqa: E402
 from tradingbot.betrieb import xetra_gegenprobe as gp, xetra_nachtrag as nt  # noqa: E402
+from tradingbot.betrieb.schluss_nachtrag import freigabe_einholen  # noqa: E402
 from tradingbot.betrieb.sperre import LaufGesperrt, laufsperre  # noqa: E402
 from tradingbot.betrieb.speicher import betriebspfad  # noqa: E402
 from tradingbot.daten import alphavantage as av  # noqa: E402
 from tradingbot.daten.schicht import probe_schicht  # noqa: E402
 from tradingbot.konfiguration import lade_konfiguration  # noqa: E402
-
-
-def freigabe_einholen(tag: date) -> str | None:
-    if not sys.stdin.isatty():
-        print("Keine Konsole: Eine Freigabe ist nur durch Eintippen möglich. Nichts eingetragen.")
-        return None
-    text = input(f"Zum Eintragen der eintragbaren Titel tippen: FREIGABE {tag}\n> ").strip()
-    if text != f"FREIGABE {tag}":
-        print("Keine Freigabe. Nichts eingetragen.")
-        return None
-    return f"Konsole, {datetime.now():%Y-%m-%d %H:%M:%S}, Tag {tag}"
 
 
 def main(argv=None) -> int:
