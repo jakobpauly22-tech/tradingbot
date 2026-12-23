@@ -28,7 +28,7 @@ def test_block_einer_firma():
     assert x["satz"] == "Schätzung, zählt nicht für die Auswahl." and x["stand"] == "Abschluss bis 31. Dez. 2025. Kurs vom 7. Dez. 2026: 210,50 $."
     assert z["Free Cash Flow"] == ("2,4 Mrd. $", "", "Jahr davor 2,1 Mrd. $, zwei Jahre davor −500 Mio. $")
     assert z["FCF Yield"][:2] == ("3,4 %", "3,0 %") and z["FCF Margin"][:2] == ("−2,2 %", "–") and z["Gross Profitability"][0] == "–"
-    assert x["hinweise"] == [] and set(z) == set(an.ERKLAERUNGEN)
+    assert x["hinweise"] == [] and set(z) <= set(an.ERKLAERUNGEN)
 
 
 def test_hinweise_und_grobe_angaben():
@@ -94,3 +94,46 @@ def test_rechnen_ueberspringt_veraltete_und_kennt_kein_nan():
     ("8-K, 2026-12-23, SIC 28", "8-K, 2026-12-23, SIC 28"), ("Beneish -2,41 (Grenze −1,78)", "Beneish −2,41 (Grenze −1,78)"), ("5 %", "5 %")])
 def test_einheitliche_zahlen(alt, neu):
     assert daten.einheitlich(alt) == neu and daten.einheitlich([alt, {"a": alt}]) == [neu, {"a": neu}]
+
+
+def dcf_werte(**w):
+    return {"grund": None, "vorsichtig": 150.4, "mittel": 201.6, "optimistisch": 290.0, "implied": 0.084, "implied_ausserhalb": "", "diskontsatz": 0.0912, "beta": 1.02,
+            "rf": 0.0402, "wachstum": 0.061, "umsatzwachstum": 0.061, "umsatz_jahre": 5, "fcf_start": 2.2e9, **w}
+
+
+def test_dcf_mit_spanne_kursdatum_annahmen_und_warnung():
+    d = an.firma(ablage(dcf=dcf_werte()), "MSFT")["dcf"]
+    assert [x[:2] for x in d["werte"]] == [["Vorsichtig", "150 $"], ["Mittel", "202 $"], ["Optimistisch", "290 $"], ["Kurs vom 7. Dez. 2026", "210,50 $"], ["Implied Growth", "etwa 8 %"]]
+    assert d["werte"][4][2] == "Umsatz zuletzt +6,1 % im Jahr" and d["satz"] == an.EMPFINDLICH
+    a = dict(d["annahmen"])
+    assert set(a) == {"Cost of Equity", "Startwert", "Wachstum", "Spanne", "Schulden"}
+    assert a["Cost of Equity"] == "9,1 % = 10-jährige US-Rendite 4,0 % + Beta 1,02 × 5 % Risikoprämie" and "6,1 % in Jahr 1 bis 5, fällt bis Jahr 10 auf 2 %" in a["Wachstum"]
+
+
+@pytest.mark.parametrize("ausserhalb, text", [("ueber", "über 30 %"), ("unter", "unter −10 %")])
+def test_implied_growth_ausserhalb_ohne_genaue_zahl(ausserhalb, text):
+    d = an.firma(ablage(dcf=dcf_werte(implied=None, implied_ausserhalb=ausserhalb)), "MSFT")["dcf"]
+    assert d["werte"][4][1] == text
+
+
+def test_ohne_dcf_nur_ein_satz_je_grund():
+    from tradingbot.engines.fundamental import dcf
+
+    gruende = {dcf.FCF_FEHLT, dcf.FCF_NEGATIV, dcf.FCF_SCHWANKT, dcf.UMSATZ_FEHLT, dcf.MARKTWERT_FEHLT, dcf.BETA_FEHLT, dcf.ZINS_ZU_NAH}
+    assert gruende == set(an.DCF_GRUENDE)
+    for g in gruende:
+        assert an.firma(ablage(dcf={"grund": g}), "MSFT")["dcf"] == {"grund": an.DCF_GRUENDE[g]}
+    assert an.firma(ablage(), "MSFT")["dcf"] is None
+
+
+def test_ablage_enthaelt_nur_das_beta_und_keine_renditen():
+    bew = pd.DataFrame({"firma": [1], "symbol": ["A"], "sic": [7372], "marktwert_usd": [200.0], "schluss_usd": [50.0], "kursdatum": pd.Timestamp("2026-12-07")})
+    t = pd.DataFrame([{"operativer_cashflow": 10.0 - i, "PaymentsToAcquirePropertyPlantAndEquipment": 1.0, "umsatz": 100.0 - i} for i in range(4)],
+                     index=pd.to_datetime(["2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31"]))
+    grund, regeln = lade_konfiguration("fundamental")["dcf"], lade_konfiguration("cashflow_anzeige")["dcf"]
+    x = cr.rechnen(bew, bew.assign(gruppe="SIC 73"), lambda f: (t, {"veraltet": False, "ende_t": t.index[0]}), B, "2026-12-07",
+                   dcf_fn=lambda z, tt, w: cr.dcf_firma(z, tt, w, 1.0, 0.04, grund, regeln))
+    d = x["firmen"]["A"]["dcf"]
+    assert d["grund"] is None and d["umsatz_jahre"] == 3 and d["vorsichtig"] < d["mittel"] < d["optimistisch"]
+    assert set(d) == set(dcf_werte())
+    json.dumps(x, allow_nan=False)

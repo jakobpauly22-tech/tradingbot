@@ -95,7 +95,7 @@ bisherige Oberfläche, Score, Filter, Auswahl, Risk-Manager und Orders bleiben u
 | Schritt | Inhalt | Stand |
 | --- | --- | --- |
 | 1 | Free Cash Flow, FCF Margin, FCF Yield, ROIC, Gross Profitability mit Industry Median; einheitliche Zahlen | umgesetzt 23.12.2026 |
-| 2 | DCF-Spanne und Implied Growth | offen |
+| 2 | DCF-Spanne und Implied Growth | umgesetzt 23.12.2026 |
 
 ### Kennzahlen (Schritt 1)
 
@@ -106,7 +106,7 @@ bisherige Oberfläche, Score, Filter, Auswahl, Risk-Manager und Orders bleiben u
   ausgewichen.
 - **Name:** `free_cash_flow_nach_zinsen`, weil `free_cash_flow` in `tests/musterloesungen/referenz.py` die Lehrbuchformel vor Zinsen ist.
 - **Marktwert und Branchengruppe** wie bei der P/E Ratio (`bewertung_am`, Rangliste). Industry Median nur ab 5 Werten je Gruppe.
-- **Vorab gerechnet:** `.venv\Scripts\python tools\cashflow_anzeige.py` schreibt `daten/betrieb/anzeige/cashflow.json` (rund 100 Sekunden, ohne Kursabruf). Stichtag ist
+- **Vorab gerechnet:** `.venv\Scripts\python tools\cashflow_anzeige.py` schreibt `daten/betrieb/anzeige/cashflow.json` (rund 100 Sekunden, ohne Abruf von Firmenkursen). Stichtag ist
   der letzte Tag, für den 95 % der Firmen einen Kurs haben. Fehlt Datei oder Wert, steht dort ein Satz.
 - **Hinweise:** ab 20 % Aktienvergütung am Free Cash Flow. ROIC über 100 % steht als „über 100 %“.
 - **Zahlenformat:** `oberflaeche/daten.einheitlich` schreibt Texte des Bots mit Komma, Leerzeichen vor % und echtem Minus, nur hier.
@@ -115,3 +115,23 @@ bisherige Oberfläche, Score, Filter, Auswahl, Risk-Manager und Orders bleiben u
 - **Befund Umsatz:** Bei RSG und HAS enthält der SEC-Begriff `Revenues` konzerninterne Umsätze (RSG 19.027 statt 16.591 Mio. $). Das
   betrifft den bestehenden Umsatzbegriff des Bots und damit auch Piotroski und Beneish. Hier steht nur ein Hinweis, geändert ist nichts.
 - **Offen:** Wer die Vorabrechnung regelmäßig startet, klärt Schritt 4 aus Teil 2.
+
+### DCF und Implied Growth (Schritt 2)
+
+Regeln vor der ersten Rechnung festgelegt (Jakob 23.12.2026), danach nicht anpassen, auch wenn viele Firmen teuer aussehen. Rechnung in
+`engines/fundamental/dcf.py`, Zahlen in `config/cashflow_anzeige.yaml` (`dcf`) und unverändert in `config/fundamental.yaml` (`dcf`).
+
+- **Eigenkapitalwert:** Der Free Cash Flow ist nach Zinsen. Deshalb Eigenkapitalkosten statt WACC, Schulden nicht abziehen, Kasse nicht addieren.
+  Annahme: gleichbleibende Schulden.
+- **Startwert:** letzter Umsatz mal Durchschnitt der FCF Margin aus drei Jahren.
+- **Wachstum:** Jahre 1–5 Umsatzwachstum p. a. über bis zu 5 Jahre, zwischen −5 % und 10 %. Jahre 6–10 gleichmäßig auf 2 %, danach ewig 2 %.
+- **Diskontsatz:** 10-jährige US-Rendite plus Beta mal 5 %. Beta aus 60 Monaten gegen SPY (mindestens 36), zu zwei Dritteln, plus ein Drittel.
+  Gespeichert wird nur das Beta.
+- **Spanne:** vorsichtig 3 Punkte weniger Wachstum und 1 Punkt mehr Diskontsatz, optimistisch umgekehrt. Der Deckel von 10 % gilt immer.
+- **Implied Growth:** Wachstum der Jahre 1–5 bei demselben Verlauf, das genau den Kurs ergibt. Außerhalb nur „über 30 %“ oder „unter −10 %“.
+- **Keine DCF, nur ein Satz:** Free Cash Flow fehlt oder ist in einem von drei Jahren nicht positiv; höchste FCF Margin über dem Dreifachen der niedrigsten;
+  Umsatz oder Marktwert fehlt; unter 36 Monate Kurse; Diskontsatz im optimistischen Fall weniger als 3 Punkte über 2 %.
+- **Abrufe:** höchstens einmal am Tag DGS10 (FRED) und SPY (Yahoo), eigener Cache in `daten/betrieb/anzeige/cache`.
+
+Erste Rechnung (Stichtag 07.12.2026, 396 Firmen): 272 mit DCF. Ohne DCF 124: Free Cash Flow nicht positiv 57, schwankt stark 37, Marktwert fehlt 14,
+Free Cash Flow fehlt 13, Umsatz fehlt 2, zu wenige Kurse 1.

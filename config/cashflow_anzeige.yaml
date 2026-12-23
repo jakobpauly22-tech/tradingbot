@@ -4,6 +4,19 @@ anzeige:
   median_min_werte: 5                     # Industry Median nur ab so vielen Werten in der Vergleichsgruppe
   hinweis_aktienverguetung_ab: 0.20       # Anteil am Free Cash Flow
   kursstand_anteil: 0.95                  # Stichtag = letzter Tag, für den so viele Firmen einen Kurs haben
+# DCF: vor der ersten Rechnung festgelegt (Jakob 23.12.2026), danach nicht anpassen, auch wenn viele Firmen teuer aussehen. Marktrisikoprämie 5 %,
+# ewiges Wachstum 2 %, Deckel 10 %, 5 Wachstumsjahre und DGS10 stehen in config/fundamental.yaml (`dcf`).
+dcf:
+  auslauf_jahre: 5                        # Jahre 6–10: Wachstum gleichmäßig auf das ewige Wachstum
+  umsatz_jahre: 5                         # Umsatzwachstum p. a. über bis zu 5 Jahre, mindestens 2
+  wachstum_untergrenze: -0.05
+  margen_verhaeltnis_max: 3.0             # höchste FCF Margin aus 3 Jahren höchstens das Dreifache der niedrigsten
+  abstand_min: 0.03                       # Diskontsatz im optimistischen Fall minus ewiges Wachstum
+  spanne_wachstum: 0.03                   # vorsichtig −, optimistisch + (Deckel gilt immer)
+  spanne_diskontsatz: 0.01                # vorsichtig +, optimistisch −; ein Punkt entspricht einem Beta-Fehler von 0,2
+  implied_unten: -0.10                    # außerhalb nur „unter −10 %“ und „über 30 %“
+  implied_oben: 0.30
+  beta: {markt: SPY, monate: 60, mindestens: 36, gewicht: 0.6666666667}
 hinweise:                                 # geprüfte Datenfehler: Hinweis neben den Werten, gerechnet wird unverändert nach E3
   RSG: >-
     Der Umsatz ist hier zu hoch: 19,0 statt 16,6 Mrd. $ laut Geschäftsbericht, weil Umsätze innerhalb des Konzerns mitzählen.

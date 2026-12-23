@@ -1,4 +1,4 @@
-"""Vorabrechnung für die Anzeige von Free Cash Flow, Gross Profitability und ROIC (docs/OBERFLAECHE.md, Teil 3).
+"""Vorabrechnung für die Anzeige von Free Cash Flow, Gross Profitability und ROIC und DCF (docs/OBERFLAECHE.md, Teil 3).
 
 Aufruf über tools/cashflow_anzeige.py. Marktwert, Kurs und SIC kommen aus der Fundamental-Bewertung des Betriebs, die Branchengruppe aus
 derselben Rangliste wie der bisherige Industry Median. Je Firma ist immer nur eine SEC-Tabelle im Speicher. Kein Kursabruf."""
@@ -14,7 +14,7 @@ import pandas as pd
 from tradingbot.engines.fundamental import cashflow as cf
 from tradingbot.engines.fundamental.multiples import sic_division
 
-VERSION = 1
+VERSION = 2
 VERGLICHEN = ("fcf_yield", "fcf_margin", "gross_profitability", "roic")
 
 
@@ -33,6 +33,15 @@ def mediane(werte: pd.DataFrame, min_werte: int) -> dict[str, dict]:
     return aus
 
 
+def dcf_firma(z: dict, t: pd.DataFrame, werte: dict, beta: float | None, rf: float, grund: dict, regeln: dict) -> dict:
+    """DCF einer Firma aus derselben Tabelle wie die Kennzahlen; `t` mit bis zu `umsatz_jahre` + 1 Geschäftsjahren."""
+    from tradingbot.engines.fundamental.dcf import spanne
+    from tradingbot.engines.fundamental.scores import _w
+
+    return spanne(fcf=werte["fcf"], umsatz=[_w(t, "umsatz", j) for j in range(regeln["umsatz_jahre"] + 1)], marktwert=werte["marktwert"], kurs=float(z["schluss_usd"]),
+                  beta=beta, rf=rf, grund=grund, regeln=regeln)
+
+
 def _sauber(x):
     """JSON kennt kein NaN: None. Zeitstempel als Datum."""
     if isinstance(x, dict):
@@ -46,8 +55,8 @@ def _sauber(x):
     return x.item() if hasattr(x, "item") else x
 
 
-def rechnen(bewertung: pd.DataFrame, rangliste: pd.DataFrame, abschluss_fn, begriffe: dict, stichtag, *, min_werte: int = 5, zusatz_fn=None) -> dict:
-    """Ablage für die Seite. `abschluss_fn(firma) -> (Tabelle, Info)`; `zusatz_fn(zeile, Tabelle) -> dict` ergänzt weitere Werte je Firma."""
+def rechnen(bewertung: pd.DataFrame, rangliste: pd.DataFrame, abschluss_fn, begriffe: dict, stichtag, *, min_werte: int = 5, dcf_fn=None) -> dict:
+    """Ablage für die Seite. `abschluss_fn(firma) -> (Tabelle, Info)`; `dcf_fn(zeile, Tabelle, Werte) -> dict` liefert die DCF."""
     gruppen, zeilen = set(rangliste["gruppe"]), {}
     for z in bewertung[bewertung["symbol"].notna()].to_dict("records"):
         mw = None if pd.isna(z["marktwert_usd"]) else float(z["marktwert_usd"])
@@ -55,7 +64,8 @@ def rechnen(bewertung: pd.DataFrame, rangliste: pd.DataFrame, abschluss_fn, begr
         if t.empty or info["veraltet"]:
             continue
         zeilen[z["symbol"]] = {**cf.kennzahlen_firma(t, mw, begriffe), "marktwert": mw, "kurs": z["schluss_usd"], "kursdatum": pd.Timestamp(z["kursdatum"]),
-                               "abschluss": info["ende_t"], "gruppe": gruppe(z["sic"], gruppen), **(zusatz_fn(z, t) if zusatz_fn else {})}
+                               "abschluss": info["ende_t"], "gruppe": gruppe(z["sic"], gruppen)}
+        zeilen[z["symbol"]]["dcf"] = dcf_fn(z, t, zeilen[z["symbol"]]) if dcf_fn else None
     vergleich = pd.DataFrame.from_dict({s: zeilen[s] for s in rangliste["symbol"] if s in zeilen}, orient="index")
     med = mediane(vergleich, min_werte) if len(vergleich) else {}
     return _sauber({"version": VERSION, "stichtag": pd.Timestamp(stichtag), "firmen": zeilen, "mediane": med})
