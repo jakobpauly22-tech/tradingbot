@@ -95,6 +95,11 @@ def stopp_kurz(gestoppt: str) -> str:
     return f"{kategorie}; betroffen: {', '.join(betroffen[:10])}" if betroffen else kategorie
 
 
+def zu_frueh(erg) -> bool:
+    """Lief der Tageslauf am Umschichtungstag vor dem Rechenfenster (betrieb/umschichtung.py)?"""
+    return any(str(m).startswith("ZU FRÜH") for m in getattr(erg, "umschichtung", None) or [])
+
+
 def vorheriger_lauf(journal, vor: datetime) -> str | None:
     """Zeit des letzten Tageslaufs (Ereignis „tageslauf“ oder „abgleich“) vor `vor` (ISO, lokale Zeit)."""
     z = journal.db.execute("SELECT MAX(zeit) FROM ereignisse WHERE art IN ('tageslauf','abgleich') AND zeit < ?",
@@ -113,7 +118,9 @@ def kurzfassung(erg, journal, betrieb: dict, *, eurobetraege: bool = True, seit:
     kopf = (f"⛔ Tageslauf GESTOPPT {jetzt:%d.%m.%Y %H:%M}" if erg.gestoppt else
             f"⚠️ Tageslauf {jetzt:%d.%m.%Y %H:%M} – gestoppt: {', '.join(sorted(buchstopps))}" if buchstopps else
             f"✅ Tageslauf {jetzt:%d.%m.%Y %H:%M}")
-    zeilen = [kopf]
+    if zu_frueh(erg) and not erg.gestoppt and not buchstopps:   # Umschichtungstag vor 22:15 Uhr: nicht erledigt (Jakob 23.12.2026)
+        kopf = f"⏰ Tageslauf {jetzt:%d.%m.%Y %H:%M} – ZU FRÜH für die Umschichtung"
+    zeilen = [kopf, *(getattr(erg, "umschichtung", None) or [])]
     if erg.xetra is not None and erg.nyse is not None:
         zeilen.append(f"Signaltag Xetra {erg.xetra:%d.%m.}, NYSE {erg.nyse:%d.%m.}")
     abgleich = getattr(erg, "abgleich", "nicht_geprueft")
@@ -374,7 +381,9 @@ def nach_tageslauf(erg, journal, betrieb: dict, melder: Melder) -> list[str]:
     sofort = getattr(erg, "sofort", None) or []
     if sofort:                                       # A1: Buchstopp, Stop gerissen im gestoppten Buch, Aufhebung
         zeilen.append(melder.melden("⛔ Sofortmeldung\n" + "\n".join(sofort[:15])))
-    zeilen.append(melder.lebenszeichen(fehler=bool(getattr(erg, "gestoppt", None))))
+    # Ein zu früher Lauf am Umschichtungstag ist kein Lebenszeichen, sonst bliebe die Erinnerung von außen um 23 Uhr aus
+    zeilen.append(melder.lebenszeichen(nur_protokoll=True) if zu_frueh(erg) and not getattr(erg, "gestoppt", None) else
+                  melder.lebenszeichen(fehler=bool(getattr(erg, "gestoppt", None))))
     try:
         journal.ereignis("benachrichtigung", "; ".join(zeilen))
     except Exception:  # noqa: BLE001
@@ -392,12 +401,19 @@ def lauf_heute(journal_datei, tag: date) -> bool:
         db.close()
 
 
-def waechter(jetzt: datetime, journal_datei, melder: Melder) -> str:
+def waechter(jetzt: datetime, journal_datei, melder: Melder, betrieb: dict | None = None) -> str:
     """(b) Lokale Prüfung um 22:25 (Aufgabenplanung). Handelstag ohne Lauf → Erinnerung. An Xetra-Feiertagen unter der Woche
-    ein Lebenszeichen, damit Healthchecks keinen Fehlalarm gibt. Gestartet nach Mitternacht (Laptop war aus) → nichts."""
+    ein Lebenszeichen, damit Healthchecks keinen Fehlalarm gibt. Gestartet nach Mitternacht (Laptop war aus) → nichts.
+    `betrieb`: dazu die Erinnerungen an die Umschichtung (Jakob 23.12.2026), auch bei den Prüfungen um 10:00 und 21:30."""
     from tradingbot.betrieb.kalender import ist_handelstag
 
     tag = jetzt.date()
+    if betrieb is not None:
+        from tradingbot.betrieb import umschichtung
+
+        text = umschichtung.erinnerung(journal_datei, betrieb, jetzt)
+        if text:
+            return "Umschichtung steht aus – " + melder.melden(text)
     if jetzt.time() < ERINNERUNG_AB:
         return f"vor {ERINNERUNG_AB:%H:%M} – nichts geprüft"
     if not ist_handelstag("xetra", tag):

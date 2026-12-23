@@ -98,6 +98,18 @@ def senden_melden(journal, ids, start: datetime, meldungen: list[str], betrieb: 
     return meldungen
 
 
+def umschichtung_warnung(betrieb: dict) -> str | None:
+    """Warnung, bevor ein weiterer echter Lauf offene Umschichtungsvorschläge ersetzt (Jakob 23.12.2026); wirft nie."""
+    from tradingbot.betrieb import umschichtung
+
+    try:
+        with betriebsmodus("Offene Umschichtungsvorschläge prüfen (nur lesend)"):
+            datei = betriebspfad("journal.sqlite")
+            return umschichtung.warnung_vor_lauf(datei, betrieb, datetime.now(BERLIN)) if datei.exists() else None
+    except Exception:  # noqa: BLE001 – nur eine Warnung, der Lauf darf daran nie scheitern
+        return None
+
+
 def protokoll_beginnen(probe: bool, kopie: bool, betrieb: dict) -> tuple[Laufprotokoll, list[str]]:
     """Protokolldatei des Laufs anlegen („läuft noch“); dazu die Meldung, wenn der letzte Lauf ohne Abschluss blieb.
     Wirft nie: Ohne Ordner oder .env läuft der Tageslauf weiter, das Problem steht in den Meldungen."""
@@ -158,17 +170,20 @@ def _rechnen(probe: bool, kopie: bool, schnappschuss_simulieren: bool, quartalse
         return erg, journal, broker
 
 
-def ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None) -> int:
+def ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None, trotzdem: bool = False) -> int:
     try:
         with laufsperre(sperrdatei(probe), zweck="Probelauf" if probe else "Tageslauf"):
-            return _ohne_fenster(probe, kopie, schnappschuss_simulieren, quartalsende_simulieren)
+            return _ohne_fenster(probe, kopie, schnappschuss_simulieren, quartalsende_simulieren, trotzdem)
     except LaufGesperrt as f:
         print(f"ABGEBROCHEN: {f}")
         return 2
 
 
-def _ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None) -> int:
+def _ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None, trotzdem: bool = False) -> int:
     betrieb = lade_konfiguration("betrieb")
+    if not (probe or kopie or trotzdem) and (warnung := umschichtung_warnung(betrieb)):
+        print(f"ABGEBROCHEN, nichts gerechnet.\n{warnung}\nTrotzdem rechnen: denselben Aufruf mit --trotzdem.")
+        return 3
     lp, hinweise = protokoll_beginnen(probe, kopie, betrieb)
     try:
         erg, journal, broker = rechnen(probe, kopie, schnappschuss_simulieren, quartalsende_simulieren, lp=lp)
@@ -211,8 +226,12 @@ def fenster(probe: bool = False, kopie: bool = False) -> int:
 def _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise) -> int:
     from tradingbot.betrieb import ansicht
     from tradingbot.betrieb.oberflaeche_neu import Tagesfenster
+    from tradingbot.betrieb import umschichtung
     from tradingbot.broker.ibkr import IbkrBroker
 
+    if not probe and (warnung := umschichtung_warnung(betrieb)):
+        if not messagebox.askyesno("Offene Umschichtungsvorschläge", warnung + "\n\nTrotzdem neu rechnen?", default="no", icon="warning"):
+            return 0
     lp, offen = protokoll_beginnen(probe, kopie, betrieb)
     try:
         erg, journal, broker = rechnen(probe=probe, kopie=kopie, lp=lp)
@@ -227,6 +246,20 @@ def _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise) -> int
         messagebox.showerror("Tageslauf fehlgeschlagen", traceback.format_exc()[-1500:])
         return 1
     zustand = {"broker": broker}
+    if not probe and benachrichtigung.zu_frueh(erg):
+        messagebox.showwarning("Zu früh für die Umschichtung", "\n".join(erg.umschichtung))
+
+    class Fenster(Tagesfenster):
+        """Fragt vor dem Schließen nach, solange Umschichtungsvorschläge offen sind: Freigeben geht nur in diesem Fenster."""
+
+        def schliessen(self):
+            try:
+                warnung = None if probe else umschichtung.warnung_vor_schliessen(journal, betrieb, datetime.now(BERLIN))
+            except Exception:  # noqa: BLE001 – nur eine Rückfrage, Schließen muss immer gehen
+                warnung = None
+            if warnung and not messagebox.askyesno("Umschichtung noch nicht freigegeben", warnung + "\n\nWirklich schließen?", default="no", icon="warning"):
+                return
+            super().schliessen()
 
     def status_fn():
         """Gateway und Schreibzugriff prüfen (beim Start und per Knopf); in Probe und Kopie nur lesend verbunden."""
@@ -251,7 +284,7 @@ def _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise) -> int
     with betriebsmodus("Einspruch-Protokoll"):                       # nur Protokoll; in der Probe schreibt die Schicht
         protokoll = einspruch.Protokoll(betriebspfad(einspruch.DATEI))
     gateway = status_fn() if broker is not None else ansicht.gateway_status(None)
-    Tagesfenster(wurzel, erg, journal, betrieb, probe=probe, senden_fn=senden_fn, status_fn=status_fn, gateway=gateway,
+    Fenster(wurzel, erg, journal, betrieb, probe=probe, senden_fn=senden_fn, status_fn=status_fn, gateway=gateway,
                  jetzt_fn=lambda: datetime.now(BERLIN).replace(tzinfo=None), einspruch=protokoll, laufprotokoll=lp)
     wurzel.mainloop()
     lp.schliessen()                                        # sonst schon beim Schließen des Fensters geschehen
@@ -278,6 +311,7 @@ def main() -> int:
                    help="nur mit --kopie --ohne-fenster: aktuelle NYSE-Sitzung gilt für den Prognose-Schnappschuss als Stichtag")
     a.add_argument("--quartalsende-simulieren", metavar="JJJJ-MM-TT", type=date.fromisoformat,
                    help="nur mit --kopie --ohne-fenster: Quartals-Review mit diesem Tag als Quartalsende, Ablage nur in der Schicht")
+    a.add_argument("--trotzdem", action="store_true", help="nur mit --ohne-fenster: rechnen, auch wenn offene Umschichtungsvorschläge ersetzt werden")
     arg = a.parse_args()
     if arg.schnappschuss_simulieren and not (arg.kopie and arg.ohne_fenster and not arg.neu and not arg.probe):
         a.error("--schnappschuss-simulieren nur zusammen mit --kopie --ohne-fenster (Probe auf einer Kopie, kein Fenster)")
@@ -302,7 +336,7 @@ def _starten(arg) -> int:
         kw = {"quartalsende_simulieren": arg.quartalsende_simulieren} if arg.quartalsende_simulieren else {}
         return ohne_fenster(True, kopie=True, schnappschuss_simulieren=arg.schnappschuss_simulieren, **kw)
     if arg.ohne_fenster:
-        return ohne_fenster(arg.probe)
+        return ohne_fenster(arg.probe, **({"trotzdem": True} if arg.trotzdem else {}))
     return fenster(probe=arg.probe)
 
 

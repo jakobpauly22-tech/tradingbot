@@ -66,6 +66,7 @@ class Laufergebnis:
     sec_ergaenzung: list[str] = field(default_factory=list)           # SEC-Ergänzung (Lücke A2, Schritt 8): Kurzfassung und Protokoll
     datensicherung: list[str] = field(default_factory=list)           # Datensicherung: nur Fehler und Hinweise (Kurzfassung, 22.12.2026)
     flex: list[str] = field(default_factory=list)                     # Flex-Token läuft bald ab (Kurzfassung, 23.12.2026)
+    umschichtung: list[str] = field(default_factory=list)             # Umschichtung der Fundamental-Bücher steht aus (oben, 23.12.2026)
     # nur für das Protokoll je Lauf (betrieb/laufprotokoll.py, 23.12.2026)
     buchwerte: dict[str, float] = field(default_factory=dict)         # Buchwerte dieses Laufs (wie gebucht)
     kursstand: dict[str, object] = field(default_factory=dict)        # je Reihe der letzte Tag mit gültigem Schluss
@@ -636,6 +637,12 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     uhr.abschnitt("Vorbereitung und Devisenkurs")
 
     def mit_dauer(e):
+        try:                                                          # nur Meldung, ohne Wirkung auf Orders (Jakob 23.12.2026)
+            from tradingbot.betrieb import umschichtung
+            e.umschichtung = umschichtung.meldungen(journal, b, jetzt, befunde=e.befunde, gestoppt=bool(e.gestoppt), buchstopps=e.buchstopps)
+        except Exception as f:  # noqa: BLE001
+            e.umschichtung = [mld.fehler(f"Stand der Umschichtung nicht prüfbar ({type(f).__name__})")]
+        e.meldungen[:0] = e.umschichtung
         e.meldungen.append(mld.info(uhr.zeile()))
         e.dauer = dict(uhr.dauer)
         return e

@@ -83,8 +83,11 @@ und 05.01. trotzdem etwas schief, muss der Nachholweg kurzfristig fertig werden 
 3. **05.01.** zweiter Tageslauf zwischen etwa 21:50 und 22:10 Uhr, **Freigabe ab 22:05 Uhr**. Alle Orders gelten dann für die Eröffnung am 06.01.
 4. Nach diesem Lauf **bis zur Freigabe keinen weiteren Tageslauf starten**: Nach 22:15 Uhr würde er die Vorschläge verwerfen.
 
-## Offen für Jakob
+## Entscheidungen Jakob 23.12.2026
 
-1. Freigabe von Schritt 1 vor dem 04.01.?
-2. Höchstfrist 5 Handelstage in Ordnung?
-3. Sollen auch abgelaufene, nie freigegebene Vorschläge bis zur Frist erneut erscheinen (Vorschlag: ja, bis zum ausdrücklichen Verwerfen)?
+1. Schritt 1 ist freigegeben und umgesetzt (`betrieb/umschichtung.py`, `docs/BETRIEB.md`, „Umschichtung: Meldungen und Frist“). Er ändert keine Vorschläge und keine Orders.
+2. Höchstfrist: 5 NYSE-Handelstage nach dem Stichtag, 24 Uhr.
+3. Abgelaufene Vorschläge der Umschichtung erscheinen bis zur Frist wieder, bis Jakob sie verwirft. Für alle anderen Bücher bleibt `ohne_freigabe: verfaellt`.
+4. Punkt 3 wirkt auf Vorschläge und gehört deshalb zu Schritt 3. Schritte 2 und 3 kommen erst nach dem 05.01.2027 und nach eigener Freigabe (vorgemerkt in `docs/ROADMAP.md`).
+
+**Folge für den ersten Stichtag:** Am 04. und 05.01.2027 gibt es noch kein Nachholen. Entscheidend bleibt ein Lauf mit Freigabe bis zum 05.01., 22:15 Uhr.

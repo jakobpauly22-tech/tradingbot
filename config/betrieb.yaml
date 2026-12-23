@@ -116,7 +116,14 @@ freigabe:
   tageslauf: abends_nach_boersenschluss
   fenster: {von: "18:00", bis: "24:00"}
   senden: sofort_nach_freigabe
-  ohne_freigabe: verfaellt             # verpasste Freigabe = verpasster Trade
+  ohne_freigabe: verfaellt             # verpasste Freigabe = verpasster Trade; beschlossene Ausnahme siehe umschichtung
+
+# Umschichtung der Fundamental-Bücher am Quartalsstichtag (Jakob 23.12.2026, docs/BETRIEB.md). Seit 23.12.2026 nur Meldungen
+# (betrieb/umschichtung.py). Beschlossen, aber noch nicht eingebaut (Schritte 2 und 3, docs/ROADMAP.md): Nachholen bis zur Frist;
+# abgelaufene Umschichtungsvorschläge erscheinen bis dahin wieder, bis Jakob sie verwirft. Für alle anderen Bücher bleibt „verfaellt“.
+umschichtung:
+  ab: 2027-01-04                       # erster Stichtag mit Meldungen
+  frist_handelstage: 5                 # NYSE-Handelstage nach dem Stichtag, bis 24 Uhr
 
 sicherheit:
   not_aus_datei: STOP                  # existiert die Datei STOP im Projektordner, wird nichts gesendet

@@ -2271,6 +2271,32 @@ Nur Nachtrag mit Freigabe je Tag, nie stiller Ersatz. Code `betrieb/us_nachtrag.
 selben Tag ausgeführt, Käufe (Limit-On-Open) erst zur nächsten Eröffnung. Ablauf für den 04. und 05.01.2027:
 `docs/berichte/2026-12-23_nachholweg_plan.md`, Abschnitt 5.
 
+## Umschichtung: Meldungen und Frist (Jakob 23.12.2026)
+
+Die Bücher fundamental_a und fundamental_b werden nur in einem Lauf umgeschichtet, der zwischen dem NYSE-Schluss des
+Quartalsstichtags (22:15 Uhr) und dem des nächsten NYSE-Handelstags beginnt. Für den ersten Stichtag heißt das: Start ab
+**04.01.2027, 22:15 Uhr**, spätestens **05.01.2027, 22:15 Uhr**. Programm: `betrieb/umschichtung.py`, Werte in
+`config/betrieb.yaml` (`umschichtung`). Es sind nur Meldungen, Vorschläge und Orders ändern sich dadurch nicht.
+
+| Lage | Meldung |
+| --- | --- |
+| Lauf am Stichtag vor 22:15 Uhr | „ZU FRÜH“ oben im Protokoll, als Kopf der Telegram-Kurzfassung und als Hinweisfenster. Healthchecks bekommt nur einen Protokolleintrag, der Lauf gilt nicht als erledigt. |
+| Nicht gerechnet (Datenprüfung, Buch oder Lauf gestoppt, kein Lauf) | „steht aus“ mit Grund, Ende des Rechenfensters und Frist |
+| Gerechnet, noch freigebbar | Hinweis: heute bis 24 Uhr freigeben, Fenster nicht schließen |
+| Gerechnet, nicht freigegeben | „aber nicht freigegeben“ mit Anzahl der Verkäufe und Käufe |
+| Verkauf von IBKR abgelehnt oder verfallen | eigene Meldung; Käufe holt der Nachkauf nach, Verkäufe bisher nichts |
+| Frist vorbei | einmal „ist verfallen“ (Ereignis `umschichtung_verfallen`) |
+
+- **Frist:** fünf NYSE-Handelstage nach dem Stichtag, 24 Uhr. Für den 04.01.2027 ist das der 11.01.2027.
+- **Nachholen ist noch nicht eingebaut.** Nach Ende des Rechenfensters nennt die Meldung die Frist, rechnet aber nichts. Beschlossen
+  und vorgemerkt in `docs/ROADMAP.md` (Schritte 2 und 3).
+- **Warnung vor einem weiteren Lauf:** Sind Umschichtungsvorschläge noch freigebbar, fragt der Tageslauf vor dem Rechnen nach und
+  sagt, ob sie neu gerechnet würden oder verloren gingen. „Nein“ ist voreingestellt. Ohne Fenster bricht der Lauf ab, bis er mit
+  `--trotzdem` gestartet wird. Auch beim Schließen des Fensters wird gefragt, denn freigeben geht nur dort.
+- **Wächter:** Am Stichtag zählt um 22:25 Uhr nur ein Lauf mit dem Signaltag des Stichtags. Am nächsten NYSE-Handelstag erinnert er
+  um 10:00 Uhr (rechtzeitig für den Nachtrag fehlender US-Schlüsse) und um 21:30 Uhr, solange etwas aussteht. Dafür muss
+  `tools\waechter_einrichten.ps1` einmal neu ausgeführt werden. An allen anderen Tagen sind die beiden Zeiten still.
+
 ## Datensicherung (Jakob 22.12.2026)
 
 Sichert die Bestände unter `daten/`, die weder in Git noch in der Journal-Sicherung liegen und sich nicht (identisch) neu
