@@ -1,0 +1,9 @@
+# Nachtrag fehlender US-Schlusskurse aus Tiingo, nur mit Jakobs Freigabe je Tag (Jakob 23.12.2026; docs/BETRIEB.md,
+# „Zweite Quelle für US-Titel“). Schlüssel nur in .env (TIINGO_API_KEY).
+toleranz_spanne: 0.005           # Eröffnung, Hoch, Tief gegen den Yahoo-Vermerk des Tags (wie bei Xetra)
+toleranz_vortag: 0.0005          # Schluss des letzten gemeinsamen Tags: Tiingo gegen Yahoo (Messung 23.12.2026: höchstens 0,010 %)
+tage_davor: 10                   # Kalendertage vor dem Tag, für Vortagsprobe und Verdacht auf fortgeschriebenen Kurs
+# Grenzen des Gratis-Zugangs laut Preisseite (23.12.2026). Stundengrenze: gemeinsam für alle Werkzeuge (daten/tiingo.py).
+je_stunde: 50
+je_tag: 1000
+titel_je_monat: 500

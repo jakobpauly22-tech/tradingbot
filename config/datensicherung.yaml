@@ -10,6 +10,7 @@ taeglich:
     - betrieb/einsprueche.jsonl
     - betrieb/protokolle                # Protokoll je Lauf und Vergleichsstand (Jakob 23.12.2026)
     - betrieb/alphavantage
+    - betrieb/tiingo_nachtrag           # Antworten, Protokoll und Sicherungen des US-Nachtrags (Jakob 23.12.2026)
     - betrieb/risiko
     - betrieb/abspaltung
     - betrieb/*.log
