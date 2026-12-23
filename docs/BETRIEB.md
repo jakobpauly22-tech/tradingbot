@@ -2284,3 +2284,27 @@ erzeugen lassen. Code `betrieb/datensicherung.py`, Werkzeug `tools/datensicherun
   jede Datei ändert), tägliche Bestände rund 0,35 GB (Annahmen: 250 Läufe, Prognose-Schnappschuss 8 MB je Monat,
   Risiko-Übersicht wächst 3 KB je Tag). Zusammen rund 1,7 GB, dazu die Journal-Kopien wie bisher.
 - **Vorgemerkt, nicht gebaut (Jakob 22.12.2026):** monatliche Kopie auf einen USB-Datenträger; derzeit ist keiner vorhanden.
+
+## Protokolldatei je Lauf (Jakob 23.12.2026)
+
+Für die Abendprüfung durch die Beratung. Nur Anzeige: Vorschläge, Risk-Manager, Freigabe und Senden sind unverändert.
+Code: `betrieb/laufprotokoll.py` (Inhalt), `betrieb/protokolldatei.py` (Schreiben, Geheimnisse), `betrieb/zwischenablage.py`.
+Plan und spätere Schritte: `docs/OBERFLAECHE.md`.
+
+- **Ablage:** `daten/betrieb/protokolle/JJJJ-MM-TT_HHMMSS.txt`, Proben unter `daten/betrieb/probe/protokolle/`. Daneben liegt
+  unter `stand/` je Lauf ein Vergleichsstand (JSON) für „seit dem letzten Lauf“. Die alten `bericht_*.txt` bleiben liegen,
+  neue entstehen nicht mehr.
+- **Zeitpunkte:** beim Start („läuft noch“), nach der Berechnung (vor und nach Telegram), nach jeder Aktion im Fenster,
+  direkt vor und nach dem Senden, beim Schließen.
+- **Abbruch:** Die Meldungen bis dahin und die Fundstelle stehen in der Datei. Blieb der letzte Lauf ohne Abschluss, meldet
+  der nächste „Letzter Lauf nicht sauber beendet“ mit dem letzten Schritt. Stand dort „Senden begonnen“, die Orders im
+  Client Portal prüfen.
+- **Schreiben im Hintergrund:** Der Sendeweg wartet nie auf die Datei. Ist sie gesperrt (in einem anderen Programm offen),
+  folgen fünf Versuche in knapp einer Sekunde, dann entsteht `<Name>_ersatz.txt` mit Meldung. Ist die Platte voll, bleibt der
+  letzte Stand erhalten, und das Fenster meldet es. Nur beim Schließen wartet das Fenster höchstens vier Sekunden.
+- **Kopieren:** „Protokoll kopieren“ im Reiter Protokoll nimmt denselben Text wie die Datei. Er bleibt auch nach dem
+  Schließen in der Zwischenablage; geht das ausnahmsweise nicht, steht es neben dem Knopf.
+- **Geheimnisse:** Werte aus `.env` werden nur als ganze Werte ersetzt („[entfernt]“), Kontonummern gekürzt. Beträge,
+  Stückzahlen, Ordernummern, Ports, Schalter und Pfade bleiben. Ist `.env` nicht lesbar, entsteht keine Datei (mit Meldung).
+- **Datensicherung:** `betrieb/protokolle` gehört zur täglichen Sicherung. Sie läuft im Tageslauf vor den Aktionen im
+  Fenster; die Endfassung eines Abends wird deshalb erst beim nächsten Lauf gesichert.

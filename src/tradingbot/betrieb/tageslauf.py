@@ -65,6 +65,9 @@ class Laufergebnis:
     sec_ergaenzung: list[str] = field(default_factory=list)           # SEC-Ergänzung (Lücke A2, Schritt 8): Kurzfassung und Protokoll
     datensicherung: list[str] = field(default_factory=list)           # Datensicherung: nur Fehler und Hinweise (Kurzfassung, 22.12.2026)
     flex: list[str] = field(default_factory=list)                     # Flex-Token läuft bald ab (Kurzfassung, 23.12.2026)
+    # nur für das Protokoll je Lauf (betrieb/laufprotokoll.py, 23.12.2026)
+    buchwerte: dict[str, float] = field(default_factory=dict)         # Buchwerte dieses Laufs (wie gebucht)
+    kursstand: dict[str, object] = field(default_factory=dict)        # je Reihe der letzte Tag mit gültigem Schluss
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -592,7 +595,7 @@ def kontext(journal, buch: str, tag, wert: float, *, offene=(), fundamental=None
 def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundamental_bewertung=None, risk: RiskManager | None = None,
               konfig: dict | None = None, sichern: bool = True, flex="env", regime_daten=None, sec_stand="auto",
               briefing_stand="auto", risiko_uebersicht="auto", vorwarnung="auto", prognose_schnappschuss="auto",
-              quartalsreview="auto", prognose_vorwaerts="auto") -> Laufergebnis:
+              quartalsreview="auto", prognose_vorwaerts="auto", erg: Laufergebnis | None = None) -> Laufergebnis:
     """Ein Tageslauf. `kurse_laden(ticker, bis, art) -> DataFrame` (EUR-Kurse) und `fundamental_bewertung(tag)` sind
     austauschbar (Tests); Standard sind Yahoo-Kurse und engines/fundamental/aktuell.py. `flex`: Beleg-Quelle für
     Ausführungen außerhalb des API-Zeitfensters („env“ = Flex-Abfrage aus .env, None = keine, sonst Funktion).
@@ -615,7 +618,8 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     `quartalsreview` (docs/BETRIEB.md, Quartals-Review Q1/Q7, betrieb/quartalsreview.py): letzter Schritt nach der
     Journal-Sicherung; „auto“ = im Betriebsmodus mit Auslöser (erster echter Lauf nach dem Rebalancing-Lauf, solange das
     Review fehlt), ein Datum = simuliertes Quartalsende (nur Probe), eine Funktion `(journal, erg, jetzt)` (Tests), None = aus.
-    Läuft nicht bei gestopptem Lauf; ein Fehler ergibt nur eine Meldungszeile."""
+    Läuft nicht bei gestopptem Lauf; ein Fehler ergibt nur eine Meldungszeile.
+    `erg`: leeres Laufergebnis des Aufrufers; so bleiben bei einem Abbruch die Meldungen bis dahin erhalten (Protokoll je Lauf)."""
     from tradingbot.konfiguration import lade_konfiguration
 
     konfig = konfig or {n: lade_konfiguration(n) for n in ("betrieb", "technik", "fundamental", "backtest")}
@@ -624,7 +628,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
     kurse_laden = lader = kursluecken.Lader(kurse_laden or _yahoo_kurse)      # nur gültige Schlusskurse (Jakob 22.12.2026)
     luecken_ab = lade_konfiguration("daten")["kurse"]["luecken_ab"]
     max_luecken = int(b["datenpruefung"].get("max_luecken_20_tage", 2))
-    erg = Laufergebnis(jetzt)
+    erg = Laufergebnis(jetzt) if erg is None else erg
     from tradingbot.betrieb.zeitmessung import Zeitmessung
     uhr = Zeitmessung()                                               # Dauer je Abschnitt, nur Anzeige (Jakob 17.11.2026)
     uhr.abschnitt("Vorbereitung und Devisenkurs")
@@ -1146,6 +1150,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         except Exception as f:  # noqa: BLE001
             erg.meldungen.append(f"Vorwarnung Abspaltung: Ziele nicht abgelegt ({type(f).__name__}: {f})")
 
+    erg.kursstand = {t: tage[-1].date() for t, (tage, _) in lader.reihen.items() if len(tage)}
     try:                                                     # fehlende Schlusskurse: einmal laut, danach nur eine Zeile (22.12.2026)
         zeilen_l, sofort_l = kursluecken.lueckenmeldungen(journal, lader.reihen, luecken_ab, lader.nachgetragen)
         erg.meldungen += zeilen_l
@@ -1202,6 +1207,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         journal.vorschlag_speichern(v, u, waehrung=bv.waehrung, freigabe_bis=freigabe_bis, limit_order=bv.limit_order, jetzt=jetzt,
                                     kern=bv.kern, details=bv.details)
         erg.vorschlaege.append((bv, u))
+    erg.buchwerte = dict(werte_buch)
     for n, w in werte_buch.items():
         w_modell = w + journal.gebuehren_differenz(n)
         journal.buchwert_speichern(n, tag, w, journal.kasse_bewertet(n, fx), w_modell, fx)

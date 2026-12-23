@@ -8,6 +8,7 @@ taeglich:
     - betrieb/prognose                 # Schnappschüsse, Vorwärtsprotokoll, ungeprüfte Abspaltungen
     - betrieb/review
     - betrieb/einsprueche.jsonl
+    - betrieb/protokolle                # Protokoll je Lauf und Vergleichsstand (Jakob 23.12.2026)
     - betrieb/alphavantage
     - betrieb/risiko
     - betrieb/abspaltung

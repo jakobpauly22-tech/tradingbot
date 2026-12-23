@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vorschläge</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F2F5F6}
+a{color:#0B5A6B}a:hover{color:#073E4A}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #6FB3C0;outline-offset:3px;border-radius:6px}
+</style>
+</helmet>
+<div style="min-height: 930px; box-sizing: border-box; background: #F2F5F6; color: #14222B; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.45; font-variant-numeric: tabular-nums">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #D9E1E4">
+<div style="max-width: 1240px; margin: 0 auto; padding: 16px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px">
+<div style="display: flex; align-items: baseline; gap: 14px"><span style="font-size: 19px; font-weight: 600">Tradingbot</span><span style="color: #55666F">Dienstag, 22. Dezember, Paper-Konto</span></div>
+<nav aria-label="Schritte" style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="Main.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">1. Bücher</a>
+<a href="A2-Vorschlaege.dc.html" aria-current="step" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: #0B5A6B; color: #FFFFFF; font-weight: 500; text-decoration: none">2. Vorschläge (3)</a>
+<a href="A3-Freigeben.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">3. Freigeben</a>
+<a href="A5-Protokoll.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">Protokoll</a>
+</nav>
+</div>
+</header>
+
+<main style="max-width: 1240px; margin: 0 auto; padding: 32px 40px 40px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px">
+<div style="flex: 1 1 330px; max-width: 380px; display: flex; flex-direction: column; gap: 12px">
+<h1 style="margin: 0 0 8px; font-size: 32px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em">3 Vorschläge</h1>
+<sc-for list="{{items}}" as="i" hint-placeholder-count="3">
+<button type="button" onClick="{{i.pick}}" aria-pressed="{{i.on}}" style="display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 12px; border: 2px solid {{i.border}}; background: #FFFFFF; color: #14222B; text-align: left">
+<span style="display: flex; justify-content: space-between; gap: 12px"><span style="font-weight: 600; color: {{i.color}}">{{i.art}}</span><span style="font-size: 14px; color: #55666F">{{i.buch}}</span></span>
+<span style="font-size: 18px; font-weight: 600">{{i.kurz}}</span>
+<span style="display: flex; justify-content: space-between; gap: 12px; color: #55666F"><span>{{i.stk}} Stück</span><span>{{i.wert}}</span></span>
+<span style="font-size: 14px; font-weight: 500; color: {{i.stateColor}}">{{i.stateText}}</span>
+</button>
+</sc-for>
+</div>
+
+<article style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border-radius: 12px; padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 26px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 32px">
+<div><div style="font-weight: 600; color: {{p.color}}">{{p.art}}, Buch {{p.buch}}</div>
+<h2 style="margin: 4px 0 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em">{{p.stk}} × {{p.titel}}</h2></div>
+<div style="text-align: right"><div style="font-size: 28px; line-height: 1.2; font-weight: 600">{{p.wert}}</div><div style="color: #55666F">{{p.wertSub}}</div></div>
+</div>
+
+<section><h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600">Warum?</h3><p style="margin: 0; font-size: 18px; line-height: 1.5; max-width: 62ch">{{p.warum}}</p></section>
+
+<section aria-label="Kurse im Vergleich">
+<div style="position: relative; height: 128px">
+<div style="position: absolute; left: 0; right: 0; top: 60px; height: 8px; border-radius: 4px; background: #E3E9EB"></div>
+<div style="position: absolute; left: {{p.rL}}; width: {{p.rW}}; top: 60px; height: 8px; background: #E9B9A9"></div>
+<sc-for list="{{p.oben}}" as="m" hint-placeholder-count="3"><div style="position: absolute; left: {{m.x}}; top: 0; width: 110px; margin-left: -55px; text-align: center"><div style="font-size: 14px; color: #55666F">{{m.k}}</div><div style="font-weight: 600; color: {{m.c}}">{{m.v}}</div><div style="width: 3px; height: 22px; margin: 4px auto 0; background: {{m.c}}"></div></div></sc-for>
+<sc-for list="{{p.unten}}" as="m" hint-placeholder-count="2"><div style="position: absolute; left: {{m.x}}; top: 68px; width: 130px; margin-left: -65px; text-align: center; color: #55666F; font-size: 14px"><div style="width: 2px; height: 12px; margin: 0 auto 2px; background: #8C9BA3"></div>{{m.k}}<br>{{m.v}}</div></sc-for>
+</div>
+</section>
+
+<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 32px">
+<sc-for list="{{p.fakten}}" as="f" hint-placeholder-count="3"><div style="border-top: 2px solid #14222B; padding-top: 10px"><div style="color: #55666F">{{f.k}}</div><div style="font-size: 24px; font-weight: 600">{{f.v}}</div><div style="font-size: 14px; color: #55666F">{{f.e}}</div></div></sc-for>
+</section>
+
+<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px 32px">
+<div style="background: #FDF4E6; border-radius: 10px; padding: 16px 20px"><h3 style="margin: 0 0 6px; font-size: 16px; font-weight: 600; color: #7A4A00">Was dagegen spricht</h3><sc-for list="{{p.contra}}" as="c" hint-placeholder-count="2"><p style="margin: 0 0 6px">{{c}}</p></sc-for></div>
+<div style="background: #F2F5F6; border-radius: 10px; padding: 16px 20px"><h3 style="margin: 0 0 6px; font-size: 16px; font-weight: 600">Wann war das falsch?</h3><p style="margin: 0">{{p.falsch}}</p></div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<button type="button" onClick="{{toggle}}" style="min-height: 48px; padding: 0 24px; border-radius: 8px; border: 2px solid #0B5A6B; background: {{btnBg}}; color: {{btnFg}}; font-weight: 600">{{btnText}}</button>
+<button type="button" onClick="{{einspruch}}" aria-pressed="{{einOn}}" style="min-height: 48px; padding: 0 20px; border-radius: 8px; border: 2px solid #C5D0D4; background: {{einBg}}; color: #14222B; font-weight: 500">{{einText}}</button>
+<a href="A3-Freigeben.dc.html" style="margin-left: auto; display: flex; align-items: center; min-height: 48px; font-weight: 600">Weiter zum Freigeben</a>
+</div>
+</article>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":930}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { k: 0, ok: [false, false, false], ein: [false, false, false] }; }
+  renderVals() {
+    const g = '#17704A', r = '#AD3B1C', t = '#0B5A6B', ink = '#14222B';
+    const P = [
+      { art: 'Kaufen', color: g, buch: 'Crossover', kurz: 'S&P 500', titel: 'iShares Core S&P 500', stk: 34, wert: '2.357 €', wertSub: 'höchstens, Limit 69,33 €',
+        warum: 'Der Aufwärtstrend ist intakt. Der Durchschnitt der letzten 50 Tage liegt 4,1 % über dem der letzten 200 Tage, und der Kurs steht über beiden.',
+        oben: [{ k: 'Stop', v: '65,80 €', x: '30%', c: r }, { k: 'Kurs', v: '67,98 €', x: '66.3%', c: ink }, { k: 'Limit', v: '69,33 €', x: '88.8%', c: t }],
+        unten: [{ k: '200-Tage-Schnitt', v: '64,63 €', x: '10.5%' }, { k: '50-Tage-Schnitt', v: '67,25 €', x: '54.2%' }], rL: '30%', rW: '36.3%',
+        fakten: [{ k: 'Verlust bis zum Stop', v: '74 €', e: 'Das sind 0,8 % des Buchs.' }, { k: 'Anteil am Buch', v: '24,6 %', e: 'Erlaubt sind 25 % je ETF.' }, { k: 'Plus auf Jahressicht', v: '15,3 %', e: 'Ohne den letzten Monat gerechnet.' }],
+        contra: ['Das Buch hat diesen ETF erst vor zwei Tagen zu 64,23 € verkauft. Der Rückkauf ist 5,8 % teurer.', 'Danach steckt fast ein Viertel des Buchs in einem Markt.'],
+        falsch: 'Wenn der Kurs unter 65,80 € schließt oder der 50-Tage-Schnitt unter den 200-Tage-Schnitt fällt.' },
+      { art: 'Kaufen', color: g, buch: 'Crossover', kurz: 'Japan', titel: 'iShares Core MSCI Japan', stk: 7, wert: '516 €', wertSub: 'höchstens, Limit 73,71 €',
+        warum: 'Der Aufwärtstrend ist intakt. Der Durchschnitt der letzten 50 Tage liegt 2,8 % über dem der letzten 200 Tage, und der Kurs steht über beiden.',
+        oben: [{ k: 'Stop', v: '70,00 €', x: '18.2%', c: r }, { k: 'Kurs', v: '72,27 €', x: '59.5%', c: ink }, { k: 'Limit', v: '73,71 €', x: '85.6%', c: t }],
+        unten: [{ k: '200-Tage-Schnitt', v: '69,52 €', x: '9.5%' }, { k: '50-Tage-Schnitt', v: '71,44 €', x: '44.4%' }], rL: '18.2%', rW: '41.3%',
+        fakten: [{ k: 'Verlust bis zum Stop', v: '16 €', e: 'Das sind 0,2 % des Buchs.' }, { k: 'Anteil am Buch', v: '5,4 %', e: 'Erlaubt sind 25 % je ETF.' }, { k: 'Plus auf Jahressicht', v: '21,5 %', e: 'Ohne den letzten Monat gerechnet.' }],
+        contra: ['Das Buch hat diesen ETF erst vor zwei Tagen zu 68,97 € verkauft. Der Rückkauf ist 4,8 % teurer.', 'Die Kasse reicht nur für 5,4 % statt der geplanten 6,1 %.'],
+        falsch: 'Wenn der Kurs unter 70,00 € schließt oder der 50-Tage-Schnitt unter den 200-Tage-Schnitt fällt.' },
+      { art: 'Verkaufen', color: r, buch: 'Momentum', kurz: 'S&P 500', titel: 'iShares Core S&P 500', stk: 27, wert: '1.743 €', wertSub: 'ungefähr, ohne Limit',
+        warum: 'Der Kurs hat unter dem Stop geschlossen. Die Regel verkauft dann immer, damit aus einem kleinen Verlust kein großer wird.',
+        oben: [{ k: 'Kurs', v: '64,55 €', x: '13.8%', c: ink }, { k: 'Stop', v: '65,59 €', x: '39.8%', c: r }],
+        unten: [{ k: '200-Tage-Schnitt', v: '64,51 €', x: '12.8%' }, { k: '50-Tage-Schnitt', v: '67,42 €', x: '85.5%' }], rL: '13.8%', rW: '26%',
+        fakten: [{ k: 'Unter dem Stop', v: '1,6 %', e: 'Schluss 64,55 € gegen Stop 65,59 €.' }, { k: 'Bestand danach', v: '0 Stück', e: 'Alle 27 Stück werden verkauft.' }, { k: 'Plus auf Jahressicht', v: '15,3 %', e: 'Ohne den letzten Monat gerechnet.' }],
+        contra: ['Auf Jahressicht ist der Trend noch klar positiv.', 'Der Kurs steht knapp über dem 200-Tage-Schnitt.'],
+        falsch: 'Wenn der Kurs bald wieder steigt und das Buch teurer zurückkauft. Das messen wir im Quartals-Review.' }
+    ];
+    const s = this.state, k = s.k, flip = (n) => this.setState((q) => ({ [n]: q[n].map((v, i) => (i === q.k ? !v : v)) }));
+    return {
+      p: P[k],
+      items: P.map((x, i) => ({ ...x, on: i === k, border: i === k ? t : '#FFFFFF', pick: () => this.setState({ k: i }), stateText: (s.ok[i] ? 'Wird freigegeben' : 'Noch nicht entschieden') + (s.ein[i] ? ', Einspruch notiert' : ''), stateColor: s.ok[i] ? t : '#55666F' })),
+      toggle: () => flip('ok'), einspruch: () => flip('ein'), einOn: s.ein[k],
+      btnBg: s.ok[k] ? t : '#FFFFFF', btnFg: s.ok[k] ? '#FFFFFF' : t, btnText: s.ok[k] ? 'Ausgewählt zum Freigeben' : 'Zum Freigeben auswählen',
+      einBg: s.ein[k] ? '#FDF4E6' : '#FFFFFF', einText: s.ein[k] ? 'Einspruch notiert' : 'Würde ich mit echtem Geld ablehnen'
+    };
+  }
+}
+</script>
+</body>
+</html>

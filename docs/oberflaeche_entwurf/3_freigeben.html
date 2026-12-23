@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Prüfen und freigeben</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F2F5F6}
+a{color:#0B5A6B}a:hover{color:#073E4A}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed}
+button:focus-visible,a:focus-visible{outline:3px solid #6FB3C0;outline-offset:3px;border-radius:6px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 880px; box-sizing: border-box; background: #F2F5F6; color: #14222B; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.45; font-variant-numeric: tabular-nums">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #D9E1E4">
+<div style="max-width: 1240px; margin: 0 auto; padding: 16px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px">
+<div style="display: flex; align-items: baseline; gap: 14px"><span style="font-size: 19px; font-weight: 600">Tradingbot</span><span style="color: #55666F">Dienstag, 22. Dezember, Paper-Konto</span></div>
+<nav aria-label="Schritte" style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="Main.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">1. Bücher</a>
+<a href="A2-Vorschlaege.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">2. Vorschläge (3)</a>
+<a href="A3-Freigeben.dc.html" aria-current="step" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: #0B5A6B; color: #FFFFFF; font-weight: 500; text-decoration: none">3. Freigeben</a>
+<a href="A5-Protokoll.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">Protokoll</a>
+</nav>
+</div>
+</header>
+
+<main style="max-width: 1240px; margin: 0 auto; padding: 32px 40px 40px; display: flex; flex-direction: column; gap: 24px">
+<div>
+<h1 style="margin: 0; font-size: 32px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em">{{titel}}</h1>
+<p style="margin: 6px 0 0; color: #55666F">{{unter}}</p>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px">
+<section aria-label="Prüfung" style="flex: 1 1 520px; background: #FFFFFF; border-radius: 12px; padding: 12px 28px">
+<sc-for list="{{checks}}" as="c" hint-placeholder-count="7">
+<div style="display: flex; align-items: center; gap: 18px; min-height: 68px; border-bottom: 1px solid #E8EDEF">
+<svg viewBox="0 0 28 28" role="img" aria-label="{{c.label}}" style="flex: none; width: 28px; height: 28px"><circle cx="14" cy="14" r="14" fill="{{c.farbe}}"></circle><path d="{{c.pfad}}" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{c.name}}</div><div style="color: #55666F">{{c.text}}</div></div>
+</div>
+</sc-for>
+<sc-if value="{{nochZu}}" hint-placeholder-val="{{ true }}">
+<div style="margin: 16px 0; padding: 16px 20px; border-radius: 10px; background: #FDF4E6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
+<span style="flex: 1 1 260px">Schalte im Gateway Read-Only aus und prüfe danach neu.</span>
+<button type="button" onClick="{{pruefen}}" style="min-height: 48px; padding: 0 24px; border-radius: 8px; border: 2px solid #0B5A6B; background: #FFFFFF; color: #0B5A6B; font-weight: 600">Status prüfen</button>
+</div>
+</sc-if>
+</section>
+
+<section aria-label="Orders" style="flex: 1 1 480px; background: #FFFFFF; border-radius: 12px; padding: 24px 28px 28px">
+<h2 style="margin: 0 0 8px; font-size: 20px; font-weight: 600">Das wird gesendet</h2>
+<table class="t" style="width: 100%">
+<thead><tr style="font-size: 14px; color: #55666F; text-align: left">
+<th scope="col" style="width: 50%; padding: 8px 8px 8px 0; font-weight: 500; border-bottom: 1px solid #D9E1E4">Order</th>
+<th scope="col" style="width: 24%; padding: 8px; font-weight: 500; text-align: right; border-bottom: 1px solid #D9E1E4">Limit</th>
+<th scope="col" style="width: 26%; padding: 8px 0 8px 8px; font-weight: 500; text-align: right; border-bottom: 1px solid #D9E1E4">Betrag</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row" style="padding: 14px 8px 14px 0; text-align: left; font-weight: 400; border-bottom: 1px solid #E8EDEF"><span style="font-weight: 600; color: #17704A">Kaufen</span> 34 × S&amp;P 500<br><span style="font-size: 14px; color: #55666F">Buch Crossover</span></th><td style="padding: 14px 8px; text-align: right; border-bottom: 1px solid #E8EDEF">69,33 €</td><td style="padding: 14px 0 14px 8px; text-align: right; font-weight: 600; border-bottom: 1px solid #E8EDEF">2.357 €</td></tr>
+<tr><th scope="row" style="padding: 14px 8px 14px 0; text-align: left; font-weight: 400; border-bottom: 1px solid #E8EDEF"><span style="font-weight: 600; color: #17704A">Kaufen</span> 7 × Japan<br><span style="font-size: 14px; color: #55666F">Buch Crossover</span></th><td style="padding: 14px 8px; text-align: right; border-bottom: 1px solid #E8EDEF">73,71 €</td><td style="padding: 14px 0 14px 8px; text-align: right; font-weight: 600; border-bottom: 1px solid #E8EDEF">516 €</td></tr>
+<tr><th scope="row" style="padding: 14px 8px 14px 0; text-align: left; font-weight: 400; border-bottom: 1px solid #E8EDEF"><span style="font-weight: 600; color: #AD3B1C">Verkaufen</span> 27 × S&amp;P 500<br><span style="font-size: 14px; color: #55666F">Buch Momentum, Einspruch notiert</span></th><td style="padding: 14px 8px; text-align: right; border-bottom: 1px solid #E8EDEF">keins</td><td style="padding: 14px 0 14px 8px; text-align: right; font-weight: 600; border-bottom: 1px solid #E8EDEF">1.743 €</td></tr>
+</tbody>
+</table>
+<p style="margin: 16px 0 20px; color: #55666F">Ausführung morgen zur Eröffnung der Börse. Danach meldet der nächste Tageslauf, was wirklich gekauft wurde.</p>
+<button type="button" onClick="{{senden}}" disabled="{{gesperrt}}" style="width: 100%; min-height: 56px; border-radius: 8px; border: 0; background: {{bg}}; color: {{fg}}; font-size: 18px; font-weight: 600">{{knopf}}</button>
+<sc-if value="{{fertig}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 16px; padding: 16px 20px; border-radius: 10px; background: #E7F3ED; color: #0E4F33"><span style="font-weight: 600">Jetzt noch:</span> Read-Only im Gateway wieder einschalten.</div>
+<a href="A5-Protokoll.dc.html" style="margin-top: 12px; display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 8px; border: 2px solid #0B5A6B; color: #0B5A6B; font-weight: 600; text-decoration: none">Protokoll für Claude öffnen</a>
+</sc-if>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":880}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { frei: false, fertig: false }; }
+  renderVals() {
+    const s = this.state, ok = 'M8 14.5 L12.5 19 L20.5 10', wart = 'M14 7.5 V15.5 M14 20 V20.1';
+    const c = (name, text, gut = true) => ({ name, text, farbe: gut ? '#17704A' : '#B06A00', pfad: gut ? ok : wart, label: gut ? 'in Ordnung' : 'noch zu tun' });
+    return {
+      titel: s.fertig ? '3 Orders gesendet' : s.frei ? 'Alles grün, du kannst freigeben' : 'Eine Sache fehlt noch',
+      unter: s.fertig ? 'Alle drei Orders sind bei Interactive Brokers angekommen.' : s.frei ? 'Alle sieben Prüfungen sind bestanden.' : 'Sechs von sieben Prüfungen sind bestanden.',
+      checks: [
+        c('Schreibzugriff', s.frei ? 'Frei, der Bot darf senden' : 'Read-Only ist noch an', s.frei),
+        c('Verbindung', 'Gateway verbunden, Paper-Konto'),
+        c('Bestände und Kasse', 'Stimmen mit Interactive Brokers überein'),
+        c('Kurse', 'Alle Schlusskurse von heute sind da'),
+        c('Freigabefenster', 'Offen bis 24 Uhr'),
+        c('Uhrzeit für US-Orders', 'Heute sind keine dabei'),
+        c('Bücher', 'Keins ist gestoppt')
+      ],
+      nochZu: !s.frei, fertig: s.fertig, gesperrt: !s.frei || s.fertig,
+      pruefen: () => this.setState({ frei: true }), senden: () => this.setState({ fertig: true }),
+      bg: s.frei && !s.fertig ? '#0B5A6B' : '#DDE4E7', fg: s.frei && !s.fertig ? '#FFFFFF' : '#4A5B64',
+      knopf: s.fertig ? 'Gesendet' : s.frei ? '3 Orders freigeben und senden' : 'Gesperrt, bis alles grün ist'
+    };
+  }
+}
+</script>
+</body>
+</html>

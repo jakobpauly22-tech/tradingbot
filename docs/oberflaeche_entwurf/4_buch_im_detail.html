@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Buch im Detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#F2F5F6}
+a{color:#0B5A6B}a:hover{color:#073E4A}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #6FB3C0;outline-offset:3px;border-radius:6px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 1160px; box-sizing: border-box; background: #F2F5F6; color: #14222B; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 16px; line-height: 1.45; font-variant-numeric: tabular-nums">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #D9E1E4">
+<div style="max-width: 1240px; margin: 0 auto; padding: 16px 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px">
+<div style="display: flex; align-items: baseline; gap: 14px"><span style="font-size: 19px; font-weight: 600">Tradingbot</span><span style="color: #55666F">Dienstag, 22. Dezember, Paper-Konto</span></div>
+<nav aria-label="Schritte" style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="Main.dc.html" aria-current="step" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: #0B5A6B; color: #FFFFFF; font-weight: 500; text-decoration: none">1. Bücher</a>
+<a href="A2-Vorschlaege.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">2. Vorschläge (3)</a>
+<a href="A3-Freigeben.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">3. Freigeben</a>
+<a href="A5-Protokoll.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; color: #14222B; font-weight: 500; text-decoration: none">Protokoll</a>
+</nav>
+</div>
+</header>
+
+<main style="max-width: 1240px; margin: 0 auto; padding: 24px 40px 40px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<a href="Main.dc.html" style="display: flex; align-items: center; min-height: 44px; margin-right: 16px; font-weight: 500">Alle Bücher</a>
+<sc-for list="{{wahl}}" as="w" hint-placeholder-count="6"><button type="button" onClick="{{w.pick}}" aria-pressed="{{w.on}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid {{w.rand}}; background: {{w.bg}}; color: #14222B; font-weight: {{w.fett}}">{{w.name}}</button></sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 32px">
+<h1 style="margin: 0; font-size: 36px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em">{{b.name}}</h1>
+<div style="text-align: right"><span style="font-size: 32px; line-height: 1.15; font-weight: 600">{{b.wert}}</span> <span style="font-size: 20px; font-weight: 600; color: {{b.farbe}}">{{b.pct}}</span><div style="color: #55666F">{{b.start}}</div></div>
+</div>
+
+<section style="background: #FFFFFF; border-radius: 12px; padding: 26px 32px 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px 56px">
+<div><h2 style="margin: 0 0 8px; font-size: 20px; font-weight: 600">Das Ziel</h2><p style="margin: 0; font-size: 18px; line-height: 1.5">{{b.ziel}}</p>
+<h3 style="margin: 20px 0 6px; font-size: 16px; font-weight: 600">Was wir schon wissen</h3><p style="margin: 0; color: #3C4D56">{{b.wissen}}</p></div>
+<div><h2 style="margin: 0 0 4px; font-size: 20px; font-weight: 600">So entscheidet das Buch</h2>
+<sc-for list="{{b.regeln}}" as="r" hint-placeholder-count="4"><div style="display: flex; gap: 16px; padding: 11px 0; border-bottom: 1px solid #E8EDEF"><span style="flex: none; width: 92px; font-weight: 600">{{r.k}}</span><span>{{r.v}}</span></div></sc-for></div>
+</section>
+
+<section style="background: #FFFFFF; border-radius: 12px; padding: 26px 32px 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; margin-bottom: 16px"><h2 style="margin: 0; font-size: 20px; font-weight: 600">Das hält es gerade</h2><span style="color: #55666F">{{b.kasse}}</span></div>
+<sc-if value="{{b.etf}}" hint-placeholder-val="{{ true }}">
+<div aria-hidden="true" style="display: flex; gap: 3px; height: 28px; margin-bottom: 12px"><sc-for list="{{b.pos}}" as="p" hint-placeholder-count="5"><div style="flex: {{p.f}} 1 0; background: {{p.ton}}; border-radius: 4px"></div></sc-for><div style="flex: {{b.kf}} 1 0; background: #DDE4E7; border-radius: 4px"></div></div>
+<div style="overflow-x: auto"><table class="t" style="width: 100%; min-width: 860px">
+<thead><tr style="font-size: 14px; color: #55666F; text-align: left">
+<th scope="col" style="width: 38%; padding: 10px 12px 10px 0; font-weight: 500; border-bottom: 1px solid #D9E1E4">Position</th>
+<th scope="col" style="width: 10%; padding: 10px 12px; font-weight: 500; text-align: right; border-bottom: 1px solid #D9E1E4">Stück</th>
+<th scope="col" style="width: 13%; padding: 10px 12px; font-weight: 500; text-align: right; border-bottom: 1px solid #D9E1E4">Wert</th>
+<th scope="col" style="width: 12%; padding: 10px 12px; font-weight: 500; text-align: right; border-bottom: 1px solid #D9E1E4">Anteil</th>
+<th scope="col" style="width: 13%; padding: 10px 12px; font-weight: 500; text-align: right; border-bottom: 1px solid #D9E1E4">Seit Kauf</th>
+<th scope="col" style="width: 14%; padding: 10px 0 10px 12px; font-weight: 500; text-align: right; border-bottom: 1px solid #D9E1E4">Luft bis Stop</th>
+</tr></thead>
+<tbody><sc-for list="{{b.pos}}" as="p" hint-placeholder-count="5"><tr>
+<th scope="row" style="padding: 11px 12px 11px 0; font-weight: 400; text-align: left; border-bottom: 1px solid #E8EDEF"><span style="display: flex; align-items: center; gap: 12px"><span style="flex: none; width: 14px; height: 14px; border-radius: 4px; background: {{p.ton}}"></span><span><span style="display: block; font-weight: 600">{{p.n}}</span><span style="font-size: 14px; color: #55666F">{{p.s}}</span></span></span></th>
+<td style="padding: 11px 12px; text-align: right; border-bottom: 1px solid #E8EDEF">{{p.stk}}</td>
+<td style="padding: 11px 12px; text-align: right; border-bottom: 1px solid #E8EDEF">{{p.w}}</td>
+<td style="padding: 11px 12px; text-align: right; border-bottom: 1px solid #E8EDEF">{{p.a}}</td>
+<td style="padding: 11px 12px; text-align: right; font-weight: 600; color: {{p.c}}; border-bottom: 1px solid #E8EDEF">{{p.g}}</td>
+<td style="padding: 11px 0 11px 12px; text-align: right; border-bottom: 1px solid #E8EDEF">{{p.l}}</td>
+</tr></sc-for></tbody>
+</table></div>
+</sc-if>
+<sc-if value="{{b.firmen}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 24px"><sc-for list="{{b.firmen}}" as="f" hint-placeholder-count="20"><div style="padding: 11px 0; border-bottom: 1px solid #E8EDEF; display: flex; justify-content: space-between; gap: 12px"><span style="font-weight: 500">{{f.n}}</span><span style="color: #55666F">{{f.s}} Stück</span></div></sc-for></div>
+<p style="margin: 14px 0 4px; color: #55666F">In der fertigen Oberfläche stehen hier zusätzlich Wert, Anteil und Gewinn je Firma.</p>
+</sc-if>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1160}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { i: 4 }; }
+  renderVals() {
+    const g = '#17704A', r = '#AD3B1C', T = ['#0B5A6B', '#D08A1D', '#5B8E9A', '#8A6D3B', '#9DBCC4'];
+    const pos = (l) => l.map((x, i) => ({ n: x[0], s: x[1], stk: x[2], w: x[3], a: x[4] + ' %', f: parseFloat(x[4].replace(',', '.')), g: x[5], c: x[5][0] === '+' ? g : r, l: x[6], ton: T[i] }));
+    const fi = (s) => s.split('|').map((x) => { const q = x.split(':'); return { n: q[0], s: q[1] }; });
+    const R = (a, b, c, d) => [{ k: 'Auswahl', v: a }, { k: 'Kauft', v: b }, { k: 'Verkauft', v: c }, { k: 'Prüft', v: d }];
+    const B = [
+      { name: 'Echtes Depot', wert: '501 €', pct: '+0,1 %', farbe: g, start: 'seit 2. November, Start mit 500 €', kasse: 'Freie Kasse 12 €', kf: 2.4, etf: true, pos: pos([['Welt-ETF SPYI', 'Aktien aus aller Welt, große und kleine Firmen', '42', '489 €', '97,6', '+0,7 %', 'kein Stop']]),
+        ziel: 'Mit dem Weltmarkt wachsen, günstig und ohne viel Handel. Das ist der Maßstab für alle anderen Bücher.', wissen: 'Breite Streuung schützt nicht vor Krisen: 2020 wäre das Buch zeitweise um 34 % gefallen.',
+        regeln: R('Ein ETF auf den gesamten Weltmarkt', 'sobald die Kasse für ein ganzes Stück reicht', 'nur beim Umschichten', 'jeden Abend') },
+      { name: 'Fundamental B', wert: '10.066 €', pct: '+0,7 %', farbe: g, start: 'seit 2. November, Start mit 10.000 €', kasse: '19 Firmen, freie Kasse 2.454 €', firmen: fi("AbbVie:1|Best Buy:5|DaVita:2|Dexcom:6|Domino's Pizza:1|Entergy:4|Everpure:4|Expedia:2|J.B. Hunt:2|Jacobs:3|Las Vegas Sands:13|Newmont:4|Republic Services:2|Steris:2|Verisign:1|Walmart:4|West Pharmaceutical:1|Williams:7|Workday:2"),
+        ziel: 'Herausfinden, ob gute Firmen allein reichen, auch wenn ihre Aktien teuer sind.', wissen: 'Für dieses Buch gibt es keinen eigenen Rücktest. Es dient zum Vergleich mit Fundamental A.',
+        regeln: R('20 Firmen aus dem S&P 500, ohne Banken und Versicherer', 'die Firmen mit der besten Qualität', 'wenn eine Firma deutlich zurückfällt', 'einmal im Quartal, wieder am 4. Januar') },
+      { name: 'Regime', wert: '10.057 €', pct: '+0,6 %', farbe: g, start: 'seit 16. November, Start mit 10.000 €', kasse: 'Freie Kasse 262 €', kf: 2.6, etf: true, pos: pos([['Welt-ETF SPYI', 'Aktien aus aller Welt, große und kleine Firmen', '842', '9.796 €', '97,4', '+0,6 %', 'kein Stop']]),
+        ziel: 'Schwere Krisen meiden: Aktien halten, solange die Lage ruhig ist, sonst in die Kasse gehen.', wissen: 'Der Rücktest wurde nicht bestanden. Das Buch läuft nur zur Beobachtung mit.',
+        regeln: R('Welt-ETF oder Kasse', 'wenn die Warnsignale wieder aus sind', 'wenn der Trend fällt und zusätzlich Zinsen, Kredite oder Arbeitsmarkt warnen', 'einmal im Monat, wieder am 30. Dezember') },
+      { name: 'Fundamental A', wert: '9.894 €', pct: '−1,1 %', farbe: r, start: 'seit 2. November, Start mit 10.000 €', kasse: '20 Firmen, freie Kasse 1.234 €', firmen: fi("Adobe:2|APA:12|Best Buy:5|Boston Scientific:12|Bristol Myers Squibb:8|Brown-Forman:17|CF Industries:4|Comcast:22|DaVita:2|Disney:4|Domino's Pizza:1|Expand Energy:6|HCA Healthcare:1|Henry Schein:6|Las Vegas Sands:13|Lowe's:2|Newmont:4|Pentair:7|Tractor Supply:15|United Airlines:4"),
+        ziel: 'Gute Firmen kaufen, solange sie günstig sind, und damit langfristig besser abschneiden als der Markt.', wissen: 'Im Rücktest ähnlich gut wie eine einfache Auswahl, aber mit stärkeren Schwankungen. Ziel nicht erreicht.',
+        regeln: R('20 Firmen aus dem S&P 500, ohne Banken und Versicherer', 'die beste Mischung aus Qualität und günstigem Preis', 'wenn eine Firma deutlich zurückfällt', 'einmal im Quartal, wieder am 4. Januar') },
+      { name: 'Crossover', wert: '9.579 €', pct: '−4,2 %', farbe: r, start: 'seit 2. November, Start mit 10.000 €', kasse: 'Freie Kasse 186 €', kf: 1.9, etf: true,
+        pos: pos([['US-Staatsanleihen', 'Laufzeit 7 bis 10 Jahre', '15', '2.309 €', '24,1', '+1,9 %', '3,1 %'], ['Aktien USA', 'S&P 500', '34', '2.307 €', '24,1', '−1,1 %', '2,7 %'], ['Anleihen Schwellenländer', 'Staatsanleihen in Landeswährung', '53', '2.146 €', '22,4', '+0,6 %', '2,5 %'], ['Aktien Europa', 'MSCI Europe', '20', '2.125 €', '22,2', '+0,4 %', '3,0 %'], ['Aktien Japan', 'MSCI Japan', '7', '507 €', '5,3', '−0,4 %', '2,8 %']]),
+        ziel: 'Von längeren Aufwärtstrends profitieren und früh aussteigen, bevor aus einem Rückgang ein großer Verlust wird.', wissen: 'Im Rücktest kleinere Rückschläge als Kaufen und Halten, aber auch weniger Rendite. Häufiges Raus und Rein kostet Geld.',
+        regeln: R('11 ETFs: Aktien, Anleihen und Gold', 'wenn der 50-Tage-Schnitt über dem 200-Tage-Schnitt liegt', 'wenn der Kurs unter den Stop fällt oder der Trend dreht', 'jeden Abend') },
+      { name: 'Momentum', wert: '9.567 €', pct: '−4,3 %', farbe: r, start: 'seit 2. November, Start mit 10.000 €', kasse: 'Freie Kasse 4.791 €', kf: 50.1, etf: true,
+        pos: pos([['Aktien Pazifik ohne Japan', 'MSCI Pacific', '11', '2.328 €', '24,3', '+0,7 %', '2,7 %'], ['Aktien Japan', 'MSCI Japan', '25', '1.811 €', '18,9', '+5,3 %', '8,4 %'], ['Aktien Europa', 'MSCI Europe', '6', '637 €', '6,7', '+2,5 %', '4,7 %']]),
+        ziel: 'Auf das setzen, was im letzten Jahr gestiegen ist, weil solche Bewegungen oft noch eine Weile anhalten.', wissen: 'Im Rücktest kein Renditebringer. Nach plötzlichen Wenden verliert die Idee oft zuerst.',
+        regeln: R('11 ETFs: Aktien, Anleihen und Gold', 'was auf Jahressicht im Plus liegt', 'wenn der Kurs unter den Stop fällt oder das Jahresplus weg ist', 'Käufe einmal im Monat, Stops jeden Abend') }
+    ];
+    const i = this.state.i;
+    return { b: B[i], wahl: B.map((x, k) => ({ name: x.name, on: k === i, rand: k === i ? '#0B5A6B' : '#D9E1E4', bg: k === i ? '#DCEBEE' : '#FFFFFF', fett: k === i ? 600 : 400, pick: () => this.setState({ i: k }) })) };
+  }
+}
+</script>
+</body>
+</html>

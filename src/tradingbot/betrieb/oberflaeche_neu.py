@@ -8,7 +8,8 @@ Aufbau (Priorität von oben):
    gegen SPYI (TWR), Positionen (einklappbar), offene Orders.
 3. Reiter „Vorschläge“: Tabelle (Buch, Kauf/Verkauf, Stück, Titel, Limit, Wert, Kurz-These, Veto) mit Detailbereich; dort
    „Einspruch (nur Protokoll)“ (Jakob 22.12.2026, betrieb/einspruch.py): eigene Datei, ohne Wirkung auf die Freigabe.
-4. Reiter „Protokoll“: Meldungen farbig (ok / Hinweis / Fehler).
+4. Reiter „Protokoll“: Meldungen farbig (ok / Hinweis / Fehler); „Protokoll kopieren“ nimmt den Text der Protokolldatei
+   (betrieb/laufprotokoll.py, 23.12.2026).
 Die Fußleiste mit Auswahlzähler und „Freigeben und senden“ ist immer sichtbar. Bei Read-Only ist der Knopf gesperrt, bis
 „Status prüfen“ grün zeigt.
 
@@ -53,7 +54,7 @@ def theme_setzen(wurzel) -> str:
 
 class Tagesfenster:
     def __init__(self, wurzel: tk.Tk, erg, journal, betrieb: dict, *, probe: bool, senden_fn, status_fn=None, gateway: dict | None = None,
-                 jetzt_fn=datetime.now, einspruch=None):
+                 jetzt_fn=datetime.now, einspruch=None, laufprotokoll=None):
         self.wurzel, self.erg, self.journal, self.betrieb, self.probe = wurzel, erg, journal, betrieb, probe
         self.senden_fn, self.status_fn, self.jetzt_fn = senden_fn, status_fn, jetzt_fn
         self.gateway = gateway or {"verbunden": False, "schreiben": None, "grund": "nicht geprüft"}
@@ -61,6 +62,7 @@ class Tagesfenster:
         self.gewaehlt: set[str] = set()
         self._sendet = False
         self.einspruch, self._einspruch_fehler = einspruch, ""            # betrieb/einspruch.Protokoll oder None (kein Knopf)
+        self.laufprotokoll = laufprotokoll                                # betrieb/laufprotokoll.Laufprotokoll oder None
         self._uhr_id = None
         self.theme = theme_setzen(wurzel)
         wurzel.title("■ PROBE ■ Tageslauf – sendet nie" if probe else "Trading-Bot – Tageslauf (Paper)")
@@ -150,6 +152,7 @@ class Tagesfenster:
         try:
             self._lampen_zeichnen()
             self._knopf_aktualisieren()
+            self._schreibprobleme_zeigen()
             self._uhr_id = self.wurzel.after(30_000, self._uhr)
         except tk.TclError:
             pass
@@ -162,6 +165,11 @@ class Tagesfenster:
             self.wurzel.after_cancel(self._uhr_id)
         except Exception:  # noqa: BLE001
             pass
+        if self.laufprotokoll is not None:
+            self.laufprotokoll.schliessen()
+            problem = self.laufprotokoll.warten()
+            if problem:
+                messagebox.showwarning("Protokoll nicht gespeichert", problem)
         self.wurzel.destroy()
 
     def status_pruefen(self):
@@ -726,6 +734,12 @@ class Tagesfenster:
         oben.pack(fill="x")
         self.nur_wichtig = tk.BooleanVar(value=False)
         ttk.Checkbutton(oben, text="nur Hinweise und Fehler", variable=self.nur_wichtig, command=self._protokoll_neu).pack(side="left")
+        if self.laufprotokoll is not None:
+            self.knopf_kopieren = ttk.Button(oben, text="Protokoll kopieren", command=self.protokoll_kopieren)
+            self.knopf_kopieren.pack(side="right")
+            datei = self.laufprotokoll.datei
+            self.kopier_text = tk.StringVar(value=f"Datei: {datei}" if datei else "Datei: keine")
+            ttk.Label(oben, textvariable=self.kopier_text).pack(side="right", padx=8)
         rahmen = ttk.Frame(self.seite_protokoll)
         rahmen.pack(fill="both", expand=True)
         self.protokoll = tk.Text(rahmen, wrap="word", font=("Consolas", 9))
@@ -749,9 +763,38 @@ class Tagesfenster:
         self.protokoll.configure(state="disabled")
         self.protokoll.see("end")
 
-    def _protokoll_schreiben(self, meldungen: list[str]):
+    def _protokoll_schreiben(self, meldungen: list[str], *, gesendet: bool = False):
         self.meldungen += meldungen
+        if self.laufprotokoll is not None:                           # schreibt im Hintergrund, wirft nie
+            (self.laufprotokoll.gesendet if gesendet else self.laufprotokoll.aktion)(meldungen)
+            self._schreibprobleme_zeigen(neu=False)
         self._protokoll_neu()
+
+    def _schreibprobleme_zeigen(self, *, neu: bool = True):
+        """Fehler der Protokolldatei nur anzeigen (alle 30 s und nach jeder Aktion); Lauf und Senden sind nie betroffen."""
+        probleme = self.laufprotokoll.probleme_abholen() if self.laufprotokoll is not None else []
+        if probleme:
+            self.meldungen += probleme
+            if neu:
+                self._protokoll_neu()
+
+    def protokoll_kopieren(self) -> bool:
+        """Derselbe Text wie in der Datei. Über Windows bleibt er auch nach dem Schließen; sonst sagt es das Fenster."""
+        from tradingbot.betrieb import zwischenablage
+
+        text = self.laufprotokoll.text()
+        dauerhaft = zwischenablage.kopieren(text)
+        if not dauerhaft:
+            try:
+                self.wurzel.clipboard_clear()
+                self.wurzel.clipboard_append(text)
+                self.wurzel.update_idletasks()
+            except tk.TclError:
+                self.kopier_text.set("Kopieren ging nicht – bitte die Datei öffnen")
+                return False
+        self.kopier_text.set("Kopiert, bleibt auch nach dem Schließen erhalten" if dauerhaft else
+                             "Kopiert – bitte erst einfügen, dann das Fenster schließen")
+        return dauerhaft
 
     # --- Senden (unverändert über senden_fn) -----------------------------------------------------------------------------
     def senden(self):
@@ -774,6 +817,8 @@ class Tagesfenster:
             return
         self._sendet = True
         self.knopf_freigabe.state(["disabled"])
+        if self.laufprotokoll is not None:
+            self.laufprotokoll.senden_beginnt(ids)                   # kehrt sofort zurück, wirft nie
         try:
             meldungen = self.senden_fn(ids)
         except Exception as f:  # noqa: BLE001 – eine Ablehnung oder ein Fehler darf das Fenster nie beenden
@@ -781,7 +826,7 @@ class Tagesfenster:
             messagebox.showerror("Senden abgebrochen", meldungen[0])
         finally:
             self._sendet = False
-        self._protokoll_schreiben(meldungen)
+        self._protokoll_schreiben(meldungen, gesendet=True)
         self.gewaehlt.clear()
         self._tabelle_fuellen()
         self._uebersicht_bauen()
