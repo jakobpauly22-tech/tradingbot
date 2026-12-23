@@ -101,7 +101,7 @@ details[open]>summary::before{content:"▾"}
 .punkt.rot{background:#C04425}
 .ampel{display:grid;grid-template-columns:auto minmax(150px,auto) 1fr;gap:8px 12px;align-items:baseline}
 .begriff{background:none;border:0;padding:0;border-bottom:1px dotted currentColor;text-align:inherit}
-.erklaerung{position:fixed;z-index:9;max-width:320px;background:var(--text);color:#fff;border-radius:8px;padding:10px 14px;font-size:14px}
+.erklaerung{position:fixed;z-index:9;max-width:320px;background:var(--text);color:#fff;border-radius:8px;padding:10px 14px;font-size:14px;white-space:pre-line;max-height:calc(100vh - 16px);overflow-y:auto}
 .notiz{position:fixed;z-index:8;right:24px;bottom:24px;max-width:460px;background:var(--text);color:#fff;border-radius:10px;padding:14px 18px;box-shadow:0 8px 30px #14222b40}
 .notiz.schlecht{background:#7E2610}
 dialog{border:0;border-radius:14px;padding:28px 32px;width:min(760px,calc(100vw - 48px));max-height:calc(100vh - 48px);color:var(--text)}

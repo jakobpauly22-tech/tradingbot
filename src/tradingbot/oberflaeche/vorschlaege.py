@@ -11,6 +11,7 @@ import pandas as pd
 
 from tradingbot import meldung as mld
 from tradingbot.betrieb import ansicht
+from tradingbot.oberflaeche import fundamental as fu
 from tradingbot.oberflaeche.daten import euro, geld, kurzname, namen_verbinden, prozent, tag, zahl
 from tradingbot.oberflaeche.texte import buchtext
 
@@ -137,8 +138,8 @@ def vorschlaege(erg, journal, betrieb: dict, *, probe: bool, heute, einsprueche:
             "limit": geld(bv.limit_order, bv.waehrung) if bv.limit_order else "ohne Limit",
             "wert_sub": f"{'höchstens' if v.richtung > 0 else 'mindestens'}, Limit {geld(bv.limit_order, bv.waehrung)}" if bv.limit_order else "ungefähr, ohne Limit",
             "warum": warum, "genauer": g["warum"] if warum != g["warum"] else "", "kurse": _kurse(bv, d), "fakten": _fakten(bv, d, journal, erg, grenzen.get(betrieb["buecher"].get(v.buch, {}).get("rolle"), {})),
-            "kennzahlen": [[a, b, c, "" if x is None else "gut" if x else "schlecht"] for a, b, c, x in g["kennzahlen"]], "kennzahlen_median": any(k[2] for k in g["kennzahlen"]),
-            "zahlen": list(g["zahlen"]), "filter": [[a, b, c or "grau"] for a, b, c in g["filter"]], "dagegen": ([rk] if rk else []) + list(g["dagegen"]),
+            "kennzahlen": [fu.kennzahlzeile(a, b, c, "" if x is None else "gut" if x else "schlecht") for a, b, c, x in g["kennzahlen"]], "kennzahlen_median": any(k[2] for k in g["kennzahlen"]),
+            "zahlen": list(g["zahlen"]), "filter": [fu.filterzeile(a, b, c, d.get("sic")) for a, b, c in g["filter"]], "dagegen": ([rk] if rk else []) + list(g["dagegen"]),
             "falsch": _falsch(d, z.art, d.get("stop"), g["widerlegt"] or ""), "technisch": list(g["technisch"]),
             "veto": list(g["veto"]), "gesperrt": "Dieses Buch ist noch nicht zum Senden freigeschaltet." if z.gesperrt else "Dieses Buch ist gestoppt." if gestoppt else "",
             "waehlbar": bool(z.waehlbar and not gestoppt and not erg.gestoppt and j is not None and j["status"] in SENDBAR), "sammel": z.freigabe == "sammel",

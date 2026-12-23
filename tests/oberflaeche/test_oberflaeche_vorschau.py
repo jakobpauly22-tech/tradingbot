@@ -56,7 +56,7 @@ def test_alle_zustaende_ohne_die_probe_zu_aendern(probe, tmp_path):
     d = als_seite(s, spiel)[1]
     s.journal.schliessen()
     assert not d["freigabebereit"]["freigabe"]["gesperrt"] and d["gesperrt"]["freigabe"]["gesperrt"] and d["gestoppt"]["freigabe"]["gesperrt"]
-    assert d["keine"]["vorschlaege"] == [] and d["gesendet"]["ergebnis"]["titel"] == "4 von 5 Orders gesendet"
+    assert d["keine"]["vorschlaege"] == [] and d["gesendet"]["ergebnis"]["titel"] == "5 von 6 Orders gesendet"
     assert not any(v["einspruch"] or v["status"] for v in d["freigabebereit"]["vorschlaege"] if v["waehlbar"])
     kurse = next(p["text"] for p in d["freigabebereit"]["freigabe"]["pruefungen"] if p["name"] == "Kurse")
     assert "2 Titel" in kurse and "ABBV" not in kurse

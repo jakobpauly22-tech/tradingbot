@@ -77,8 +77,10 @@ function begriff(name, text = name) {
   const zeigen = () => {
     const k = $("erklaerung"), r = b.getBoundingClientRect();
     k.textContent = t; k.hidden = false;
-    k.style.left = Math.max(12, Math.min(r.left, innerWidth - k.offsetWidth - 12)) + "px";
-    k.style.top = (r.bottom + k.offsetHeight + 12 < innerHeight ? r.bottom + 8 : r.top - k.offsetHeight - 8) + "px";
+    const breite = document.documentElement.clientWidth;
+    k.style.left = Math.max(12, Math.min(r.left, breite - k.offsetWidth - 12)) + "px";
+    const oben = r.bottom + k.offsetHeight + 12 < innerHeight ? r.bottom + 8 : r.top - k.offsetHeight - 8;
+    k.style.top = Math.max(8, Math.min(oben, innerHeight - k.offsetHeight - 8)) + "px";     // nie über den Rand
   };
   const weg = () => { $("erklaerung").hidden = true; };
   b.addEventListener("click", e => { e.stopPropagation(); zeigen(); });
@@ -321,9 +323,10 @@ function einVorschlag(v) {
     v.fakten.length ? el("section", {klasse: "fakten"}, v.fakten.map(([k, w, e]) => el("div", {}, el("div", {klasse: "leise"}, begriff(k)), el("div", {klasse: "gross"}, w), el("div", {klasse: "klein"}, e)))) : null,
     el("section", {klasse: "zwei"}, el("div", {}, el("h3", {}, "Was dagegen spricht"), ...(v.dagegen.length ? v.dagegen : ["Nichts Besonderes."]).map(t => el("p", {}, satz(t)))),
       v.falsch ? el("div", {}, el("h3", {}, "Wann war das falsch?"), el("p", {}, satz(v.falsch))) : null),
-    v.filter.length ? el("section", {}, el("h3", {}, "Filter"), el("div", {klasse: "ampel"}, v.filter.flatMap(([a, t, f]) => [el("span", {klasse: "punkt " + f, role: "img", "aria-label": f}), el("b", {}, a), el("span", {}, t)]))) : null,
-    v.kennzahlen.length ? klapp("Kennzahlen", el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, ["Kennzahl", "Wert", ...(v.kennzahlen_median ? ["Mittelwert der Branche"] : []), "Spricht dafür"].map(t => el("th", {scope: "col"}, t)))),
-      el("tbody", {}, v.kennzahlen.map(([a, w, m, u]) => el("tr", {}, el("th", {scope: "row"}, a), el("td", {}, w), v.kennzahlen_median ? el("td", {}, m || "–") : null, el("td", {klasse: u === "gut" ? "plus" : u ? "minus" : null}, u === "gut" ? "ja" : u ? "nein" : "–"))))))) : null,
+    v.filter.length ? el("section", {}, el("h3", {}, "Filter"), el("div", {klasse: "ampel"}, v.filter.flatMap(([a, t, f, s, ziel]) => [el("span", {klasse: "punkt " + f, role: "img", "aria-label": f}), el("b", {}, begriff(s, a)),
+      el("span", {}, t === "nicht berechenbar" ? begriff(t) : t, ziel ? el("span", {klasse: "klein"}, ", " + ziel) : null)]))) : null,
+    v.kennzahlen.length ? klapp("Kennzahlen", el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, ["Kennzahl", "Wert", ...(v.kennzahlen_median ? ["Industry Median"] : []), "Spricht dafür"].map(t => el("th", {scope: "col"}, begriff(t))))),
+      el("tbody", {}, v.kennzahlen.map(([a, w, m, u, notiz]) => el("tr", {}, el("th", {scope: "row"}, begriff(a), notiz ? el("div", {klasse: "klein"}, notiz) : null), el("td", {}, w), v.kennzahlen_median ? el("td", {}, m || "–") : null, el("td", {klasse: u === "gut" ? "plus" : u ? "minus" : null}, u === "gut" ? "ja" : u ? "nein" : "–"))))))) : null,
     v.pruefungen ? klapp("Prüfergebnisse", paare(v.pruefungen)) : null, v.eingangswerte ? klapp("Eingangswerte", paare(v.eingangswerte)) : null,
     v.zahlen.length || v.technisch.length ? klapp("Technisches", ...[...v.zahlen, ...v.technisch].map(t => el("p", {klasse: "klein"}, t))) : null,
     v.einspruch_moeglich && D.einspruch_gruende.length ? einspruch(v) : null,

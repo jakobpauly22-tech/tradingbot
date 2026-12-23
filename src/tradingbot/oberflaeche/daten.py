@@ -14,6 +14,7 @@ import pandas as pd
 
 from tradingbot import meldung as mld
 from tradingbot.betrieb import ansicht
+from tradingbot.oberflaeche import fundamental
 from tradingbot.oberflaeche.texte import ERKLAERUNGEN, buchtext
 
 FARBNAMEN = {ansicht.GRUEN: "gruen", ansicht.GELB: "gelb", ansicht.ROT: "rot", ansicht.GRAU: "grau", ansicht.ORANGE: "gelb"}
@@ -369,5 +370,5 @@ def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: da
                                                              for b in buecher if b["wert_alt"]])],
             "seit": teil("Seit dem letzten Lauf", lambda: seit_letztem_lauf(erg, journal, betrieb, letzter), {"kopf": "", "zeilen": [], "luecken": [], "leer": "Nicht verfügbar."}),
             "stops": teil("Abstand zu den Stops", lambda: naechste_stops(karten), []), "termine": teil("Termine", lambda: termine(jetzt, betrieb), []),
-            "risiko": teil("Risiko-Übersicht", lambda: risiko(erg), None), "erklaerungen": ERKLAERUNGEN,
+            "risiko": teil("Risiko-Übersicht", lambda: risiko(erg), None), "erklaerungen": {**ERKLAERUNGEN, **fundamental.erklaerungen()},
             "umschichtung": [str(m) for m in getattr(erg, "umschichtung", []) if mld.art(m) in (mld.FEHLER, mld.HINWEIS)]}

@@ -22,7 +22,7 @@ from pathlib import Path
 import pandas as pd
 
 from tradingbot import meldung as mld
-from tradingbot.betrieb.buecher import BuchVorschlag, details_text
+from tradingbot.betrieb.buecher import BuchVorschlag, details_text, kennzahlen_fundamental
 from tradingbot.betrieb.journal import Journal
 from tradingbot.betrieb.tageslauf import Laufergebnis
 from tradingbot.konfiguration import PROJEKT_WURZEL, lade_konfiguration
@@ -97,6 +97,25 @@ def _technik(nr, buch, ticker, stueck, kurs, s50, s200, mom, stop, wert, tag):
     return bv, Urteil(True, [])
 
 
+# Erfundene Firmenwerte, Aufbau wie in betrieb/buecher.py (kennzahlen_fundamental): (Buch, Ticker, Stück, Kurs USD, Rang,
+# Werte der Firma, Branchenmedian, „Was dagegen spricht“). Die Filter zeigen Grün, Gelb, Rot und „nicht berechenbar“. Rot ist hier
+# Altman Z'' ohne zweites Warnsignal: Das ist nur eine Warnung, die Firma bleibt kaufbar.
+def _werte(gesamt, qualitaet, bewertung, accruals, kgv, ebit_ev, mrd, sic, piotroski, altman, variante, zone, beneish) -> dict:
+    return {"gesamt": gesamt, "qualitaet": qualitaet, "bewertung": bewertung, "accruals": accruals, "ep": 1 / kgv, "ebit_ev": ebit_ev,
+            "marktwert_usd": mrd * 1e9, "sic": sic, "piotroski_filter": piotroski, "altman": altman, "altman_variante": variante,
+            "altman_zone": zone, "beneish": beneish}
+
+
+FUNDAMENTAL = (
+    ("fundamental_b", "MSFT", 1, 430.0, 8, _werte(0.81, 0.90, 0.72, -0.031, 31.4, 0.039, 3200.0, 7372, 8, 5.14, "Z''", "sicher", -2.41),
+     {"accruals": -0.018, "ep": 1 / 24.9, "ebit_ev": 0.046}, ["Die Aktie ist teurer als die meisten der Branche"]),
+    ("fundamental_a", "KO", 6, 64.0, 14, _werte(0.77, 0.68, 0.86, 0.012, 21.8, 0.058, 275.0, 2086, 5, 2.41, "Z", "grau", None),
+     {"accruals": -0.009, "ep": 1 / 23.5, "ebit_ev": 0.051}, ["Der Gewinn liegt über dem Geld aus dem Tagesgeschäft"]),
+    ("fundamental_b", "MCD", 1, 290.0, 17, _werte(0.74, 0.79, 0.69, -0.022, 25.1, 0.049, 208.0, 5812, 7, 0.84, "Z''", "gefahr", -2.66),
+     {"accruals": -0.028, "ep": 1 / 22.0, "ebit_ev": 0.055}, ["Warnhinweis: Altman Z'' 0,84 in der Gefahrenzone"]),
+)
+
+
 def vorschlaege(erg: Laufergebnis, *, viele: bool = False) -> list:
     tag, wert = erg.xetra, erg.buchwerte.get("crossover") or 10_000.0
     k = erg.kurse_eur.get("IUSA.DE", 68.0)
@@ -115,13 +134,13 @@ def vorschlaege(erg: Laufergebnis, *, viele: bool = False) -> list:
     aus.append((bv, Urteil(False, ["Gebühr über 1 % des Orderwerts"])))
     if viele:
         fx = erg.fx.get("USD", 1.07)
-        for i in range(2):
-            v = OrderVorschlag(f"vorschau-{5 + i}", pd.Timestamp(erg.nyse), "fundamental_b", ("MSFT", "KO")[i], 1, (1, 6)[i], (430.0, 64.0)[i] / fx, "aktie", limit=(438.6, 65.28)[i] / fx,
+        for i, (buch, ticker, stueck, usd, rang, z, med, dagegen) in enumerate(FUNDAMENTAL):
+            limit = round(usd * 1.02, 2)
+            v = OrderVorschlag(f"vorschau-{5 + i}", pd.Timestamp(erg.nyse), buch, ticker, 1, stueck, usd / fx, "aktie", limit=limit / fx,
                                gebuehrenplan="USD", eur_kurs=fx, waehrung="USD", these="Erfundener Vorschlag für die Vorschau.")
-            bv = BuchVorschlag(v, "USD", round(v.limit * fx, 2), "Rang 8 von 380, hohe Qualität.")
-            bv.daten = {"typ": "fundamental", "kennzahlen": [("Bruttogewinn ÷ Bilanzsumme", "41,2 %", "28,0 %", True), ("Kurs-Gewinn-Verhältnis", "31,4", "24,9", False)],
-                        "filter": {"Piotroski": ("7 von 9 Punkten", "gruen"), "Altman": ("solide", "gruen"), "Beneish": ("unauffällig", "gruen")}, "zusatz": []}
-            bv.details = details_text([], ["Die Aktie ist teurer als die meisten der Branche"], "der Rang unter 30 fällt.")
+            bv = BuchVorschlag(v, "USD", limit, f"Rang {rang} von 380.")
+            bv.daten = kennzahlen_fundamental(z, pd.Series(med), "B" if buch == "fundamental_b" else "A", rang)
+            bv.details = details_text([], dagegen, "der Rang unter 30 fällt.")
             aus.append((bv, Urteil(True, [])))
     return aus
 
@@ -264,7 +283,7 @@ class _Unsichtbar:
 
 def bilder(ordner: Path, nur: str = "") -> list[Path]:
     ZIEL.mkdir(parents=True, exist_ok=True)
-    seiten = {"freigabebereit": ["buecher", "buch/crossover", "buch/fundamental_a", "vorschlaege", "vorschlaege/vorschau-3", "vorschlaege/vorschau-5", "freigeben", "protokoll"],
+    seiten = {"freigabebereit": ["buecher", "buch/crossover", "buch/fundamental_a", "vorschlaege", "vorschlaege/vorschau-3", "vorschlaege/vorschau-5", "vorschlaege/vorschau-6", "vorschlaege/vorschau-7", "freigeben", "protokoll"],
               "gesperrt": ["freigeben"], "keine": ["vorschlaege", "buecher"], "gesendet": ["freigeben"], "gestoppt": ["buecher", "freigeben"],
               "umschichtung": ["buecher", "buch/fundamental_a"]}
     aus = []
