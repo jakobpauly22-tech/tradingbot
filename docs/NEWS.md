@@ -198,8 +198,8 @@ Der Test rechnet genauso. Sonst zeigt er Gewinne, die Jakob nicht erreichen kann
 
 **Zweck:** Ereignis, Firma und Neuigkeit stehen in eigenen Feldern. Bisher mussten sie aus dem Text erraten werden. Die Angaben zählen nicht für Score, Auswahl, Risk-Manager oder Orders.
 
-**Stand:** Prüfung, Übernahme, Mitschrift und Anzeige nehmen 1.1 und 1.2 nebeneinander an. Die Export-Aufgabe liefert noch 1.1, Jakob stellt sie danach um. Dateien mit 1.1 bleiben gültig und
-werden nie umgeschrieben. Eine unbekannte Version ist ungültig. Gültiges Beispiel mit erfundenen Meldungen: `tests/beispiele/briefing_1_2/2027-01-04.json`.
+**Stand:** Prüfung, Übernahme, Mitschrift und Anzeige nehmen 1.1 und 1.2 nebeneinander an. Jakob hat die Export-Aufgabe am 23.12.2026 um 23:59 Uhr auf 1.2 umgestellt (eingestelltes Modell
+claude-sonnet-5-5, `prompt_version` export-1.2-2026-12-23). Die erste Datei im neuen Format wird am 24.12.2026 um 21:41 Uhr erwartet. Dateien mit 1.1 bleiben gültig und werden nie umgeschrieben. Eine unbekannte Version ist ungültig. Gültiges Beispiel mit erfundenen Meldungen: `tests/beispiele/briefing_1_2/2027-01-04.json`.
 
 **Neu oben in der Datei**, beide Pflicht:
 
