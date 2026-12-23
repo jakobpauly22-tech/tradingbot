@@ -169,3 +169,11 @@ kurse:
     - {cik: 1603923, neue_aktie_ab: 2019-12-16, art: insolvenz, beleg: "Weatherford"}
     - {cik: 1657853, neue_aktie_ab: 2021-07-01, art: insolvenz, beleg: "Hertz"}
     - {cik: 929351, neue_aktie_ab: 2016-12-09, art: umstellung, beleg: "Lions Gate: LGF in LGF.A und LGF.B geteilt"}
+
+# Rohdaten der SEC (Auftrag Jakob 23.12.2026, Plan in docs/PROGNOSE.md, E12): nur Ablage und Zählung, keine Merkmale
+rohdaten:
+  fakten_ab: 2012-01-01                   # Ende des Berichtszeitraums; Vorgeschichte für die Schwankung der Gewinnüberraschung
+  meldungen_ab: 2015-09-01                # wie kurse.von
+  form4_ab: 2014-10-01                    # 24 Monate vor dem ersten Stichtag (E5, „fehlt“)
+  bis: 2024-12-31                         # Tresor, nach Meldedatum
+  sperrzeit: ["09:45", "11:30"]           # SEC-Aktualisierung des Betriebs um 10:00 Uhr
