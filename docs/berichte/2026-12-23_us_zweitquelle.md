@@ -71,18 +71,36 @@ Gebaut: `betrieb/us_nachtrag.py`, `tools/us_nachtragen.py`, gemeinsamer Kern mit
 `docs/BETRIEB.md`, „Zweite Quelle für US-Titel“. Abweichung vom Plan: Abgefragt werden Bestand und Top 40 von A und B, weil die Vorschläge
 eines gesperrten Buchs nicht feststehen. Am 22.12. sind das 51 Titel.
 
-**Probe mit der echten Lücke vom 22.12.** (Kopie des Journals, eigene Schicht, kein Gateway, nichts echt eingetragen). Zwischenstand: Für 19 der 51
-Titel liegen Antworten von Tiingo vor, 32 warten an der Stundengrenze.
+**Probe mit der echten Lücke vom 22.12.** (Kopie des Journals, eigene Schicht, kein Gateway, nichts echt eingetragen), 17:05 Uhr, alle 51 Titel:
 
 | | vorher | nachher |
 | --- | --- | --- |
-| Fehlende Schlüsse bei den 34 gehaltenen Titeln | 34 | 16 |
-| Befunde Fundamental A / B | 20 / 19 | 7 / 11 |
+| Fehlende Schlüsse bei den 34 gehaltenen Titeln | 34 | 0 |
+| Befunde Fundamental A / B | 20 / 19 | 0 / 0 |
 
-- 18 Titel waren eintragbar. **BF-B wurde abgelehnt:** Das Tageshoch weicht um 0,73 % von Yahoo ab (27,70 gegen 27,50), erlaubt sind 0,5 %.
-- Ist die Grenze zu eng? Nein: An 1.140 früheren Titel-Tagen (19 Titel, 60 Handelstage) weichen Eröffnung, Hoch und Tief höchstens 0,024 % ab.
-  Der Fall ist also auffällig. Welche Quelle recht hat, ist offen. Die Grenze bleibt.
-- **Folge:** Ein einziger abgelehnter Titel sperrt weiter sein ganzes Buch. Für BF-B wäre am 05.01. nur Yahoo geblieben.
+- Eintragbar waren alle 34 gehaltenen Titel. Die 17 übrigen sind Kandidaten aus den Top 40; Yahoo wird für sie erst am Umschichtungstag abgefragt,
+  vorher lehnt das Werkzeug sie ab.
+- Bei einer Probe um 14:43 Uhr (19 Titel) wurde BF-B abgelehnt: Tageshoch 27,70 gegen 27,50 bei Yahoo, 0,73 % statt höchstens 0,5 %. An 2.040
+  früheren Titel-Tagen (34 Titel, 60 Handelstage) weichen Eröffnung, Hoch und Tief höchstens 0,024 % ab. Die Grenze ist nicht zu eng und bleibt.
+- **Folge:** Ein einziger abgelehnter Titel sperrt weiter sein ganzes Buch, wenn er gehalten oder vorgeschlagen ist.
+
+**Befund: Yahoo beschriftet Werte des laufenden Tages mit dem Vortag.**
+- Fehlt der Schluss des Vortags, liefert ein Abruf „bis zum Vortag“ ab der nächsten Börseneröffnung Eröffnung, Hoch, Tief und Umsatz von **heute**,
+  beschriftet mit **gestern**. Gezeigt am 23.12. um 17:03 Uhr: Die Zeile „22.12.“ war gleich der Zeile „23.12.“ aus einem Abruf bis heute.
+- Ein falscher Schluss entsteht dadurch nicht, das Feld bleibt leer.
+- Im US-Nachtrag behoben: Yahoo-Werte, die nach der nächsten US-Eröffnung geholt wurden, zählen nicht als Gegenprobe; die Anzeige sagt das.
+  Ohne die Korrektur wurden um 17 Uhr 31 richtige Werte abgelehnt. **Den Nachtrag deshalb möglichst vor 15:30 Uhr machen und vorher keinen
+  Tageslauf nach 15:30 Uhr starten**, dann greift die Gegenprobe.
+- **Nicht behoben, offen für Jakob: Stop nach einem Kauf.** `kursluecken.eroeffnung` nimmt bei fehlendem Schluss die Eröffnung aus diesem Vermerk.
+  Bei IUSA und EUNN (crossover, gekauft am 21.12.) ist der Vermerk „21.12.“ gleich der Zeile vom 22.12.
+
+| Titel | verwendete Eröffnung | Vergleich für den 21.12. | Stop heute | Stop mit Vergleichswert |
+| --- | --- | --- | --- | --- |
+| IUSA | 68,20 € | 68,34 € (Eröffnung laut Alpha Vantage) | 66,03 € | 66,17 € |
+| EUNN | 72,68 € | 72,70 € (Ausführungskurs) | 70,41 € | 70,43 € |
+
+- Vorschlag dafür: Vermerke nur speichern, wenn der Abruf vor der nächsten Eröffnung der Börse lag; sonst gilt wie bei fehlender Eröffnung vorläufig
+  der Ausführungskurs. Dieselbe Regel für den Xetra-Nachtrag. Das ändert Stops, deshalb erst nach Freigabe.
 
 **Beginnt die Grenze von 500 Titeln am Monatsersten neu?** Nicht belegt. Für die Bandbreite nennt Tiingo den Monatsersten (Mitternacht New York),
 für die 500 Titel steht nirgends ein Neubeginn. Sicher zeigt es nur die Nutzungsanzeige im Tiingo-Konto am 01.01. Der eigene Zähler rechnet

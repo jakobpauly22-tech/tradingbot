@@ -56,6 +56,12 @@ def _zaehler(tmp_path, monat=500):
     return Zaehler(tmp_path / "abrufe.jsonl", 1000, monat)
 
 
+def _abgerufen(betrieb, zeit, ticker="ABBV"):                                        # noqa: F811
+    """Zeitpunkt des letzten Yahoo-Abrufs setzen (UTC)."""
+    k, meta = betrieb.lesen("kurse", ticker)
+    betrieb.schreiben("kurse", ticker, k, {**{x: w for x, w in meta.items() if x != "schluessel"}, "abgerufen_um": zeit})
+
+
 def _vorschlaege(tmp_path, client=None, titel=("ABBV",), jetzt=JETZT, monat=500):
     return un.vorschlaege(TAG, list(titel), client or Client(), _zaehler(tmp_path, monat), KONFIG, jetzt)
 
@@ -78,6 +84,7 @@ def test_passender_wert_ist_eintragbar_und_vorhandene_tage_werden_nicht_abgefrag
 
 def test_ablehnungen(betrieb, tmp_path):  # noqa: F811
     _laden()
+    _abgerufen(betrieb, "2026-12-23T14:29:00+00:00")         # 09:29 New York, vor der nächsten Eröffnung
     assert "Split" in _gruende(tmp_path, _tiingo(split=2.0))
     assert "weicht um" in _gruende(tmp_path, _tiingo(faktor=1.002))
     assert "Hoch passt nicht" in _gruende(tmp_path, _tiingo(high=1e6))
@@ -85,6 +92,15 @@ def test_ablehnungen(betrieb, tmp_path):  # noqa: F811
     assert "fortgeschrieben" in _gruende(tmp_path, _tiingo(close=_tiingo(bis="2026-12-21")[-1]["close"], high=1e6, low=0.1))
     nur_der_tag = _tiingo()[-1:]
     assert "kein gemeinsamer Tag" in _gruende(tmp_path, nur_der_tag)
+
+
+def test_vermerk_nach_der_naechsten_eroeffnung_zaehlt_nicht(betrieb, tmp_path):  # noqa: F811
+    """Befund 23.12.2026: Ab 15:30 Uhr stehen unter dem Vortag die Werte des laufenden Tages."""
+    _laden()
+    _abgerufen(betrieb, "2026-12-23T14:30:00+00:00")
+    v = _vorschlaege(tmp_path, Client(_tiingo(high=1e6)))[0]
+    assert v["gruende"] == [] and v["vermerk"] == {} and any("Gegenprobe" in h and "entfällt" in h for h in v["hinweise"])
+    assert un.naechste_eroeffnung(date(2026, 12, 24)).date() == date(2026, 12, 28)   # Feiertag und Wochenende
 
 
 def test_erst_nach_der_korrekturzeit_und_erst_wenn_yahoo_gefragt_wurde(betrieb, tmp_path):  # noqa: F811

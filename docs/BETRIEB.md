@@ -2260,6 +2260,8 @@ Nur Nachtrag mit Freigabe je Tag, nie stiller Ersatz. Code `betrieb/us_nachtrag.
 - **Zeitpunkt:** ab 02:00 Uhr am Folgetag, so lange korrigiert Tiingo. Vorher muss ein Tageslauf Yahoo nach dem Tag gefragt haben.
 - **Prüfungen** wie bei Xetra. Zusätzlich muss der letzte gemeinsame Schluss davor bei beiden Quellen auf 0,05 % gleich sein. Nennt Tiingo ab
   dem Tag einen Split, wird nicht eingetragen. Eine Dividende wird angezeigt und mit eingetragen.
+- **Möglichst vor 15:30 Uhr am Folgetag:** Danach stehen bei Yahoo unter dem Vortag Eröffnung, Hoch und Tief des laufenden Tages. Solche Werte
+  zählen nicht als Gegenprobe, die Anzeige nennt das (Befund 23.12.2026, `docs/berichte/2026-12-23_us_zweitquelle.md`).
 - **Grenzen von Tiingo:** 50 Abrufe je Stunde, 1.000 am Tag, 500 verschiedene Titel im Monat. An der Stundengrenze bleibt der Rest offen,
   derselbe Aufruf setzt später fort. Bei rund 50 Titeln sind zwei Stundenfenster nötig.
 - **Ein abgelehnter Titel sperrt weiter sein ganzes Buch** (`tageslauf.pruefen`), wenn er gehalten oder vorgeschlagen ist.
