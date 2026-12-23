@@ -2179,7 +2179,7 @@ nachträglich aus der Antwort. Code: `betrieb/kursluecken.py`, `daten/kurse.py`.
 
 **Grundsatz:** Kein Kurs wird geschätzt oder ersetzt. NaN oder ≤ 0 gilt als fehlend, wird nie als Kurs gespeichert und
 überschreibt nie einen gültigen Wert. Eröffnung, Hoch und Tief eines solchen Tags bleiben als Vermerk in den
-Cache-Metadaten (`ohne_schluss`). Im Betrieb werden Lücken ab 01.12.2026 (`config/daten.yaml`, `kurse.luecken_ab`) per
+Cache-Metadaten (`ohne_schluss`), aber nur, wenn sie vor der nächsten Eröffnung der Börse abgerufen wurden (siehe unten). Im Betrieb werden Lücken ab 01.12.2026 (`config/daten.yaml`, `kurse.luecken_ab`) per
 Handelskalender erkannt und bei jedem Lauf neu abgerufen.
 
 **Letzter Schluss fehlt:** Nur die betroffenen Bücher machen keine Vorschläge und bekommen keinen neuen Buchwert.
@@ -2204,7 +2204,7 @@ bisherige Sperre der Vorschläge.
 | SMA, ATR | rechnen mit den vorhandenen Schlüssen, solange höchstens 2 der letzten 20 Handelstage fehlen (`config/betrieb.yaml`, `datenpruefung.max_luecken_20_tage`), sonst pausieren die Technik-Bücher; die Zahl je ETF steht im Bericht |
 | Momentum 12−1 | fehlt ein benötigter Monatsschluss, ist die Monatsprüfung des Titels ausgesetzt und wird nachgeholt; Kurs-Stops gelten weiter |
 | Regime | fehlt der Schluss am letzten Handelstag des Monats, ist die Bewertung ausgesetzt und wird nachgeholt (`betrieb/regimebuch.py`; `engines/regime/signale.py` unverändert) |
-| Stop nach Kauf | Eröffnung des Ausführungstags aus dem Vermerk; fehlt sie, vorläufig der Ausführungskurs aus dem Journal (gemeldet), bei Nachlieferung einmal umgestellt; fehlt beides, pausiert das Buch |
+| Stop nach Kauf | Eröffnung des Ausführungstags: gültiger Yahoo-Wert, sonst abgelegter Wert der Zweitquelle mit Quelle, sonst vorläufig der Ausführungskurs aus dem Journal (gemeldet); der erste bessere Wert ersetzt den Stop genau einmal; fehlt alles, pausiert das Buch |
 | Buchwert, SPYI-Vergleich | kein neuer Wert |
 | VaR | trägt den letzten Schluss vor (Hinweis im Bericht); fehlt der letzte Schluss, „nicht berechenbar“ |
 
@@ -2213,6 +2213,29 @@ Sofortmeldung (kein Vorschlag). Titel ohne Schluss stehen namentlich als „Stop
 
 **Meldung:** Eine neue Lücke wird einmal sofort gemeldet, danach steht sie als eine Zeile im Tagesbericht, die
 Nachlieferung einmal ebenso. Den Handelskalender ergänzen keine Sonderschließungen: Sie erscheinen als Lücke.
+
+**Falsch beschriftete Yahoo-Werte (Befund und Korrektur, Jakob 23.12.2026):** Fehlt der Schluss des Vortags, liefert Yahoo ab
+der nächsten Eröffnung unter dem Datum des Vortags Eröffnung, Hoch und Tief des laufenden Tages.
+
+- Gespeichert wird ein solcher Wert nur, wenn der Abruf vor der nächsten Eröffnung der Heimatbörse lag (Xetra 09:00 Uhr
+  Frankfurt, NYSE 09:30 Uhr New York; Feiertage und Zeitumstellung nach Handelskalender). Der Vermerk trägt seine Abrufzeit
+  (`geholt_um`). Devisen haben keinen festen Handelsbeginn, dort wird nichts gespeichert.
+- Schon gespeicherte falsche Werte entfernt der nächste Lauf, ohne neuen Abruf. Der Tag bleibt als „ohne Schluss“ vermerkt.
+- Die Zweitquelle wird für die Eröffnung nur aus der Ablage gelesen (Xetra: Alpha Vantage, US: Tiingo). Bedingungen: Abruf nach
+  dem Tag, Kerze stimmig und nicht fortgeschrieben, letzter echter gemeinsamer Schluss höchstens 0,5 % neben Yahoo.
+- „Genau einmal“: Güte Yahoo vor Zweitquelle vor Ausführungskurs. Der erste bessere Wert ersetzt den Stop, danach bleibt er.
+  Alter und neuer Wert stehen im Protokoll und als Ereignis `stop_umgestellt` im Journal.
+- Gebuchte Eröffnungen von Ausführungen: Fehlende werden bei jedem Lauf nachgeholt, solche aus der Zweitquelle
+  (`eroeffnung_quelle`) einmal durch Yahoo ersetzt (Ereignis `eroeffnung_nachgetragen`).
+- Betroffen waren nur IUSA und EUNN (Käufe im Buch crossover am 21.12.2026). Korrektur: `tools/stop_korrektur_20261223.py`.
+
+| Stelle | Nutzt den Vermerk | Folge |
+| --- | --- | --- |
+| Stop nach Kauf | ja | berichtigt |
+| Abweichung zur Eröffnung bei Ausführungen | ja | berichtigt, IUSA und EUNN über das Werkzeug |
+| Einordnung der Tagesorders (P als DAY) | ja | berichtigt; keine Buchung betroffen |
+| Xetra- und US-Nachtrag (Gegenprobe) | ja | falsche Werte zählen nicht, die Anzeige sagt es |
+| Limit- und Whipsaw-Messung, Quartals-Review | nein, nur Tage mit Schluss | unverändert, der 21.12. zählt als „ohne Eröffnung“ |
 
 **Zweite Quelle:** siehe nächster Abschnitt.
 

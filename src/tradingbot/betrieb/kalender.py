@@ -16,8 +16,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 BOERSEN = {
-    "xetra": {"zone": ZoneInfo("Europe/Berlin"), "schluss": time(17, 50)},
-    "nyse": {"zone": ZoneInfo("America/New_York"), "schluss": time(16, 15)},
+    "xetra": {"zone": ZoneInfo("Europe/Berlin"), "eroeffnung": time(9, 0), "schluss": time(17, 50)},
+    "nyse": {"zone": ZoneInfo("America/New_York"), "eroeffnung": time(9, 30), "schluss": time(16, 15)},
 }
 
 
@@ -83,6 +83,14 @@ def letzte_abgeschlossene_sitzung(boerse: str, jetzt: datetime) -> date:
         while not ist_handelstag(boerse, d):
             d -= timedelta(days=1)
     return d
+
+
+def naechste_eroeffnung(boerse: str, tag: date) -> datetime:
+    """Eröffnung der ersten Sitzung nach dem Tag (mit Zeitzone der Börse; Feiertage und Zeitumstellung berücksichtigt)."""
+    d = tag + timedelta(days=1)
+    while not ist_handelstag(boerse, d):
+        d += timedelta(days=1)
+    return datetime.combine(d, BOERSEN[boerse]["eroeffnung"], tzinfo=BOERSEN[boerse]["zone"])
 
 
 def boerse_von(ticker: str) -> str:

@@ -230,7 +230,7 @@ EINHEITEN: dict[str, dict[str, str]] = {
                       **{s: "neutral" for s in ("exec_id", "order_ref", "buch", "ticker", "richtung", "gebuehr_eur", "zeit", "waehrung",
                                                 "gebuehr", "gebuehr_waehrung", "boerse", "gebuehr_ibkr", "gebuehr_ibkr_waehrung",
                                                 "gebuehr_modell_eur", "quelle", "gebuehr_angenommen", "tagesorder",
-                                                "abweichung_eroeffnung", "eroeffnung_ueber_limit")}},
+                                                "abweichung_eroeffnung", "eroeffnung_ueber_limit", "eroeffnung_quelle")}},
     "dividenden": {"stueck": "historisch", **{s: "neutral" for s in ("buch", "ticker", "ex_tag", "betrag_eur")}},
     "kassenbuchungen": {"stueck": "historisch", "satz": "historisch",
                         **{s: "neutral" for s in ("beleg_id", "buch", "art", "ticker", "conid", "action_id", "ex_tag", "zahltag", "waehrung",

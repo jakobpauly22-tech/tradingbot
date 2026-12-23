@@ -9,8 +9,9 @@ Regeln:
   Schlüssen, solange höchstens `max_luecken_20_tage` der letzten 20 Handelstage fehlen; sonst pausiert das Buch.
 - Pausiertes Technik-Buch: Stops gehaltener Titel mit gültigem Schluss werden geprüft, ein gerissener Stop wird sofort
   gemeldet (kein Vorschlag); Titel ohne Schluss werden als „Stop nicht geprüft“ genannt.
-- Stop nach einem Kauf (`stops_nach_kauf`): Fehlt der Ausführungstag in der Reihe, gilt seine echte Eröffnung aus dem
-  Vermerk, sonst vorläufig der Ausführungskurs aus dem Journal; kommt die Eröffnung nach, wird einmal umgestellt.
+- Stop nach einem Kauf (`stops_nach_kauf`, Reihenfolge Jakob 23.12.2026): Fehlt der Ausführungstag in der Reihe, gilt seine
+  Eröffnung von Yahoo, sonst die abgelegte Eröffnung der Zweitquelle (mit Quelle), sonst vorläufig der Ausführungskurs aus
+  dem Journal. Kommt später ein besserer Wert, wird der Stop genau einmal neu gerechnet (Ereignis `stop_umgestellt`).
 - Fehlt ein Monatsschluss, den Momentum 12−1 braucht, wird die Monatsprüfung des Titels ausgesetzt und nachgeholt
   (`ohne_monatsschluss`, betrieb/buecher.technikbuch); beim Regime ebenso (betrieb/regimebuch.bewerten).
 - Eine Lücke wird einmal laut gemeldet, danach steht sie nur als eine Zeile im Tagesbericht (`lueckenmeldungen`).
@@ -78,17 +79,78 @@ def zu_viele_luecken(kurse: dict[str, pd.DataFrame], tag, maximal: int) -> list[
     return aus
 
 
-def eroeffnung(k: pd.DataFrame, tag) -> float | None:
-    """Echte Eröffnung am Tag: aus der Reihe oder aus dem Vermerk eines Tags ohne Schluss; sonst None."""
+YAHOO, AUSFUEHRUNG = "Yahoo", "Ausführungskurs"
+TOLERANZ_ZWEITQUELLE = 0.005                                 # Schluss davor gegen Yahoo: gleiche Reihe, gleiche Splitbasis
+
+
+class Eroeffnung(float):
+    """Eröffnungskurs mit Herkunft (`quelle`)."""
+
+    def __new__(cls, wert, quelle: str):
+        x = super().__new__(cls, wert)
+        x.quelle = quelle
+        return x
+
+
+def rang(quelle: str | None) -> int:
+    """Güte der Herkunft: Yahoo 2, Zweitquelle 1, Ausführungskurs 0. Ohne Angabe: Yahoo (Buchungen vor dem 23.12.2026)."""
+    return {None: 2, YAHOO: 2, AUSFUEHRUNG: 0}.get(quelle, 1)
+
+
+def eroeffnung(k: pd.DataFrame, tag, ticker: str | None = None) -> Eroeffnung | None:
+    """Eröffnung am Tag: Yahoo (Kursreihe oder Vermerk eines Tags ohne Schluss), sonst ein nachgetragener Wert, sonst mit `ticker` die
+    Ablage der Zweitquelle (ohne Abruf); sonst None."""
     t = pd.Timestamp(tag).normalize()
-    if t in k.index:
-        wert = k.loc[t, "open"]
+    fremd = (k.attrs.get("nachgetragen") or {}).get(str(t.date()))
+    in_reihe = k.loc[t, "open"] if t in k.index else None
+    vermerk = ((k.attrs.get("ohne_schluss") or {}).get(str(t.date())) or {}).get("open")
+    for wert, quelle in ((None if fremd else in_reihe, YAHOO), (vermerk, YAHOO), (in_reihe if fremd else None, (fremd or {}).get("quelle"))):
+        if wert is not None and pd.notna(wert) and wert > 0:
+            return Eroeffnung(wert, quelle)
+    return eroeffnung_aus_ablage(k, t, ticker) if ticker else None
+
+
+def eroeffnung_aus_ablage(k: pd.DataFrame, tag, ticker: str) -> Eroeffnung | None:
+    """Eröffnung aus der Ablage der Zweitquelle (Xetra: Alpha Vantage, US: Tiingo), nur im Betrieb und ohne neuen Abruf. Nur wenn der Tag
+    beim Abruf abgeschlossen war, die Kerze stimmig und nicht fortgeschrieben ist und der letzte echte gemeinsame Schluss davor zu
+    Yahoo passt."""
+    from tradingbot.backtest.tresor import im_betriebsmodus
+
+    if not im_betriebsmodus():
+        return None
+    from tradingbot.betrieb import us_nachtrag, xetra_gegenprobe
+    from tradingbot.daten import alphavantage as av
+
+    t = pd.Timestamp(tag).normalize()
+    if boerse_von(ticker) == "xetra":
+        name, (reihe, um) = "Alpha Vantage", av.abgelegte_reihe(xetra_gegenprobe.ablage(), ticker)
+        if um is None or um.date() <= t.date():
+            return None
     else:
-        wert = ((k.attrs.get("ohne_schluss") or {}).get(str(t.date())) or {}).get("open")
-    return float(wert) if wert is not None and pd.notna(wert) and wert > 0 else None
+        name, (reihe, um) = "Tiingo", us_nachtrag._abgelegt(ticker, t.date()) or (None, None)
+        if reihe is not None and (reihe.loc[reihe.index >= t, "split"] > 0).any():
+            return None
+    if reihe is None or t not in reihe.index:
+        return None
+    vortag = reihe["close"].shift(1)
+    echt = [d for d in reihe.index if d <= t and not av.fortgeschrieben(reihe.loc[d], vortag[d] if pd.notna(vortag[d]) else None)]
+    z = reihe.loc[t]
+    if t not in echt or not 0 < z["low"] <= min(z["open"], z["close"]) <= max(z["open"], z["close"]) <= z["high"]:
+        return None
+    davor = [d for d in echt if d < t and d in k.index][-1:]
+    if not davor or abs(reihe.loc[davor[0], "close"] / k.loc[davor[0], "close"] - 1) > TOLERANZ_ZWEITQUELLE:
+        return None
+    return Eroeffnung(z["open"], f"{name}, abgerufen {um:%d.%m.%Y}")
 
 
 # --- Stop nach einem Kauf (Ergänzung 1) ---------------------------------------------------------------------------------
+STOP_ENDGUELTIG = "Stop endgültig"
+
+
+def vorlaeufig_text(quelle: str) -> str:
+    return "dem Ausführungskurs" if quelle == AUSFUEHRUNG else quelle
+
+
 def _ausfuehrung(journal, buch: str, ticker: str, nach) -> tuple[pd.Timestamp, float] | None:
     """(Handelstag, Ø Ausführungskurs in EUR) des ersten Kaufs nach dem Signaltag `nach`, aus dem Journal."""
     from tradingbot.betrieb.tageslauf import _ausfuehrungstag
@@ -109,7 +171,8 @@ def stops_nach_kauf(zustand: dict, bestand: dict[str, float], kurse: dict[str, p
     """Kauftag und Stop frisch gekaufter Titel, wenn der erste Handelstag nach dem Signal in der Kursreihe fehlt.
 
     Stop = Eröffnung am Ausführungstag − Faktor · ATR am Signaltag, wie `SatelliteStrategie.zielgewichte`. Ohne Lücke bleibt
-    alles der Strategie überlassen (dieselbe Rechnung). Rückgabe: (Zustand, Meldungen, Titel ohne bestimmbaren Stop).
+    alles der Strategie überlassen (dieselbe Rechnung). `stops_vorlaeufig` merkt Stops, die nicht aus einer Yahoo-Eröffnung stammen;
+    der erste bessere Wert ersetzt sie, danach bleibt der Stop. Rückgabe: (Zustand, Meldungen, Titel ohne bestimmbaren Stop).
     `immer`: auch ohne Lücke rechnen (pausiertes Buch, in dem die Strategie nicht läuft; der Zustand wird dort nie gespeichert)."""
     positionen = {t: dict(p) for t, p in (zustand.get("positionen") or {}).items()}
     vorlaeufig = {t: dict(v) for t, v in (zustand.get("stops_vorlaeufig") or {}).items() if bestand.get(t, 0) > 0 and t in positionen}
@@ -120,33 +183,39 @@ def stops_nach_kauf(zustand: dict, bestand: dict[str, float], kurse: dict[str, p
         k, abstand = kurse[t], stop_faktor * float(p["atr_signal"])
         if t in vorlaeufig:
             kauf_tag = pd.Timestamp(vorlaeufig[t]["kauf_tag"])
-            o = eroeffnung(k, kauf_tag)
-            if o is not None:
+            o, quelle_alt = eroeffnung(k, kauf_tag, t), vorlaeufig[t].get("quelle") or AUSFUEHRUNG
+            if o is not None and rang(o.quelle) > rang(quelle_alt):
                 alt, p["stop"] = p["stop"], o - abstand
                 del vorlaeufig[t]
-                meldungen.append(mld.info(f"{buch} {t}: Eröffnung vom {kauf_tag:%d.%m.%Y} nachgeliefert ({o:.2f} €) – Stop endgültig "
-                                          f"{p['stop']:.2f} € (vorläufig war {alt:.2f} €)"))
+                meldungen.append(mld.info(f"{buch} {t}: Eröffnung vom {kauf_tag:%d.%m.%Y} nachgeliefert ({o:.2f} €, {o.quelle}) – {STOP_ENDGUELTIG} "
+                                          f"{p['stop']:.2f} € (vorläufig war {alt:.2f} € aus {vorlaeufig_text(quelle_alt)})"))
             continue
         if p.get("kauf_tag"):
             continue
         fehlt = fehlende_handelstage(k.index, t, pd.Timestamp(p["signal_tag"]) + pd.Timedelta(days=1), tag)
         danach = k.index[k.index > pd.Timestamp(p["signal_tag"])]
-        if not immer and (not fehlt or (len(danach) and danach[0].date() < fehlt[0])):
+        fremd = bool(len(danach)) and str(danach[0].date()) in (k.attrs.get("nachgetragen") or {})
+        if not immer and not fremd and (not fehlt or (len(danach) and danach[0].date() < fehlt[0])):
             continue                                         # erster Handelstag nach dem Signal ist da: Strategie rechnet selbst
         a = _ausfuehrung(journal, buch, t, p["signal_tag"])
         if a is None:
             ohne.append(t)
             continue
         kauf_tag, preis = a
-        o = eroeffnung(k, kauf_tag)
+        o = eroeffnung(k, kauf_tag, t)
         p["kauf_tag"], p["stop"] = str(kauf_tag.date()), (o if o is not None else preis) - abstand
+        if o is not None and rang(o.quelle) < rang(YAHOO):
+            vorlaeufig[t] = {"kauf_tag": str(kauf_tag.date()), "preis": float(o), "quelle": o.quelle}
+            meldungen.append(mld.hinweis(f"{buch} {t}: Yahoo hat keine Eröffnung vom {kauf_tag:%d.%m.%Y} – Stop {p['stop']:.2f} € aus der Eröffnung "
+                                         f"{o:.2f} € ({o.quelle}); liefert Yahoo sie noch, wird er einmal neu gerechnet"))
+            continue
         if o is not None and kauf_tag in k.index:
             continue                                         # nur mit `immer`: gewöhnliche Rechnung, nichts zu melden
         if o is not None:
             meldungen.append(mld.hinweis(f"{buch} {t}: Kauf am {kauf_tag:%d.%m.%Y}, dieser Tag hat keinen Schlusskurs – Stop {p['stop']:.2f} € aus der "
                                          f"echten Eröffnung {o:.2f} €"))
         else:
-            vorlaeufig[t] = {"kauf_tag": str(kauf_tag.date()), "preis": preis}
+            vorlaeufig[t] = {"kauf_tag": str(kauf_tag.date()), "preis": preis, "quelle": AUSFUEHRUNG}
             meldungen.append(mld.hinweis(f"{buch} {t}: Eröffnung vom {kauf_tag:%d.%m.%Y} fehlt – Stop VORLÄUFIG {p['stop']:.2f} € aus dem "
                                          f"Ausführungskurs {preis:.2f} €; wird umgestellt, sobald die Eröffnung da ist"))
     if not immer and not meldungen and vorlaeufig == (zustand.get("stops_vorlaeufig") or {}):
@@ -156,6 +225,13 @@ def stops_nach_kauf(zustand: dict, bestand: dict[str, float], kurse: dict[str, p
     if vorlaeufig:
         neu["stops_vorlaeufig"] = vorlaeufig
     return neu, meldungen, ohne
+
+
+def umstellungen_festhalten(journal, buch: str, meldungen: list[str], jetzt=None) -> None:
+    """Jede Umstellung eines vorläufigen Stops einmal als Ereignis mit altem und neuem Wert (erst, wenn der Zustand gespeichert wird)."""
+    for m in meldungen:
+        if STOP_ENDGUELTIG in m and not journal.db.execute("SELECT 1 FROM ereignisse WHERE art='stop_umgestellt' AND text=?", (str(m),)).fetchone():
+            journal.ereignis("stop_umgestellt", str(m), buch, jetzt=jetzt)
 
 
 def vorlaeufige_uebernehmen(vor: dict, nach: dict) -> dict:

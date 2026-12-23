@@ -225,6 +225,7 @@ class _Journal:
 
 def test_fremder_wert_steht_jeden_abend_im_bericht_und_heisst_nie_nachgeliefert(betrieb):  # noqa: F811
     j = _Journal()
+    _laden(_roh(d21=["Close"]), "2026-12-21")                # am Abend des 21.12. geholt: Eröffnung, Hoch und Tief gelten
 
     def abend():
         lader = kursluecken.Lader(lambda t, bis, art: _laden(_roh(d21=["Close"]), "2026-12-22")[0])

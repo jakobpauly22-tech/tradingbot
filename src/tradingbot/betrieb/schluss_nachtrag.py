@@ -35,8 +35,11 @@ def pruefen(quelle: Quelle, ticker: str, tag: date, reihe: pd.DataFrame | None, 
     """Vorschlag für einen Titel: {ticker, zeile, vermerk, gruende, hinweise}; `gruende` nicht leer: nicht eintragbar."""
     from tradingbot.betrieb.kalender import boerse_von, ist_handelstag
 
+    from tradingbot.daten.kurse import vermerke_pruefen
+
     t, gruende, hinweise, zeile = pd.Timestamp(tag), [], [], None
-    vermerk = (meta.get("ohne_schluss") or {}).get(str(tag)) or {}
+    vermerke, falsch = vermerke_pruefen(ticker, dict(meta.get("ohne_schluss") or {}), meta.get("abgerufen_um"))
+    vermerk = vermerke.get(str(tag)) or {}
     if tag >= heute:
         gruende.append("Tag ist noch nicht abgeschlossen")
     if tag < luecken_ab:
@@ -65,7 +68,8 @@ def pruefen(quelle: Quelle, ticker: str, tag: date, reihe: pd.DataFrame | None, 
                 if vermerk.get(s) and abs(zeile[s] / vermerk[s] - 1) > toleranz:
                     gruende.append(f"{name} passt nicht zu Yahoo ({zeile[s]} gegen {vermerk[s]:.4f})")
         if not vermerk:
-            hinweise.append("Yahoo liefert für den Tag weder Eröffnung noch Hoch oder Tief, keine Gegenprobe möglich")
+            hinweise.append("Gegenprobe von Eröffnung, Hoch und Tief entfällt: Yahoo-Werte erst nach der nächsten Eröffnung geholt" if str(tag) in falsch
+                            else "Yahoo liefert für den Tag weder Eröffnung noch Hoch oder Tief, keine Gegenprobe möglich")
         if kurse is not None and not kurse.empty and (davor := kurse.index[kurse.index < t]).size:
             sprung = zeile["close"] / float(kurse.loc[davor[-1], "close"]) - 1
             hinweise.append(f"Änderung gegen den letzten Yahoo-Schluss vom {davor[-1]:%d.%m.%Y}: {sprung:+.2%}")

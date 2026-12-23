@@ -8,7 +8,7 @@
 - Der Tageslauf muss Yahoo schon nach dem Tag gefragt haben, sonst steht nicht fest, dass Yahoo ihn nicht liefert.
 - Der letzte gemeinsame Schluss davor muss bei beiden Quellen gleich sein (gleiche Aktie, gleiche Splitbasis).
 - Yahoo beschriftet beim Abruf „bis zum Vortag“ Eröffnung, Hoch und Tief des laufenden Tages mit dem Vortag (Befund 23.12.2026).
-  Ein Vermerk, der nach der nächsten US-Eröffnung geholt wurde, gehört deshalb nicht sicher zum Tag und zählt nicht als Gegenprobe.
+  Solche Werte werden nicht gespeichert und zählen nicht als Gegenprobe (`daten.kurse.vermerke_pruefen`).
 - Nennt Tiingo ab dem Tag einen Split, wird nicht eingetragen. Eine Dividende wird angezeigt und mit eingetragen.
 - Antworten liegen in der Ablage; ein Abbruch an der Stundengrenze lässt sich mit demselben Aufruf fortsetzen.
 """
@@ -28,7 +28,6 @@ from tradingbot.daten.tiingo_zaehler import GrenzeErreicht
 
 UNTERORDNER = "tiingo_nachtrag"
 KORREKTUR_BIS = time(20, 0)                                  # New York; laut Tiingo-Dokumentation (23.12.2026)
-EROEFFNUNG = time(9, 30)                                     # New York
 BERLIN, NEW_YORK = ZoneInfo("Europe/Berlin"), ZoneInfo("America/New_York")
 
 
@@ -46,27 +45,6 @@ def endgueltig_ab(tag: date) -> datetime:
     return datetime.combine(tag, KORREKTUR_BIS, tzinfo=NEW_YORK).astimezone(BERLIN).replace(tzinfo=None)
 
 
-def naechste_eroeffnung(tag: date) -> datetime:
-    """Eröffnung der ersten NYSE-Sitzung nach dem Tag (mit Zeitzone)."""
-    from tradingbot.betrieb.kalender import ist_handelstag
-
-    d = tag + timedelta(days=1)
-    while not ist_handelstag("nyse", d):
-        d += timedelta(days=1)
-    return datetime.combine(d, EROEFFNUNG, tzinfo=NEW_YORK)
-
-
-def _meta_mit_sicherem_vermerk(tag: date, meta: dict) -> tuple[dict, bool]:
-    """(Metadaten, Vermerk verworfen?): Vermerk des Tags nur, wenn der Abruf vor der nächsten US-Eröffnung lag."""
-    ohne = meta.get("ohne_schluss") or {}
-    if str(tag) not in ohne:
-        return meta, False
-    um = meta.get("abgerufen_um")
-    if um and datetime.fromisoformat(um) < naechste_eroeffnung(tag):
-        return meta, False
-    return {**meta, "ohne_schluss": {k: w for k, w in ohne.items() if k != str(tag)}}, True
-
-
 def titel(zusaetzlich=()) -> tuple[list[str], str]:
     """(US-Titel: Bestand zuerst, dann Top 40, dann von Hand genannte; Stand der Liste)."""
     from tradingbot.betrieb import abspaltung_vorwarnung as av
@@ -80,11 +58,7 @@ def titel(zusaetzlich=()) -> tuple[list[str], str]:
 def pruefen(ticker: str, tag: date, reihe: pd.DataFrame | None, abgerufen: datetime | None, kurse: pd.DataFrame | None, meta: dict, *,
             jetzt: datetime, luecken_ab: date, toleranz: float, toleranz_vortag: float) -> dict:
     """Vorschlag für einen Titel wie `schluss_nachtrag.pruefen`, dazu die Regeln für US-Titel."""
-    meta, verworfen = _meta_mit_sicherem_vermerk(tag, meta)
     v = kern.pruefen(QUELLE, ticker, tag, reihe, abgerufen, kurse, meta, heute=jetzt.date(), luecken_ab=luecken_ab, toleranz=toleranz)
-    if verworfen:
-        v["hinweise"] = ["Gegenprobe von Eröffnung, Hoch und Tief entfällt: Yahoo-Werte erst nach der nächsten US-Eröffnung geholt"
-                         if h.startswith("Yahoo liefert für den Tag weder") else h for h in v["hinweise"]]
     t, ab = pd.Timestamp(tag), endgueltig_ab(tag)
     if jetzt < ab or (abgerufen is not None and abgerufen < ab):
         v["gruende"].append(f"Tiingo korrigiert bis {ab:%d.%m.%Y %H:%M} Uhr, Abruf erst danach")

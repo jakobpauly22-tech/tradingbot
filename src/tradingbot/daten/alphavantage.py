@@ -168,15 +168,20 @@ class AlphaVantageClient:
 
     def abgelegt(self, ticker: str) -> tuple[pd.DataFrame | None, datetime | None]:
         """Zuletzt abgelegte Reihe und ihre Abrufzeit, ohne Netz."""
-        from tradingbot.daten.schicht import lesepfad
+        return abgelegte_reihe(self.ablage, ticker)
 
-        p = lesepfad(self._datei(ticker))
-        if not p.exists():
-            return None, None
-        d = json.loads(p.read_text(encoding="utf-8"))
-        df = pd.DataFrame(d["kurse"]).T
-        df.index = pd.DatetimeIndex(df.index, name="datum")
-        return df.sort_index(), datetime.fromisoformat(d["abgerufen_um"])
+
+def abgelegte_reihe(ablage: Path, ticker: str) -> tuple[pd.DataFrame | None, datetime | None]:
+    """Abgelegte Reihe eines Titels ohne Client und ohne Netz; (None, None), wenn es keine gibt."""
+    from tradingbot.daten.schicht import lesepfad
+
+    p = lesepfad(ablage / "kurse" / f"{ticker}.json")
+    if not p.exists():
+        return None, None
+    d = json.loads(p.read_text(encoding="utf-8"))
+    df = pd.DataFrame(d["kurse"]).T
+    df.index = pd.DatetimeIndex(df.index, name="datum")
+    return df.sort_index(), datetime.fromisoformat(d["abgerufen_um"])
 
 
 def _atomar(pfad: Path, inhalt) -> None:

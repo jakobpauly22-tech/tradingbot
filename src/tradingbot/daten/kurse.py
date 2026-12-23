@@ -113,6 +113,36 @@ def ohne_schluss_trennen(daten: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, d
     return daten[gueltig], vermerk
 
 
+def _jetzt() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def vermerk_gehoert_zum_tag(ticker: str, tag: str, geholt_um: str | None) -> bool:
+    """Gehören Eröffnung, Hoch und Tief eines Tags ohne Schluss wirklich zu diesem Tag?
+
+    Befund 23.12.2026: Fehlt der Schluss des Vortags, liefert Yahoo ab der nächsten Eröffnung unter dem Datum des Vortags die
+    Werte des laufenden Tages. Deshalb zählt nur ein Abruf vor der nächsten Eröffnung der Heimatbörse. Devisen: nie (kein
+    fester Handelsbeginn)."""
+    from tradingbot.betrieb.kalender import boerse_von, naechste_eroeffnung
+
+    if not geholt_um or ticker.endswith("=X"):
+        return False
+    return datetime.fromisoformat(geholt_um) < naechste_eroeffnung(boerse_von(ticker), date.fromisoformat(tag))
+
+
+def vermerke_pruefen(ticker: str, vermerke: dict, abgerufen_um: str | None) -> tuple[dict, list[str]]:
+    """(Vermerke ohne falsch beschriftete Werte, bereinigte Tage). Der Tag selbst bleibt als „ohne Schluss“ stehen. `abgerufen_um`
+    gilt für ältere Einträge ohne eigene Abrufzeit (`geholt_um`)."""
+    aus, entfernt = {}, []
+    for tag, werte in vermerke.items():
+        um = werte.get("geholt_um") or abgerufen_um
+        if werte and not vermerk_gehoert_zum_tag(ticker, tag, um):
+            entfernt.append(tag)
+            werte = {}
+        aus[tag] = {**werte, "geholt_um": um} if werte else {}
+    return aus, entfernt
+
+
 def _vermerk_ergaenzen(alt: dict, neu: dict, index: pd.DatetimeIndex) -> dict:
     """Vermerke zusammenführen: neue Werte gelten, eine früher gelieferte Eröffnung bleibt; Tage mit Schluss fallen weg."""
     vorhanden = {str(t.date()) for t in index[-400:]}
@@ -133,7 +163,7 @@ def _offene_luecken(daten: pd.DataFrame, ticker: str, ende: date) -> list[date]:
 
 def _abruf_her(meta: dict) -> timedelta:
     try:
-        return datetime.now(timezone.utc) - datetime.fromisoformat(meta["abgerufen_um"])
+        return _jetzt() - datetime.fromisoformat(meta["abgerufen_um"])
     except (KeyError, TypeError, ValueError):
         return timedelta.max
 
@@ -148,6 +178,12 @@ def _zusammenfuehren(alt: pd.DataFrame, neu: pd.DataFrame) -> tuple[pd.DataFrame
     kombiniert = pd.concat([alt, neu])
     kombiniert = kombiniert[~kombiniert.index.duplicated(keep="last")].sort_index()
     return kombiniert, True
+
+
+def _im_betrieb() -> bool:
+    from tradingbot.backtest.tresor import im_betriebsmodus
+
+    return im_betriebsmodus()
 
 
 def _als_datum(wert) -> date:
@@ -190,7 +226,10 @@ def lade_kurse(
         return _mit_attrs(normalisieren(None), ticker, None)
 
     daten, meta = cache.lesen(BEREICH, ticker)
-    geaendert, vermerk = False, dict(meta.get("ohne_schluss") or {})
+    geaendert = False
+    vermerk, falsch = vermerke_pruefen(ticker, dict(meta.get("ohne_schluss") or {}), meta.get("abgerufen_um"))
+    if falsch:
+        log.warning("%s: Eröffnung, Hoch und Tief vom %s entfernt, erst nach der nächsten Eröffnung abgerufen", ticker, ", ".join(falsch))
     nachgetragen = dict(meta.get("nachgetragen") or {})
     if daten is None:
         daten, waehrung, vermerk = _vollabruf(ticker, start, ende, abrufer)
@@ -211,6 +250,7 @@ def lade_kurse(
             roh, waehrung_neu = abrufer(ticker, teil_start, teil_ende)
             waehrung = waehrung or waehrung_neu
             neu, vermerk_neu = ohne_schluss_trennen(normalisieren(roh))
+            vermerk_neu = vermerke_pruefen(ticker, vermerk_neu, _jetzt().isoformat(timespec="seconds"))[0]
             ersetzt = [t for t in nachgetragen if pd.Timestamp(t) in neu.index]      # Yahoo hat geliefert: Yahoo gilt
             daten = daten.drop(index=[pd.Timestamp(t) for t in ersetzt], errors="ignore")
             for t in ersetzt:
@@ -230,9 +270,10 @@ def lade_kurse(
     daten = daten[daten.index < pd.Timestamp(heute)]
     abgerufen_um = meta.get("abgerufen_um")
     if geaendert:
-        abgerufen_um = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        abgerufen_um = _jetzt().isoformat(timespec="seconds")
         for befund in pruefe_kurse(daten, heute=heute):
             log.warning("%s: %s", ticker, befund)
+    if geaendert or (falsch and _im_betrieb()):                # bereinigter Vermerk: gespeichert mit der alten Abrufzeit
         cache.schreiben(
             BEREICH,
             ticker,
@@ -263,6 +304,7 @@ def lade_kurse(
 def _vollabruf(ticker: str, start: date, ende: date, abrufer: Abrufer) -> tuple[pd.DataFrame, str | None, dict]:
     roh, waehrung = abrufer(ticker, start, ende)
     daten, vermerk = ohne_schluss_trennen(normalisieren(roh))
+    vermerk = vermerke_pruefen(ticker, vermerk, _jetzt().isoformat(timespec="seconds"))[0]
     if daten.empty and (ende - start).days > 10:
         raise DatenFehler(f"Keine Kurse für {ticker} zwischen {start} und {ende} (Ticker falsch oder nicht gelistet?)")
     return daten, waehrung, vermerk

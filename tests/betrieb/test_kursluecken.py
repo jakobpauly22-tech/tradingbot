@@ -98,6 +98,7 @@ def betrieb(tmp_path, monkeypatch):
         return p
     monkeypatch.setattr(speicher, "betriebspfad", betriebspfad)
     monkeypatch.setattr(kurse, "LUECKE_NEU_NACH_MINUTEN", 0)
+    monkeypatch.setattr(kurse, "_jetzt", lambda: UHR["jetzt"])
     with betriebsmodus("Test", protokoll=tmp_path / "log"):
         yield ParquetCache(tmp_path / "betrieb" / "cache")
 
@@ -112,7 +113,15 @@ def _roh(**nan):
 ALLES = ["Open", "High", "Low", "Close"]
 
 
+UHR = {}                                                     # Zeit des Abrufs; _laden stellt sie auf 22:30 Uhr am letzten Tag
+
+
+def abends(bis):
+    return datetime.fromisoformat(f"{bis}T21:30:00+00:00")
+
+
 def _laden(roh, bis):
+    UHR["jetzt"] = abends(bis)
     q = _hilfen.SimulierteQuelle(roh)
     return kurse.lade_kurse("SPYI.DE", "2026-11-02", bis, abrufer=q, heute=date.fromisoformat(bis) + pd.Timedelta(days=1)), q
 
@@ -129,7 +138,8 @@ def test_nan_wird_nie_gespeichert_und_ueberschreibt_keinen_gueltigen_wert(betrie
 
 
 def test_luecke_wird_auch_nach_der_ueberlappung_neu_abgerufen_und_nachgeliefert(betrieb):
-    _laden(_roh(d02=["Close"]), "2026-12-18")
+    _laden(_roh(d02=["Close"]), "2026-12-02")
+    _laden(_roh(d02=ALLES), "2026-12-18")
     k, q = _laden(_roh(d02=ALLES), "2026-12-22")                                   # 7 Tage Überlappung reichten nicht zurück
     assert q.abrufe[0][0] == date(2026, 11, 25) and T("2026-12-02") not in k.index
     assert k.attrs["ohne_schluss"]["2026-12-02"]["open"] > 0                        # früher gelieferte Eröffnung bleibt vermerkt
@@ -143,7 +153,93 @@ def test_offene_luecke_hoechstens_ein_abruf_je_lauf(betrieb, monkeypatch):
     monkeypatch.setattr(kurse, "LUECKE_NEU_NACH_MINUTEN", 5)
     _laden(_roh(d21=["Close"]), "2026-12-22")
     k, q = _laden(_roh(), "2026-12-22")
-    assert q.abrufe == [] and k.attrs["ohne_schluss"]["2026-12-21"]["open"] > 0
+    assert q.abrufe == [] and k.attrs["ohne_schluss"] == {"2026-12-21": {}}          # am 22.12. geholt: Werte gehören nicht zum 21.12.
+
+
+# --- Falsch beschriftete Yahoo-Werte (Befund und Freigabe Jakob 23.12.2026) --------------------------------------------------
+@pytest.mark.parametrize("ticker, tag, letzter_gueltiger, erster_ungueltiger", [
+    ("IUSA.DE", "2026-12-21", "2026-12-22T07:59:59+00:00", "2026-12-22T08:00:00+00:00"),   # 09:00 Uhr Frankfurt, Winterzeit
+    ("IUSA.DE", "2026-12-23", "2026-12-28T07:59:59+00:00", "2026-12-28T08:00:00+00:00"),   # Heiligabend, Feiertage, Wochenende
+    ("IUSA.DE", "2027-07-01", "2027-07-02T06:59:59+00:00", "2027-07-02T07:00:00+00:00"),   # Sommerzeit
+    ("ABBV", "2026-12-24", "2026-12-28T14:29:59+00:00", "2026-12-28T14:30:00+00:00"),       # NYSE am 24. offen, dann bis Montag zu
+    ("ABBV", "2027-03-19", "2027-03-22T13:29:59+00:00", "2027-03-22T13:30:00+00:00"),       # USA schon Sommerzeit, Europa noch nicht
+])
+def test_vermerk_gilt_nur_bis_zur_naechsten_eroeffnung(ticker, tag, letzter_gueltiger, erster_ungueltiger):
+    assert kurse.vermerk_gehoert_zum_tag(ticker, tag, letzter_gueltiger)
+    assert not kurse.vermerk_gehoert_zum_tag(ticker, tag, erster_ungueltiger)
+    assert not kurse.vermerk_gehoert_zum_tag(ticker, tag, None) and not kurse.vermerk_gehoert_zum_tag("EURUSD=X", tag, letzter_gueltiger)
+
+
+def test_spaeter_abruf_speichert_keine_werte_und_laesst_gueltige_stehen(betrieb):
+    k, _ = _laden(_roh(d21=["Close"]), "2026-12-21")
+    gut = k.attrs["ohne_schluss"]["2026-12-21"]
+    falsch = _roh(d21=["Close"], d22=["Close"])
+    falsch.loc[T("2026-12-21", tz="Europe/Berlin"), ["Open", "High", "Low"]] = [9.0, 9.0, 9.0]                # Werte des 22.12.
+    k, _ = _laden(falsch, "2026-12-22")
+    assert k.attrs["ohne_schluss"]["2026-12-21"] == gut and k.attrs["ohne_schluss"]["2026-12-22"]["open"] > 0
+
+
+def test_gespeicherter_falscher_vermerk_wird_entfernt_ohne_neuen_abruf(betrieb, monkeypatch):
+    """Lage vom 23.12.2026: alter Eintrag ohne eigene Abrufzeit, Datei am 22.12. um 22:10 Uhr geschrieben."""
+    _laden(_roh(d21=ALLES), "2026-12-22")
+    d, meta = betrieb.lesen("kurse", "SPYI.DE")
+    meta = {x: w for x, w in meta.items() if x != "schluessel"} | {"ohne_schluss": {"2026-12-21": {"open": 68.2, "high": 68.3, "low": 67.7}}}
+    betrieb.schreiben("kurse", "SPYI.DE", d, meta)
+    monkeypatch.setattr(kurse, "LUECKE_NEU_NACH_MINUTEN", 5)
+    k, q = _laden(_roh(), "2026-12-22")
+    neu = betrieb.lesen("kurse", "SPYI.DE")[1]
+    assert q.abrufe == [] and k.attrs["ohne_schluss"] == {"2026-12-21": {}} == neu["ohne_schluss"]
+    assert neu["abgerufen_um"] == meta["abgerufen_um"]
+
+
+def _av_ablage(ticker, k, um="2026-12-22T18:15:10", **werte):
+    """Ablage von Alpha Vantage zur Reihe `k` (mit dem 21.12.), wie `AlphaVantage._ablegen`."""
+    import json
+
+    from tradingbot.betrieb import xetra_gegenprobe as gp
+    zeilen = {str(t.date()): {s: float(z[s]) for s in ("open", "high", "low", "close", "volume")} for t, z in k.loc["2026-12-07":"2026-12-21"].iterrows()}
+    zeilen["2026-12-21"] |= werte
+    datei = gp.ablage() / "kurse" / f"{ticker}.json"
+    datei.parent.mkdir(parents=True, exist_ok=True)
+    datei.write_text(json.dumps({"abgerufen_um": um, "kurse": zeilen}), encoding="utf-8")
+    return zeilen["2026-12-21"]
+
+
+def _reihe(faktor=1.0):
+    d = kurse.normalisieren(_roh()).copy()
+    d[["open", "high", "low", "close"]] = d[["open", "high", "low", "close"]] * faktor
+    d["open"] = d["close"] * 0.999
+    d["low"], d["high"] = d["close"] * 0.99, d["close"] * 1.01
+    return d
+
+
+def test_reihenfolge_der_eroeffnung(betrieb):
+    voll = _reihe()
+    ohne = voll.drop(index=T("2026-12-21"))
+    assert kursluecken.eroeffnung(ohne, "2026-12-21", "IUSA.DE") is None              # keine Quelle
+    z = _av_ablage("IUSA.DE", voll)
+    o = kursluecken.eroeffnung(ohne, "2026-12-21", "IUSA.DE")
+    assert o == z["open"] and o.quelle == "Alpha Vantage, abgerufen 22.12.2026" and kursluecken.rang(o.quelle) == 1
+    assert kursluecken.eroeffnung(ohne, "2026-12-21") is None                          # ohne Titel keine Ablage
+    mit = ohne.copy()
+    mit.attrs["ohne_schluss"] = {"2026-12-21": {"open": 5.0}}
+    assert kursluecken.eroeffnung(mit, "2026-12-21", "IUSA.DE") == 5.0 and kursluecken.eroeffnung(mit, "2026-12-21", "IUSA.DE").quelle == "Yahoo"
+    fremd = voll.copy()
+    fremd.attrs["nachgetragen"] = {"2026-12-21": {"quelle": "Tiingo"}}
+    assert kursluecken.eroeffnung(fremd, "2026-12-21").quelle == "Tiingo" and kursluecken.eroeffnung(voll, "2026-12-21").quelle == "Yahoo"
+
+
+@pytest.mark.parametrize("ablage, faktor", [
+    ({"um": "2026-12-21T18:15:00"}, 1.0),                                              # Abruf am selben Tag
+    ({"low": 1e6}, 1.0),                                                                # Kerze nicht stimmig
+    ({"open": 7.0, "high": 7.0, "low": 7.0, "close": 7.0}, 1.0),                       # fortgeschrieben
+    ({}, 1.02),                                                                         # andere Reihe oder Splitbasis als Yahoo
+])
+def test_zweitquelle_wird_bei_zweifel_nicht_genutzt(betrieb, ablage, faktor):
+    voll = _reihe()
+    _av_ablage("IUSA.DE", voll, **ablage)
+    ohne = _reihe(faktor).drop(index=T("2026-12-21"))
+    assert kursluecken.eroeffnung(ohne, "2026-12-21", "IUSA.DE") is None
 
 
 def test_ausserhalb_des_betriebs_keine_neuen_abrufe(tmp_path):
@@ -283,6 +379,53 @@ def test_stop_vorlaeufig_aus_dem_journal_und_genau_einmal_umgestellt(umgebung):
     assert _pos(j, t)["stop"] == pytest.approx(o - 2 * atr) and any("nachgeliefert" in m and t in m for m in e.meldungen)
     e = lauf(j, rm, jetzt=_abend("2026-12-28"), kurse=basis)
     assert _pos(j, t)["stop"] == pytest.approx(o - 2 * atr) and not any("Stop endgültig" in m for m in e.meldungen)
+
+
+def test_stop_aus_der_zweitquelle_und_genau_eine_umstellung(umgebung, monkeypatch):
+    """Zweitquelle statt Ausführungskurs; Yahoo ersetzt sie einmal. Danach bleibt der Stop, auch bei einem dritten Wert."""
+    j, rm = umgebung
+    t, atr = _gekauft(j, rm)
+    basis = kurse_attrappe()
+    luecke = mit_luecke(basis, {t: ["2026-12-21"]}, zeile_fehlt=True)
+    o = float(basis(t, "2026-12-22", "etf").loc["2026-12-21", "open"])
+    ablage = {"wert": kursluecken.Eroeffnung(o * 1.01, "Alpha Vantage, abgerufen 22.12.2026")}
+    monkeypatch.setattr(kursluecken, "eroeffnung_aus_ablage", lambda k, tag, ticker: ablage["wert"] if ticker == t else None)
+    e = lauf(j, rm, jetzt=_abend("2026-12-22"), kurse=luecke)
+    assert _pos(j, t)["stop"] == pytest.approx(o * 1.01 - 2 * atr) and any("Alpha Vantage" in m and "einmal neu gerechnet" in m for m in e.meldungen)
+    ablage["wert"] = kursluecken.Eroeffnung(o * 1.02, "Alpha Vantage, abgerufen 23.12.2026")          # gleiche Güte: kein Wechsel
+    lauf(j, rm, jetzt=_abend("2026-12-23"), kurse=luecke)
+    assert _pos(j, t)["stop"] == pytest.approx(o * 1.01 - 2 * atr)
+    e = lauf(j, rm, jetzt=_abend("2026-12-28"), kurse=mit_luecke(basis, {t: ["2026-12-21"]}))
+    o = float(basis(t, "2026-12-28", "etf").loc["2026-12-21", "open"])               # die Attrappe hängt vom letzten Tag ab
+    assert _pos(j, t)["stop"] == pytest.approx(o - 2 * atr) and "stops_vorlaeufig" not in j.zustand("crossover")["nach"]
+    ereignisse = [z[0] for z in j.db.execute("SELECT text FROM ereignisse WHERE art='stop_umgestellt'")]
+    assert len(ereignisse) == 1 and "Yahoo" in ereignisse[0] and "vorläufig war" in ereignisse[0] and "aus Alpha Vantage" in ereignisse[0]
+    lauf(j, rm, jetzt=_abend("2026-12-28"), kurse=mit_luecke(basis, {t: ["2026-12-21"]}))              # zweiter Lauf: kein zweites Ereignis
+    lauf(j, rm, jetzt=_abend("2026-12-29"), kurse=luecke)
+    assert _pos(j, t)["stop"] == pytest.approx(o - 2 * atr)
+    assert j.db.execute("SELECT COUNT(*) FROM ereignisse WHERE art='stop_umgestellt'").fetchone()[0] == 1
+
+
+def test_gebuchte_eroeffnung_wird_nachgetragen_und_einmal_verbessert(umgebung):
+    from tradingbot.betrieb.tageslauf import eroeffnung_nachholen
+
+    j, rm = umgebung
+    t, _ = _gekauft(j, rm)
+    j.db.execute("DELETE FROM ausfuehrungen WHERE ticker!=?", (t,))
+    j.db.execute("UPDATE ausfuehrungen SET preis=100.0, eroeffnung=NULL")
+    j.db.commit()
+
+    def stand():
+        return tuple(j.db.execute("SELECT eroeffnung, eroeffnung_quelle FROM ausfuehrungen").fetchone())
+    werte = [None, kursluecken.Eroeffnung(99.0, "Tiingo"), kursluecken.Eroeffnung(98.5, "Tiingo"), kursluecken.Eroeffnung(98.0, "Yahoo"),
+             kursluecken.Eroeffnung(97.0, "Yahoo")]
+    gesehen = []
+    for w in werte:
+        eroeffnung_nachholen(j, lambda ticker, tag, w=w: w, [])
+        gesehen.append(stand())
+    assert gesehen == [(None, None), (99.0, "Tiingo"), (99.0, "Tiingo"), (98.0, None), (98.0, None)]
+    texte = [z[0] for z in j.db.execute("SELECT text FROM ereignisse WHERE art='eroeffnung_nachgetragen'")]
+    assert len(texte) == 2 and "fehlte → 99.0000 (Tiingo)" in texte[0] and "99.0000 (Tiingo) → 98.0000" in texte[1]
 
 
 def test_stop_ohne_eroeffnung_und_ohne_journal_pausiert_das_buch(umgebung):

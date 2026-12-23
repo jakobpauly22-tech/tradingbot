@@ -138,12 +138,12 @@ def einlesen(journal, broker, fx: dict[str, float], *, kosten=None, protokoll: l
                 abw = "" if ibkr_eur is None else f", Abweichung IBKR − Modell {ibkr_eur - modell_eur:+.2f} €"
                 geb = (f"Gebühr IBKR {ibkr:.2f} {ibkr_w} (gebucht), Modell {modell_eur:.2f} €{abw}" if ibkr is not None
                        else f"Gebühr IBKR nicht gemeldet – vorläufig Modell {modell_eur:.2f} € gebucht")
-                eroe = (f"; Eröffnung {eroeffnung_kurs:.4f}, Abweichung {a['preis'] / eroeffnung_kurs - 1:+.2%} {PAPER_SIMULATION}"
+                eroe = (f"; Eröffnung {eroeffnung_kurs:.4f}{_quelle_text(eroeffnung_kurs)}, Abweichung {a['preis'] / eroeffnung_kurs - 1:+.2%} {PAPER_SIMULATION}"
                         if eroeffnung_kurs else "; Eröffnungskurs nicht verfügbar")
                 protokoll.append(mld.info(f"Ausführung {a['order_ref'].split(':')[0]} {'KAUF' if a['richtung'] > 0 else 'VERKAUF'} {a['stueck']:g} × "
                                           f"{a['ticker']} @ {a['preis']:.4f} {a['waehrung']} am {a.get('boerse') or '–'} um {a['zeit']}: {geb}{eroe}"))
             tagesorder_markieren(journal, a["exec_id"], a["order_ref"], a["preis"], eroeffnung_kurs, protokoll)
-    tagesorder_nachholen(journal, eroeffnung, protokoll)
+    eroeffnung_nachholen(journal, eroeffnung, protokoll)
     return sorted(set(neu))
 
 
@@ -178,19 +178,34 @@ def _tagesorder_melden(journal, order_ref, t, preis, eroeffnung_kurs, protokoll)
         protokoll.append(text)
 
 
-def tagesorder_nachholen(journal, eroeffnung, protokoll: list[str] | None) -> None:
-    """Tagesorder-Ausführungen ohne Eröffnungskurs: Kurs nachladen, Abweichung und Kennzeichnung setzen."""
-    if eroeffnung is None or not hasattr(journal, "tagesorder_offen"):
+def _quelle_text(kurs) -> str:
+    quelle = getattr(kurs, "quelle", None)
+    return "" if quelle in (None, kursluecken.YAHOO) else f" ({quelle})"
+
+
+def eroeffnung_nachholen(journal, eroeffnung, protokoll: list[str] | None) -> None:
+    """Ausführungen ohne Eröffnungskurs oder mit einem aus der Zweitquelle: besseren Kurs setzen, alter und neuer Wert ins Journal
+    (Jakob 23.12.2026); bei Tagesorders dazu Abweichung und Kennzeichnung."""
+    if eroeffnung is None or not hasattr(journal, "eroeffnung_offen"):
         return
-    for z in journal.tagesorder_offen():
+    for z in journal.eroeffnung_offen():
         try:
             kurs = eroeffnung(z["ticker"], _ausfuehrungstag(z["zeit"], z["ticker"]))
         except Exception:  # noqa: BLE001 – bleibt offen, nächster Lauf
             kurs = None
-        if not kurs:
+        quelle = getattr(kurs, "quelle", None)
+        if not kurs or (z["eroeffnung"] is not None and kursluecken.rang(quelle) <= kursluecken.rang(z["eroeffnung_quelle"])):
+            continue
+        journal.eroeffnung_setzen(z["exec_id"], kurs, None if quelle == kursluecken.YAHOO else quelle)
+        alt = "fehlte" if z["eroeffnung"] is None else f"{z['eroeffnung']:.4f} ({z['eroeffnung_quelle']})"
+        text = (f"Eröffnung nachgetragen {z['order_ref']}: {alt} → {kurs:.4f}{_quelle_text(kurs)}, Abweichung der Ausführung "
+                f"{z['preis'] / kurs - 1:+.2%} {PAPER_SIMULATION}")
+        journal.ereignis("eroeffnung_nachgetragen", text, z["buch"])
+        if not z["tagesorder"]:
+            if protokoll is not None:
+                protokoll.append(mld.info(text))
             continue
         t = journal.tagesorder_kauf(z["order_ref"])
-        journal.eroeffnung_setzen(z["exec_id"], kurs)
         journal.tagesorder_markieren(z["exec_id"], eroeffnung=kurs, preis=z["preis"], limit=t["limit"] if t else None)
         if t is not None:
             _tagesorder_melden(journal, z["order_ref"], t, z["preis"], kurs, protokoll)
@@ -205,7 +220,7 @@ def _eroeffnung_fn(kurse_laden):
     """Eröffnungskurs am Heimatplatz in der Handelswährung (Xetra-ETF: EUR-Reihe, US-Aktie: USD-Reihe)."""
     def eroeffnung(ticker, tag):
         art = "etf" if ticker.endswith(".DE") else "aktie_usd"
-        return kursluecken.eroeffnung(kurse_laden(ticker, tag, art), tag)      # auch aus einem Tag ohne Schluss (22.12.2026)
+        return kursluecken.eroeffnung(kurse_laden(ticker, tag, art), tag, ticker)      # Yahoo, sonst Zweitquelle (23.12.2026)
     return eroeffnung
 
 
@@ -1040,6 +1055,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                                       (buch, text + "%")).fetchone():
                 journal.ereignis("ausstieg_verpasst", f"{text}; Auslöser: {f['grund']}", buch)
         journal.zustand_nach_lauf(buch, tag, vor, z)
+        kursluecken.umstellungen_festhalten(journal, buch, stop_zeilen, jetzt)
         roh += v
     erg.befunde.pop("technik", None)
 

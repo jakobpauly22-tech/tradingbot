@@ -15,7 +15,7 @@ from tradingbot.daten.tiingo import TiingoLimitErreicht, normalisieren
 from tradingbot.daten.tiingo_zaehler import Zaehler
 from tradingbot.konfiguration import lade_konfiguration
 
-from tests.betrieb.test_kursluecken import _hilfen, _roh, betrieb  # noqa: F401 (Fixture)
+from tests.betrieb.test_kursluecken import UHR, _hilfen, _roh, abends, betrieb  # noqa: F401 (Fixture)
 
 TAG = date(2026, 12, 22)
 JETZT = datetime(2026, 12, 23, 10)
@@ -24,6 +24,7 @@ KONFIG = lade_konfiguration("us_nachtrag")
 
 def _laden(ticker="ABBV", roh=None, bis="2026-12-22"):
     roh = _roh(d22=["Close"]) if roh is None else roh
+    UHR["jetzt"] = abends(bis)
     return kurse.lade_kurse(ticker, "2026-11-02", bis, abrufer=_hilfen.SimulierteQuelle(roh), heute=date.fromisoformat(bis) + pd.Timedelta(days=1))
 
 
@@ -59,7 +60,8 @@ def _zaehler(tmp_path, monat=500):
 def _abgerufen(betrieb, zeit, ticker="ABBV"):                                        # noqa: F811
     """Zeitpunkt des letzten Yahoo-Abrufs setzen (UTC)."""
     k, meta = betrieb.lesen("kurse", ticker)
-    betrieb.schreiben("kurse", ticker, k, {**{x: w for x, w in meta.items() if x != "schluessel"}, "abgerufen_um": zeit})
+    betrieb.schreiben("kurse", ticker, k, {**{x: w for x, w in meta.items() if x != "schluessel"}, "abgerufen_um": zeit,
+                                          "ohne_schluss": {t: {**w, "geholt_um": zeit} for t, w in meta["ohne_schluss"].items()}})
 
 
 def _vorschlaege(tmp_path, client=None, titel=("ABBV",), jetzt=JETZT, monat=500):
@@ -100,7 +102,6 @@ def test_vermerk_nach_der_naechsten_eroeffnung_zaehlt_nicht(betrieb, tmp_path): 
     _abgerufen(betrieb, "2026-12-23T14:30:00+00:00")
     v = _vorschlaege(tmp_path, Client(_tiingo(high=1e6)))[0]
     assert v["gruende"] == [] and v["vermerk"] == {} and any("Gegenprobe" in h and "entfällt" in h for h in v["hinweise"])
-    assert un.naechste_eroeffnung(date(2026, 12, 24)).date() == date(2026, 12, 28)   # Feiertag und Wochenende
 
 
 def test_erst_nach_der_korrekturzeit_und_erst_wenn_yahoo_gefragt_wurde(betrieb, tmp_path):  # noqa: F811

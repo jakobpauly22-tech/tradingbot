@@ -70,7 +70,8 @@ class Journal:
                           ("gebuehr_ibkr", "REAL"), ("gebuehr_ibkr_waehrung", "TEXT"), ("gebuehr_modell_eur", "REAL"),
                           ("eroeffnung", "REAL"), ("quelle", "TEXT"), ("gebuehr_angenommen", "INTEGER DEFAULT 0"),
                           # Tagesorder statt OPG (Jakob 03.12.2026): Markierung, Abweichung zur Eröffnung, Eröffnung über Limit
-                          ("tagesorder", "INTEGER DEFAULT 0"), ("abweichung_eroeffnung", "REAL"), ("eroeffnung_ueber_limit", "INTEGER")):
+                          ("tagesorder", "INTEGER DEFAULT 0"), ("abweichung_eroeffnung", "REAL"), ("eroeffnung_ueber_limit", "INTEGER"),
+                          ("eroeffnung_quelle", "TEXT")):           # leer = Yahoo; sonst Zweitquelle (Jakob 23.12.2026)
             if name not in spalten:                                   # ältere Journale ergänzen
                 self.db.execute(f"ALTER TABLE ausfuehrungen ADD COLUMN {name} {typ}")
         t_spalten = {z["name"] for z in self.db.execute("PRAGMA table_info(tausche)")}
@@ -277,13 +278,15 @@ class Journal:
                         (abw, ueber, exec_id))
         self.db.commit()
 
-    def tagesorder_offen(self) -> list[dict]:
-        """Markierte Tagesorder-Ausführungen, deren Eröffnung noch fehlt (Nachholen im nächsten Lauf)."""
-        return [dict(z) for z in self.db.execute("SELECT exec_id, order_ref, ticker, preis, zeit FROM ausfuehrungen "
-                                                 "WHERE tagesorder=1 AND eroeffnung IS NULL")]
+    def eroeffnung_offen(self) -> list[dict]:
+        """Ausführungen, deren Eröffnung fehlt oder aus einer Zweitquelle stammt (Nachholen im nächsten Lauf)."""
+        return [dict(z) for z in self.db.execute("SELECT exec_id, order_ref, buch, ticker, preis, zeit, tagesorder, eroeffnung, eroeffnung_quelle "
+                                                 "FROM ausfuehrungen WHERE eroeffnung IS NULL OR eroeffnung_quelle IS NOT NULL")]
 
-    def eroeffnung_setzen(self, exec_id: str, eroeffnung: float):
-        self.db.execute("UPDATE ausfuehrungen SET eroeffnung=? WHERE exec_id=? AND eroeffnung IS NULL", (eroeffnung, exec_id))
+    def eroeffnung_setzen(self, exec_id: str, eroeffnung: float | None, quelle: str | None = None):
+        """Eröffnung mit Herkunft; `quelle` leer = Yahoo."""
+        self.db.execute("UPDATE ausfuehrungen SET eroeffnung=?, eroeffnung_quelle=? WHERE exec_id=?",
+                        (None if eroeffnung is None else float(eroeffnung), quelle, exec_id))
         self.db.commit()
 
     def messbeginn_setzen(self, buch: str, tag, grund: str = "erste angenommene Order"):
@@ -396,7 +399,11 @@ class Journal:
                                preis if preis is not None else preis_eur, gebuehr, gebuehr_waehrung or waehrung)).rowcount > 0
         if neu:
             self.db.execute("UPDATE ausfuehrungen SET boerse=?, gebuehr_ibkr=?, gebuehr_ibkr_waehrung=?, gebuehr_modell_eur=?, eroeffnung=? "
-                            "WHERE exec_id=?", (boerse, gebuehr_ibkr, gebuehr_ibkr_waehrung, gebuehr_modell_eur, eroeffnung, exec_id))
+                            "WHERE exec_id=?", (boerse, gebuehr_ibkr, gebuehr_ibkr_waehrung, gebuehr_modell_eur,
+                                                   None if eroeffnung is None else float(eroeffnung), exec_id))
+            quelle_o = getattr(eroeffnung, "quelle", None)
+            if quelle_o not in (None, "Yahoo"):
+                self.eroeffnung_setzen(exec_id, eroeffnung, quelle_o)
             self.status_setzen(vid, "ausgefuehrt")
         self.db.commit()
         return neu
