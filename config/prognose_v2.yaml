@@ -170,6 +170,10 @@ kurse:
     - {cik: 1657853, neue_aktie_ab: 2021-07-01, art: insolvenz, beleg: "Hertz"}
     - {cik: 929351, neue_aktie_ab: 2016-12-09, art: umstellung, beleg: "Lions Gate: LGF in LGF.A und LGF.B geteilt"}
 
+vorjahr_zaehlung:                         # nur Zählung, festgelegt vor dem Lauf (docs/PROGNOSE.md, E3 „Vergleichbares Vorjahr“)
+  grenzen: [0.01, 0.05, 0.10]             # Abweichung vom zuerst gemeldeten Wert, ohne Vorzeichen
+  hauptgrenze: 0.05                       # „deutlich“
+
 # Rohdaten der SEC (Auftrag Jakob 23.12.2026, Plan in docs/PROGNOSE.md, E12): nur Ablage und Zählung, keine Merkmale
 rohdaten:
   fakten_ab: 2012-01-01                   # Ende des Berichtszeitraums; Vorgeschichte für die Schwankung der Gewinnüberraschung

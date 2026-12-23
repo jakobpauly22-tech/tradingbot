@@ -782,6 +782,30 @@ Firma-Stichtage, nach Meldedatum, ohne Beträge anzusehen:
   zweiten Regel oben.
 - **Zu beachten:** ROIC und EBIT/EV nutzen dasselbe EBIT, die Gruppen Qualität und Bewertung hängen dadurch etwas enger zusammen als mit Gross Profitability.
 
+**Umsatz (Entscheidung Jakob 23.12.2026):** Es gilt der Umsatz aus der Umsatzzeile der Gewinn- und Verlustrechnung (Konzernsumme), nicht eine feste Reihenfolge der
+Begriffe. Befund und Regel: `docs/berichte/2026-12-23_umsatzbegriff.md`, Abschnitt 6. Es zählt der zuerst gemeldete Jahresbericht; ist die Zeile nicht lesbar, gilt die heutige
+Begriffsliste, mit Vermerk und Zählung; ohne Wert fehlt der Umsatz. Betroffen sind nur ΔMARGIN und ΔTURN. Noch nicht gebaut; die dafür nötigen Seiten der Jahresberichte
+gehören in Schritt 2 (E12).
+
+**Vergleichbares Vorjahr bei Piotroski (offen, Nr. 16 in E13):** Sollen die Veränderungssignale das Vorjahr aus demselben Jahresbericht nehmen wie das Jahr t, wie schon
+EQ_OFFER und SUE (E4)?
+- **Dafür:**
+  - Beide Jahre haben denselben Firmenumfang und dieselbe Bilanzierung. Nach dem Verkauf einer Sparte wirkt die Firma nicht mehr geschrumpft.
+  - Übernahmen, für die der Bericht das Vorjahr anpasst, zählen nicht mehr als Wachstum (Beispiel TKO im Bericht zum Umsatzbegriff).
+  - Der Wert war mit dem Bericht öffentlich, es entsteht kein Wissen aus der Zukunft.
+- **Dagegen:**
+  - Gewöhnliche Übernahmen ändern das Vorjahr nicht. Sie zählen weiter als Wachstum, die Regel wirkt also uneinheitlich.
+  - Firmen passen das Vorjahr auch nach Fehlern oder neuen Regeln an. Das Signal misst dann gegen eine Zahl, die der Markt vor einem Jahr nicht kannte.
+  - Eine Bilanz zeigt nur zwei Stichtage. ΔROA, ΔLEVER und ΔTURN brauchen aber auch die Bilanzsumme von vor zwei Jahren; sie käme weiter aus dem älteren Bericht. Zähler und
+    Nenner des Vorjahres könnten dann einen verschiedenen Umfang haben. Wie oft das vorkommt, wird mitgezählt.
+  - Piotroski würde anders gerechnet als bei Fundamental A und B, solange die Regel dort nicht gilt.
+- **Zählung, festgelegt vor dem Lauf (23.12.2026):** `tools/prognose_v2_vorjahr.py`, nur Anzahlen, keine Beträge, keine Richtung, keine Signale.
+  - Firmenjahre: alle Geschäftsjahre, die an mindestens einem der 98 Stichtage das jüngste bekannte sind (höchstens 15 Monate alt, Firma in (a)).
+  - Verglichen wird je Posten der zuerst gemeldete Vorjahreswert (heutige Regel) mit dem Vorjahreswert im ersten Jahresbericht des Jahres t, dort unter demselben Begriff wie
+    der Wert für t. „Deutlich“ heißt mehr als **5 %**; 1 % und 10 % werden zum Vergleich gezeigt.
+  - Zusätzlich gezählt: Begriffswechsel, Vorjahr fehlt im Bericht, 8-K mit Punkt 2.01 (Kauf oder Verkauf abgeschlossen) in den 15 Monaten vor dem Bericht.
+- Entschieden wird nach dieser Zählung durch Jakob, vor dem Einfrieren, nie nach einem Ergebnis.
+
 **Bewertung (Entscheidung Jakob): je ein Drittel** Rang E/P, Rang EBIT/EV und Rang FCF Yield je Vergleichsgruppe.
 
     FCF Yield = (operativer Cashflow − Investitionen) / Marktwert des Eigenkapitals am Stichtag
@@ -1065,7 +1089,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
   werden in Stücken gelesen.
 - **Fortsetzbar und nachprüfbar:** Vorhandenes wird übersprungen. Je Abruf stehen Zeit und SHA-256 der Originaldatei im Protokoll.
 - **Zeitpunkt:** Der Abruf wartet auf die Sperrdatei des Ablaufs vom 23.12. und beginnt erst, wenn Kursabruf, Messung und Kurszählung beendet sind.
-- **Danach, nur zählen:** investiertes Kapital nicht größer als 0 (E3); Splits und Abspaltungen (E7).
+- **Danach, nur zählen:** investiertes Kapital nicht größer als 0 (E3); vergleichbares Vorjahr (E3); Splits und Abspaltungen (E7).
 
 ### E13. Entscheidungen und offene Punkte
 
@@ -1083,6 +1107,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
 | 10 | Aktienausgabe | je Geschäftsjahr |
 | 11 | Grundentscheidungen vom 22.12. | nachgetragen in E1, kein Widerspruch |
 | 12 | Qualität | ROIC statt Gross Profitability; ROIC unter 80 %: nur Piotroski und Accruals |
+| 15 | Umsatz | Umsatzzeile der Gewinn- und Verlustrechnung statt fester Reihenfolge der Begriffe (E3) |
 
 **Noch offen vor dem Einfrieren:**
 
@@ -1091,6 +1116,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
 | 6 | Regel für Splits und Abspaltungen | nach der Zählung |
 | 13 | Vorwärtsprotokoll: eine einzige Auswertung nach 36 Stichtagen (E11)? | Ja |
 | 14 | „Der Markt“ in Stufe 2: MSCI ACWI IMI in Euro? | Ja, Hauptmaßstab des Projekts |
+| 16 | Piotroski: Vorjahr aus demselben Jahresbericht (E3)? | nach der Zählung |
 
 ### E14. Liste für Version 3 (nicht in Version 2, nichts davon wird mitgerechnet)
 

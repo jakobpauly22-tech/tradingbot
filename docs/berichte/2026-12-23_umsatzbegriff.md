@@ -3,6 +3,15 @@
 Erstellt am 23.12.2026 auf Auftrag von Jakob. **Nur Befund und Vorschlag, nichts geändert.** Code, Konfiguration,
 Journal und Betriebsdaten sind unverändert; gerechnet wurde auf Kopien in eigenen Probe-Schichten. Tresor geschlossen.
 
+## Entscheidungen von Jakob (23.12.2026)
+
+1. Die Umsatzregel (Abschnitt 6) ist für Fundamental A und B freigegeben: Bau und Test nach dem 05.01.2027, wirksam ab der
+   Umschichtung im April 2027 (`docs/ROADMAP.md`). Beim Bau wird die offene Lücke aus Abschnitt 5 mitgeprüft. Der gewertete
+   Rücktest wird ohne eigene Freigabe nicht neu gerechnet.
+2. Dieselbe Regel steht im Entwurf von Prognose Version 2 (`docs/PROGNOSE.md`, E3), noch ohne Bau.
+3. TKO wird am 04.01.2027 nach der geltenden Regel behandelt, ohne Ausnahme. Das vergleichbare Vorjahr wird für A und B
+   später eigens geprüft, für Version 2 zuerst gezählt.
+
 ## Ergebnis in Kürze
 
 - **Letzte drei Geschäftsjahre:** Bei 4 Firmen ist der Umsatz des Bots falsch. RSG und HAS enthalten konzerninterne
