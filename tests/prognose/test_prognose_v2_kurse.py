@@ -6,7 +6,7 @@ import pytest
 
 from tradingbot.backtest.tresor import TresorGesperrt
 from tradingbot.konfiguration import lade_konfiguration
-from tradingbot.prognose.v2_kurse import Ablage, GrenzeErreicht, Zaehler, deckung, tagesumsatz_median, tiingo_zeile, vergleiche
+from tradingbot.prognose.v2_kurse import Ablage, GrenzeErreicht, Zaehler, abschnitte, deckung, tagesumsatz_median, tiingo_zeile, vergleiche
 
 VON, BIS = date(2015, 9, 1), date(2024, 12, 31)
 REGEL = dict(toleranz_schluss=0.005, toleranz_dividende=0.01, anteil_auffaellig=0.01)
@@ -123,3 +123,12 @@ def test_tagesumsatz_nur_vor_dem_stichtag_und_nur_mit_voller_laenge():
     r.iloc[-1, r.columns.get_loc("volume")] = 1e9
     assert tagesumsatz_median(r, r.index[-1]) == 20.0
     assert tagesumsatz_median(r, r.index[-2]) is None
+
+
+def test_neue_aktie_nach_insolvenz_ist_eine_eigene_reihe():
+    s = ["2020-10-01", "2021-06-01", "2021-07-01", "2021-08-02"]
+    alt, neu = abschnitte(s, ["2021-07-01"])
+    assert (alt["reihe"], [str(x.date()) for x in alt["stichtage"]], alt["ende_vor"]) == (1, s[:2], date(2021, 7, 1))
+    assert (neu["reihe"], [str(x.date()) for x in neu["stichtage"]], neu["ende_vor"]) == (2, s[2:], None)
+    assert [a["reihe"] for a in abschnitte(s[2:], ["2021-07-01"])] == [2]
+    assert len(abschnitte(s, [])) == 1

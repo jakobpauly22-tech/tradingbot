@@ -22,11 +22,12 @@ from tradingbot.daten.sec import SecClient
 from tradingbot.daten.tiingo import TiingoClient, lade_tiingo_liste
 from tradingbot.konfiguration import PROJEKT_WURZEL, lade_konfiguration
 from tradingbot.prognose.nur_zaehlen import fehlerausgabe_sperren, fehlerort
-from tradingbot.prognose.v2_kurse import Ablage, GrenzeErreicht, Zaehler, deckung, tagesumsatz_median, tiingo_zeile, vergleiche
+from tradingbot.prognose.v2_kurse import Ablage, GrenzeErreicht, Zaehler, abschnitte, deckung, tagesumsatz_median, tiingo_zeile, vergleiche
 
 UNIVERSUM = PROJEKT_WURZEL / "daten" / "prognose" / "v2_universum"
 ABLAGE = PROJEKT_WURZEL / "daten" / "prognose" / "v2_kurse"
 LEBEND_AB = "2026-06-01"
+LIONS_GATE = 929351                    # Umstellung statt Insolvenz: auch die zweite Aktie (LGF.A) führt Yahoo nicht
 
 
 def zaehler_oeffnen(k: dict) -> Zaehler:
@@ -82,28 +83,41 @@ def vergleich(k: dict, ablage: Ablage, client, zaehler: Zaehler) -> int:
 
 
 def plan(k: dict) -> pd.DataFrame:
-    """Quelle und Symbol je Firma aus (a): cik, name, quelle, symbol, von, bis, status, erster und letzter Stichtag."""
+    """Quelle und Symbol je Firma und Reihe aus (a): cik, reihe, name, quelle, symbol, von, bis, status, erster und letzter Stichtag.
+
+    Eine Firma hat mehrere Reihen, wenn eine neue Aktie die alte ablöst (`brueche`). Lebende kommen von Yahoo; führt Yahoo die Aktie
+    eines Abschnitts nicht (`luecken_ueber_tiingo`), gilt Tiingo mit derselben Zeitraumprüfung."""
     m = pd.read_csv(UNIVERSUM / "mitglieder.csv", parse_dates=["stichtag"])
-    spanne = m.groupby("cik")["stichtag"].agg(["min", "max"])
     stamm = json.loads((UNIVERSUM / "stammdaten.json").read_text(encoding="utf-8"))
     insider = pd.read_parquet(UNIVERSUM / "emittenten.parquet")
     alt = {x["neu"]: x["alt"] for x in lade_konfiguration("prognose_v2")["nachfolger"]}
-    hand = {x["cik"]: x["symbol"] for x in k["symbole"]}
+    hand = {x["cik"]: x for x in k["symbole"]}
+    brueche: dict[int, list] = {}
+    for x in k["brueche"]:
+        brueche.setdefault(x["cik"], []).append(x["neue_aktie_ab"])
     liste = lade_tiingo_liste(max_alter=timedelta(days=400))
     liste = liste[liste["priceCurrency"] == "USD"].assign(ticker=lambda d: d["ticker"].astype(str).str.upper())
     yahoo, zeilen = dict(lebende()), []
-    for cik, s in spanne.iterrows():
-        z = {"cik": cik, "name": stamm[str(cik)]["name"], "erster": s["min"].date(), "letzter": s["max"].date()}
-        if cik in yahoo:
-            zeilen.append({**z, "quelle": "yahoo", "symbol": yahoo[cik], "status": "gefunden", "von": None, "bis": None})
-            continue
-        if cik in hand:
-            kandidaten = [hand[cik]]
-        else:
-            e = insider[insider["cik"].isin([cik, alt.get(cik, cik)])].sort_values("quartal")
-            kandidaten = [x for x in dict.fromkeys(e["ticker"][::-1]) if x and x != "NONE"] + stamm[str(cik)]["ticker"]
-        r = tiingo_zeile(kandidaten, liste, s["min"], s["max"], stamm[str(cik)]["abmeldung"])
-        zeilen.append({**z, "quelle": "tiingo", **r})
+    for cik, g in m.groupby("cik"):
+        teile = abschnitte(list(g["stichtag"].sort_values()), brueche.get(cik, []))
+        letzte_reihe = len(brueche.get(cik, [])) + 1
+        for a in teile:
+            s = a["stichtage"]
+            z = {"cik": cik, "reihe": a["reihe"], "name": stamm[str(cik)]["name"], "erster": s[0].date(), "letzter": s[-1].date()}
+            neue_aktie = len(brueche.get(cik, [])) > 0 and a["reihe"] == letzte_reihe and cik != LIONS_GATE
+            if cik in yahoo and (cik not in k["luecken_ueber_tiingo"] or neue_aktie):
+                zeilen.append({**z, "quelle": "yahoo", "symbol": yahoo[cik], "status": "gefunden", "von": None, "bis": None})
+                continue
+            h = hand.get(cik, {})
+            if h:
+                kandidaten = [h["symbol"]]
+            else:
+                e = insider[insider["cik"].isin([cik, alt.get(cik, cik)])].sort_values("quartal")
+                kandidaten = [x for x in dict.fromkeys(e["ticker"][::-1]) if x and x != "NONE"] + stamm[str(cik)]["ticker"]
+            abmeldung = stamm[str(cik)]["abmeldung"] + ([str(a["ende_vor"])] if a["ende_vor"] else [])
+            r = tiingo_zeile(kandidaten, liste, s[0], s[-1], abmeldung, toleranz_tage=70 if h.get("bis") else 45)
+            grenzen = [x for x in (r["bis"], h.get("bis"), a["ende_vor"] and a["ende_vor"] - timedelta(days=1)) if x]
+            zeilen.append({**z, "quelle": "tiingo", **r, "bis": min(grenzen) if r["bis"] else None})
     t = pd.DataFrame(zeilen)
     ABLAGE.mkdir(parents=True, exist_ok=True)
     t.to_csv(ABLAGE / "plan.csv", index=False)
@@ -148,24 +162,25 @@ def zaehlung(ablage: Ablage) -> int:
         if not ablage.vorhanden(r.quelle, r.symbol, bis):
             offen.append(r.symbol)
             continue
-        reihen[r.cik] = ablage.yahoo(r.symbol) if r.quelle == "yahoo" else ablage.tiingo(r.symbol, None, None, bis=bis)
-    quelle = dict(zip(t["cik"], t["quelle"]))
+        reihen[(r.cik, r.reihe)] = ablage.yahoo(r.symbol) if r.quelle == "yahoo" else ablage.tiingo(r.symbol, None, None, bis=bis)
+    quelle = {(r.cik, r.reihe): r.quelle for r in t.itertuples()}
+    spanne = {(r.cik, r.reihe): (pd.Timestamp(r.erster), pd.Timestamp(r.letzter)) for r in t.itertuples()}
     je_tag = pd.Series(1, index=[x for c, d in reihen.items() if quelle[c] == "yahoo" for x in d.index]).groupby(level=0).sum()
     boerse = pd.DatetimeIndex(je_tag[je_tag >= je_tag.max() / 2].index)
     print(f"Reihen in der Ablage {len(reihen)}, noch nicht abgerufen {len(offen)}, Handelstage {len(boerse)}")
 
     zeilen, umsatz = [], []
-    for cik, d in reihen.items():
-        s = m.loc[m["cik"] == cik, "stichtag"]
-        z = {"cik": cik, "quelle": quelle[cik], **deckung(d, list(s))}
+    for (cik, nr), d in reihen.items():
+        s = m.loc[(m["cik"] == cik) & m["stichtag"].between(*spanne[(cik, nr)]), "stichtag"]
+        z = {"cik": cik, "reihe": nr, "quelle": quelle[(cik, nr)], **deckung(d, list(s))}
         im = boerse[(boerse >= d.index[0]) & (boerse <= d.index[-1])] if len(d) else boerse[:0]
         z["fehlende_tage"] = len(im.difference(d.index))
         z["ende"] = d.index[-1].date() if len(d) else None
         zeilen.append(z)
         umsatz += [(x, tagesumsatz_median(d, x)) for x in s if len(d) and x <= d.index[-1]]
-    e = pd.DataFrame(zeilen).merge(t[["cik", "name", "symbol"]], on="cik")
+    e = pd.DataFrame(zeilen).merge(t[["cik", "reihe", "name", "symbol"]], on=["cik", "reihe"])
     for q, g in e.groupby("quelle"):
-        print(f"{q}: {len(g)} Firmen, Firma-Stichtage {g['stichtage'].sum()}, mit Kurs {g['mit_kurs'].sum()}, Reihe beginnt später {g['davor'].sum()}, "
+        print(f"{q}: {len(g)} Reihen, Firma-Stichtage {g['stichtage'].sum()}, mit Kurs {g['mit_kurs'].sum()}, Reihe beginnt später {g['davor'].sum()}, "
               f"schon beendet {g['danach'].sum()}, Lücke {g['luecke'].sum()} | leere Reihen {int(g['ende'].isna().sum())} | "
               f"Firmen mit fehlenden Tagen {int((g['fehlende_tage'] > 0).sum())}, Tage {g['fehlende_tage'].sum()}")
     for r in e[(e["davor"] > 0) | (e["luecke"] > 0) | (e["fehlende_tage"] > 5)].itertuples():

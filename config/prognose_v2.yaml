@@ -155,3 +155,17 @@ kurse:
     - {cik: 1510400, symbol: TAHO, beleg: "Tahoe Resources"}
     - {cik: 1689662, symbol: ARD, beleg: "Ardagh Group"}
     - {cik: 1809122, symbol: CVAC, beleg: "CureVac"}
+    - {cik: 732834, symbol: CTLR, beleg: "Continental Resources; Tiingo-Zeitraum 15.05.2007 bis 22.11.2022 = Börsengang bis Angebotsende"}
+    - {cik: 350563, symbol: TE1, beleg: "TECO Energy; Tiingo-Zeitraum endet 11.07.2016, vor dem ersten Stichtag"}
+    - {cik: 1609702, symbol: CDK, bis: 2022-07-06, beleg: "CDK Global; Tiingo führt die Reihe nach der Abmeldung vom 06.07.2022 weiter"}
+    - {cik: 1643848, symbol: PTHN, bis: 2017-09-01, beleg: "Patheon; Tiingo führt die Reihe nach der Abmeldung vom 01.09.2017 weiter"}
+  # Lebende, für die Yahoo die Aktie (oder die alte Aktie) nicht führt: über Tiingo, gleiche Zeitraumprüfung (Jakob 23.12.2026)
+  luecken_ueber_tiingo: [314808, 842023, 874499, 895419, 929351, 1418819, 1428439, 1580864, 1603923, 1657853, 1739445, 1819928]
+  # Alte und neue Aktie derselben Firma sind zwei Reihen: nie eine Rendite über den Bruch (Jakob 23.12.2026)
+  brueche:
+    - {cik: 314808, neue_aktie_ab: 2021-05-03, art: insolvenz, beleg: "Valaris"}
+    - {cik: 874499, neue_aktie_ab: 2021-05-18, art: insolvenz, beleg: "Gulfport Energy"}
+    - {cik: 895419, neue_aktie_ab: 2025-09-29, art: insolvenz, beleg: "Wolfspeed, erst nach dem Zeitraum"}
+    - {cik: 1603923, neue_aktie_ab: 2019-12-16, art: insolvenz, beleg: "Weatherford"}
+    - {cik: 1657853, neue_aktie_ab: 2021-07-01, art: insolvenz, beleg: "Hertz"}
+    - {cik: 929351, neue_aktie_ab: 2016-12-09, art: umstellung, beleg: "Lions Gate: LGF in LGF.A und LGF.B geteilt"}

@@ -631,8 +631,45 @@ und 1 GB im Monat. Der Zähler hält 50 Titel Reserve, der Massenabruf 10 Abrufe
 - Die 382 fehlenden Firma-Stichtage liegen bei 12 Firmen. Bei 9 liefert Yahoo bis 2024 gar nichts (VAL, TECH, WOLF, STRZ, IRDM, ROKU, VRM,
   ACA, DV), bei 3 beginnt die Reihe später (GPOR, WFRD, HTZ).
 - Bei VAL, GPOR, WOLF, WFRD und HTZ passt das zu einer Insolvenz: Die alte Aktie steht nicht unter dem heutigen Kürzel. Blieben diese
-  Fälle weg, fehlten gerade die schlechten Verläufe. Vorschlag: die 12 Firmen mit derselben Zeitraumprüfung über Tiingo holen. Das weicht
-  von „Lebende über Yahoo“ ab, deshalb **offen für Jakob**.
+  Fälle weg, fehlten gerade die schlechten Verläufe. Entschieden am 23.12.2026, siehe Nachtrag (4).
 
 **Ausgeschiedene (Tiingo):** Abruf läuft, begrenzt durch die Stundengrenze. Abgänge und Lücken folgen nach dem Abruf
 (`tools/prognose_v2_kurse.py --zaehlung`).
+
+## Nachtrag 23.12.2026 (4): Lücken, zwei Reihen je Insolvenz, nicht gefundene Firmen (Entscheidungen Jakob)
+
+**Abweichung wegen fehlender Abdeckung:** 12 heute noch berichtende Firmen kommen über Tiingo statt über Yahoo, mit derselben
+Zeitraumprüfung wie die Ausgeschiedenen (`luecken_ueber_tiingo` in `config/prognose_v2.yaml`). Anlass ist nur die gezählte Abdeckung,
+Kurse oder Renditen wurden dafür nicht angesehen.
+
+| Firma | Reihe bei Tiingo | Bruch |
+| --- | --- | --- |
+| Valaris | VALPQ bis 02.05.2021 | Insolvenz, neue Aktie ab 03.05.2021 |
+| Gulfport Energy | GPOR bis 17.05.2021 | Insolvenz, neue Aktie ab 18.05.2021 |
+| Weatherford | WFTIQ bis 13.12.2019 | Insolvenz, neue Aktie ab 16.12.2019 |
+| Hertz | HTZGQ bis 30.06.2021 | Insolvenz, neue Aktie ab 01.07.2021 (Yahoo HTZ) |
+| Wolfspeed | WOLF | Insolvenz erst 09/2025, nach dem Zeitraum |
+| Lions Gate | LGF bis 08.12.2016, danach LGF-A | Umstellung auf zwei Aktiengattungen, keine Insolvenz |
+| Bio-Techne, Iridium, Roku, Vroom, Arcosa, DoubleVerify | TECH, IRDM, ROKU, VRM, ACA, DV | keiner |
+
+- **Zwei Reihen (`brueche`):** Alte und neue Aktie nach einer Insolvenz sind zwei getrennte Reihen. Über den Bruch hinweg wird nie eine
+  Rendite gebildet. Für die alte Aktie gilt die Abgangsregel aus Version 1 (`daten/delisting.py`). Die neue Aktie beginnt ohne Vorlauf;
+  Merkmale mit Kurshistorie fehlen dort, bis genug eigene Tage da sind.
+- **Bekannte Eigenheit:** HTZGQ enthält vor dem 01.07.2016 die Vorgängerfirma (heute Herc). Das ist Vorlauf vor dem ersten Stichtag und
+  vor den Merkmalen zu prüfen.
+
+**Die 6 bei Tiingo zunächst nicht gefundenen Firmen** (frühere Ticker geprüft, Abgangsart laut SEC-Meldungen):
+
+| Firma | Abgangsart | Stichtage | davon bis zur Abmeldung | Ergebnis |
+| --- | --- | --- | --- | --- |
+| TECO Energy | Übernahme, 01.07.2016 | 3 | 0 | Handel endete vor dem ersten Stichtag, nichts fehlt |
+| Continental Resources | Übernahme, 22.11.2022 | 77 | 74 | gefunden als CTLR |
+| CDK Global | Übernahme, 06.07.2022 | 53 | 49 | gefunden, Reihe bis 06.07.2022 gekappt |
+| Patheon | Übernahme, 01.09.2017 | 12 | 9 | gefunden, Reihe bis 01.09.2017 gekappt |
+| NetSuite | Übernahme, 07.11.2016 | 6 | 2 | **fehlend: 2 Firma-Stichtage** |
+| Extraction Oil & Gas | Insolvenz, 06/2020 | 32 | 32 | **fehlend: 32 Firma-Stichtage** (alte Aktie bei Tiingo nicht geführt) |
+
+- Dieselbe Prüfung bei Dominion Questar, FEI, Medidata und Range Resources - Louisiana: je 3 Stichtage, keiner davon vor dem Handelsende.
+- Stichtage nach der Abmeldung entstehen, weil das Universum an SEC-Meldungen hängt; dort gibt es keinen Kurs und keine Lücke.
+- NetSuite und Extraction bleiben als fehlend ausgewiesen, nichts wird ersetzt. Extraction ist eine Pleite: Ihr Fehlen beschönigt
+  Ergebnisse von Version 2 und ist dort zu nennen.

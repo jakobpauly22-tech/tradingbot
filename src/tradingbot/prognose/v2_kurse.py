@@ -6,7 +6,6 @@ from __future__ import annotations
 import gzip
 import json
 import os
-import time
 from datetime import date
 from pathlib import Path
 
@@ -15,41 +14,7 @@ import pandas as pd
 from tradingbot.backtest.tresor import begrenze, pruefe_kein_betriebsmodus, pruefe_zeitraum
 from tradingbot.daten import kurse as yahoo
 from tradingbot.daten import tiingo
-
-TAG_S, MONAT_S = 86400, 31 * 86400
-
-
-class GrenzeErreicht(RuntimeError):
-    """Tages- oder Monatsgrenze von Tiingo erreicht; der Abruf lässt sich später fortsetzen."""
-
-
-class Zaehler:
-    """Zählt Tiingo-Abrufe je Tag (24 h) und verschiedene Titel je Monat (31 Tage), angehängt an eine Datei. Die Stundengrenze
-    führt TiingoClient über alle Werkzeuge gemeinsam (anfragen.json)."""
-
-    def __init__(self, datei: Path, je_tag: int, titel_je_monat: int, uhr=time.time):
-        self.datei, self.je_tag, self.titel_je_monat, self.uhr = Path(datei), je_tag, titel_je_monat, uhr
-
-    def _zeilen(self) -> list[dict]:
-        return [json.loads(z) for z in self.datei.read_text(encoding="utf-8").splitlines() if z] if self.datei.exists() else []
-
-    def stand(self) -> dict:
-        jetzt = self.uhr()
-        z = [x for x in self._zeilen() if jetzt - x["zeit"] < MONAT_S]
-        return {"abrufe_24h": sum(jetzt - x["zeit"] < TAG_S and not x.get("vorher") for x in z), "titel": {x["ticker"] for x in z}}
-
-    def pruefen(self, ticker: str) -> None:
-        s = self.stand()
-        if s["abrufe_24h"] >= self.je_tag:
-            raise GrenzeErreicht(f"Tagesgrenze {self.je_tag} erreicht")
-        if ticker.lower() not in s["titel"] and len(s["titel"]) >= self.titel_je_monat:
-            raise GrenzeErreicht(f"Monatsgrenze {self.titel_je_monat} verschiedene Titel erreicht")
-
-    def eintragen(self, ticker: str, *, zeit: float | None = None, vorher: bool = False) -> None:
-        self.datei.parent.mkdir(parents=True, exist_ok=True)
-        with self.datei.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"zeit": zeit or self.uhr(), "ticker": ticker.lower(), **({"vorher": True} if vorher else {})}) + "\n")
-
+from tradingbot.daten.tiingo_zaehler import GrenzeErreicht, Zaehler  # noqa: F401 (auch für Werkzeug und Tests)
 
 class Ablage:
     """Kursreihen je Quelle, Ticker und Zeitraum. Was abgelegt ist, wird nicht erneut geholt; so lässt sich ein Abbruch fortsetzen."""
@@ -130,11 +95,11 @@ def vergleiche(y: pd.DataFrame, t: pd.DataFrame, *, toleranz_schluss: float, tol
             "dividende": int(dividende.sum()), "umgerechnet": umgerechnet}
 
 
-def tiingo_zeile(kandidaten: list[str], liste: pd.DataFrame, erster, letzter, abmeldungen: list[str]) -> dict:
+def tiingo_zeile(kandidaten: list[str], liste: pd.DataFrame, erster, letzter, abmeldungen: list[str], toleranz_tage: int = 45) -> dict:
     """Tiingo-Symbol mit Zeitraum für eine ausgeschiedene Firma; ein Kürzel allein genügt nie (wiederverwendete Ticker).
 
     `liste`: ticker, startDate, endDate (US-Dollar). Verlangt wird Beginn bis 10 Tage nach dem ersten Stichtag und ein Ende, das zur
-    Abmeldung bei der SEC passt (45 Tage) oder den letzten Stichtag erreicht. Rückgabe {status, symbol, von, bis}; status: gefunden |
+    Abmeldung bei der SEC passt (`toleranz_tage`) oder den letzten Stichtag erreicht. Rückgabe {status, symbol, von, bis}; status: gefunden |
     vor_erstem_stichtag (Handel endete vorher) | nicht_gefunden."""
     erster, letzter = pd.Timestamp(erster), pd.Timestamp(letzter)
     ab = [pd.Timestamp(x) for x in abmeldungen]
@@ -145,12 +110,27 @@ def tiingo_zeile(kandidaten: list[str], liste: pd.DataFrame, erster, letzter, ab
         abstand = min((abs((r.endDate - x).days) for x in ab), default=9999)
         if r.startDate <= erster and r.endDate < erster and (erster - r.endDate).days <= 120:
             vorher = True
-        elif r.startDate <= erster + pd.Timedelta(days=10) and r.endDate >= erster and (abstand <= 45 or r.endDate >= letzter):
-            treffer.append((abstand > 45, abstand, r.ticker, r.startDate.date(), r.endDate.date()))
+        elif r.startDate <= erster + pd.Timedelta(days=10) and r.endDate >= erster and (abstand <= toleranz_tage or r.endDate >= letzter):
+            treffer.append((abstand > toleranz_tage, abstand, r.ticker, r.startDate.date(), r.endDate.date()))
     if treffer:
         _, _, symbol, von, bis = min(treffer)
         return {"status": "gefunden", "symbol": symbol, "von": von, "bis": bis}
     return {"status": "vor_erstem_stichtag" if vorher else "nicht_gefunden", "symbol": "", "von": None, "bis": None}
+
+
+def abschnitte(stichtage: list, brueche: list) -> list[dict]:
+    """Teilt die Stichtage einer Firma an den Tagen, an denen eine neue Aktie die alte ablöst (Insolvenz, Umstellung).
+
+    Alte und neue Aktie bleiben zwei Reihen; keine Rendite darf über den Bruch gehen, für die alte gilt die Abgangsregel
+    (`daten/delisting.py`). Rückgabe je Abschnitt mit Stichtagen {reihe, stichtage, ende_vor}; ende_vor = erster Tag der
+    nächsten Aktie oder None. Abschnitte ohne Stichtag entfallen."""
+    grenzen = [pd.Timestamp.min, *sorted(pd.Timestamp(b) for b in brueche), None]
+    aus = []
+    for nr, (von, bis) in enumerate(zip(grenzen, grenzen[1:]), 1):
+        s = [x for x in map(pd.Timestamp, stichtage) if x >= von and (bis is None or x < bis)]
+        if s:
+            aus.append({"reihe": nr, "stichtage": s, "ende_vor": None if bis is None else bis.date()})
+    return aus
 
 
 def deckung(reihe: pd.DataFrame, stichtage: list) -> dict:
