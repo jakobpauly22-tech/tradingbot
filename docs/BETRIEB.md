@@ -2247,6 +2247,28 @@ Nur Gegenprobe und Nachtrag mit Freigabe, nie stiller Ersatz. Code: `daten/alpha
 - Ausschüttungen und Splits an einem nachgetragenen Tag sind aus dieser Quelle nicht zu sehen.
 - Offen: Nutzungsbedingungen von Alpha Vantage und Unabhängigkeit von Yahoo sind nicht geklärt.
 
+## Zweite Quelle für US-Titel (Tiingo, Jakob 23.12.2026)
+
+Nur Nachtrag mit Freigabe je Tag, nie stiller Ersatz. Code `betrieb/us_nachtrag.py`, gemeinsame Prüf- und Eintragsregeln mit Xetra in
+`betrieb/schluss_nachtrag.py`; Einstellungen in `config/us_nachtrag.yaml`; Antworten, Protokoll und Sicherungen in
+`daten/betrieb/tiingo_nachtrag/`.
+
+    .venv\Scripts\python tools\us_nachtragen.py --tag 2026-12-22               # nur Anzeige
+    .venv\Scripts\python tools\us_nachtragen.py --tag 2026-12-22 --eintragen   # Rückfrage, dann „FREIGABE 2026-12-22“ tippen
+
+- **Titel:** Bestand und Top 40 von Fundamental A und B laut letztem Tageslauf, dazu `--titel KO,PEP`. Abgefragt wird nur, wem der Tag fehlt.
+- **Zeitpunkt:** ab 02:00 Uhr am Folgetag, so lange korrigiert Tiingo. Vorher muss ein Tageslauf Yahoo nach dem Tag gefragt haben.
+- **Prüfungen** wie bei Xetra. Zusätzlich muss der letzte gemeinsame Schluss davor bei beiden Quellen auf 0,05 % gleich sein. Nennt Tiingo ab
+  dem Tag einen Split, wird nicht eingetragen. Eine Dividende wird angezeigt und mit eingetragen.
+- **Grenzen von Tiingo:** 50 Abrufe je Stunde, 1.000 am Tag, 500 verschiedene Titel im Monat. An der Stundengrenze bleibt der Rest offen,
+  derselbe Aufruf setzt später fort. Bei rund 50 Titeln sind zwei Stundenfenster nötig.
+- **Ein abgelehnter Titel sperrt weiter sein ganzes Buch** (`tageslauf.pruefen`), wenn er gehalten oder vorgeschlagen ist.
+- **Yahoo gilt, sobald es liefert.** Bis dahin steht der Eintrag jeden Abend mit Quelle im Tagesbericht.
+
+**Freigabe von US-Orders nach einem Nachtrag am Folgetag:** erst ab 22:05 Uhr. Vor 22:00 Uhr würden Verkäufe und der Tausch EUR→USD noch am
+selben Tag ausgeführt, Käufe (Limit-On-Open) erst zur nächsten Eröffnung. Ablauf für den 04. und 05.01.2027:
+`docs/berichte/2026-12-23_nachholweg_plan.md`, Abschnitt 5.
+
 ## Datensicherung (Jakob 22.12.2026)
 
 Sichert die Bestände unter `daten/`, die weder in Git noch in der Journal-Sicherung liegen und sich nicht (identisch) neu

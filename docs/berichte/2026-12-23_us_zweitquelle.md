@@ -1,6 +1,6 @@
 # Zweite Quelle für US-Schlusskurse im Betrieb: Befund und Plan (23.12.2026)
 
-Auftrag Jakob 23.12.2026: nur Befund und Plan, nichts eingebaut. Betrifft die 34 gehaltenen US-Titel der Fundamental-Bücher.
+Auftrag Jakob 23.12.2026: zuerst nur Befund und Plan. **Danach freigegeben und gebaut, siehe „Umsetzung“ am Ende.** Betrifft die 34 gehaltenen US-Titel der Fundamental-Bücher.
 
 ## Befund
 
@@ -50,9 +50,7 @@ Auftrag Jakob 23.12.2026: nur Befund und Plan, nichts eingebaut. Betrifft die 34
 7. **Code:** gemeinsamer Kern mit dem Xetra-Nachtrag statt einer Kopie, dazu Quelle Tiingo und ein eigenes Werkzeug. Betroffen ist
    `src/tradingbot/betrieb/`, deshalb erst nach der Arbeit von Fenster 2.
 
-**Ablauf für den 04.01.:** Tageslauf am 04.01. nach 22:15 Uhr. Fehlen Schlüsse, am 05.01. tagsüber Nachtrag mit Freigabe und danach ein
-zweiter Tageslauf vor 22:15 Uhr. Die Freigabe ist ab 18 Uhr möglich. Vor dem Bau zu prüfen: ob das Senden während des laufenden US-Handels
-(bis 22:00 Uhr) wie gewünscht wirkt; die Orders würden dann noch am 05.01. gelten oder erst am 06.01.
+**Ablauf für den 04.01.:** siehe „Umsetzung“, Freigabe am 05.01.
 
 **Grenzen**
 - Tiingo erlaubt 500 verschiedene Titel im Monat. Nach dem Kursabruf für Prognose Version 2 sind rund 430 verbraucht. Die 34 gehaltenen
@@ -66,3 +64,50 @@ zweiter Tageslauf vor 22:15 Uhr. Die Freigabe ist ab 18 Uhr möglich. Vor dem Ba
 sich nichts. Reicht die Zeit nicht für Bau, Test und eine Probe, ist der einfache Ersatz: am 04.01. nach 22:15 Uhr laufen lassen und bei
 fehlenden Schlüssen am 05.01. vor 22:15 Uhr erneut, in der Hoffnung, dass Yahoo nachgeliefert hat. Am 22.12. hätte das bis 14:28 Uhr des
 Folgetags nicht geholfen.
+
+## Umsetzung (23.12.2026, nach Jakobs Freigabe)
+
+Gebaut: `betrieb/us_nachtrag.py`, `tools/us_nachtragen.py`, gemeinsamer Kern mit Xetra in `betrieb/schluss_nachtrag.py`. Bedienung in
+`docs/BETRIEB.md`, „Zweite Quelle für US-Titel“. Abweichung vom Plan: Abgefragt werden Bestand und Top 40 von A und B, weil die Vorschläge
+eines gesperrten Buchs nicht feststehen. Am 22.12. sind das 51 Titel.
+
+**Probe mit der echten Lücke vom 22.12.** (Kopie des Journals, eigene Schicht, kein Gateway, nichts echt eingetragen). Zwischenstand: Für 19 der 51
+Titel liegen Antworten von Tiingo vor, 32 warten an der Stundengrenze.
+
+| | vorher | nachher |
+| --- | --- | --- |
+| Fehlende Schlüsse bei den 34 gehaltenen Titeln | 34 | 16 |
+| Befunde Fundamental A / B | 20 / 19 | 7 / 11 |
+
+- 18 Titel waren eintragbar. **BF-B wurde abgelehnt:** Das Tageshoch weicht um 0,73 % von Yahoo ab (27,70 gegen 27,50), erlaubt sind 0,5 %.
+- Ist die Grenze zu eng? Nein: An 1.140 früheren Titel-Tagen (19 Titel, 60 Handelstage) weichen Eröffnung, Hoch und Tief höchstens 0,024 % ab.
+  Der Fall ist also auffällig. Welche Quelle recht hat, ist offen. Die Grenze bleibt.
+- **Folge:** Ein einziger abgelehnter Titel sperrt weiter sein ganzes Buch. Für BF-B wäre am 05.01. nur Yahoo geblieben.
+
+**Beginnt die Grenze von 500 Titeln am Monatsersten neu?** Nicht belegt. Für die Bandbreite nennt Tiingo den Monatsersten (Mitternacht New York),
+für die 500 Titel steht nirgends ein Neubeginn. Sicher zeigt es nur die Nutzungsanzeige im Tiingo-Konto am 01.01. Der eigene Zähler rechnet
+vorsichtig 31 Tage rückwärts und steht nach dem Abruf für Version 2 bei etwa 430 bis 450.
+
+**Option „ganze Rangliste am 05.01.“** (nicht gebaut), nur falls die 500 neu beginnen:
+
+| Umfang | Titel | Dauer bei 50 je Stunde |
+| --- | --- | --- |
+| Bestand und Top 40 | 51 | gut 1 Stunde |
+| Rangliste ohne Finanzwerte | rund 397 | rund 8 Stunden |
+| ganzer S&P 500 | rund 503 | rund 10 Stunden, über der Monatsgrenze |
+
+Bei Start um 08:00 Uhr wäre die Rangliste gegen 16:00 Uhr vollständig, also rechtzeitig für den Lauf um 21:50 Uhr. Das Kontingent für Januar wäre
+damit weitgehend verbraucht. Ein Sammelabruf wäre viel schneller, ist aber ungeprüft: Offen ist, ob jeder Titel darin zählt und ob sein
+Wert der amtliche Schluss ist.
+
+**Wie wirkt eine Freigabe am 05.01. während des US-Handels?**
+
+| Order | Freigabe vor 22:00 Uhr | Freigabe ab 22:05 Uhr |
+| --- | --- | --- |
+| Verkäufe (Market, Tagesorder) | noch am 05.01. ausgeführt | Eröffnung 06.01. |
+| Tausch EUR→USD | sofort | sofort nach Annahme |
+| Käufe (Limit-On-Open) | Eröffnung 06.01.; ob IBKR sie während der Sitzung annimmt, ist nicht belegt | Eröffnung 06.01. |
+| Käufe von P (Tagesorder) | gesperrt bis zum US-Schluss | Eröffnung 06.01. |
+
+Verkauf und Kauf fielen also auf zwei Tage. **Empfehlung:** Tageslauf am 05.01. zwischen 21:50 und 22:10 Uhr starten, aber erst ab 22:05 Uhr
+freigeben. Die Vorschläge bleiben bis 24 Uhr freigebbar, solange kein weiterer Tageslauf startet.
