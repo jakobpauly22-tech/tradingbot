@@ -1,4 +1,4 @@
-# Nachrichten zur Firma in der neuen Oberfläche (Plan freigegeben von Jakob 23.12.2026, docs/OBERFLAECHE.md, Teil 4).
+# Nachrichten und offizielle Meldungen zur Firma in der neuen Oberfläche (Plan freigegeben von Jakob 23.12.2026, docs/OBERFLAECHE.md, Teil 4).
 # Reine Anzeige: zählt nicht für Score, Filter, Auswahl, Risk-Manager oder Orders.
 nachrichten:
   tage: 30                                # nur Meldungen aus so vielen Tagen
@@ -21,3 +21,45 @@ nachrichten:
     IUSM.DE: [Staatsanleihen USA]
     IUSP.DE: [Staatsanleihen Schwellenländer, Schwellenländeranleihen]
     4GLD.DE: [Gold]
+
+# Offizielle Meldungen: 8-K-Einreichungen bei der SEC, ohne Bewertung (Jakob 23.12.2026). Abruf nur mit tools/firmenmeldungen_anzeige.py.
+offizielle_meldungen:
+  tage: 60                                # nur Meldungen aus so vielen Tagen
+  aufbewahren_tage: 400                   # so weit reicht die Ablage zurück
+  max_alter_stunden: 20                   # jede Firma höchstens einmal am Tag abrufen
+  abstand_s: 2.0                          # Pause zwischen Abrufen; die SEC erlaubt 10 je Sekunde, das andere Fenster ruft mit bis zu 8 ab
+  # Kurze Bezeichnung nach dem amtlichen Formular 8-K (https://www.sec.gov/about/forms/form8-k.pdf, gelesen 23.12.2026).
+  punkte:
+    "1.01": Wichtiger Vertrag geschlossen
+    "1.02": Wichtiger Vertrag beendet
+    "1.03": Insolvenz oder Zwangsverwaltung
+    "1.04": Bergwerkssicherheit, Stilllegung oder Verstöße
+    "1.05": Erheblicher Cybervorfall
+    "2.01": Kauf oder Verkauf von Vermögenswerten abgeschlossen
+    "2.02": Geschäftszahlen
+    "2.03": Neue finanzielle Verpflichtung
+    "2.04": Finanzielle Verpflichtung vorzeitig fällig oder erhöht
+    "2.05": Kosten für Schließung oder Abbau
+    "2.06": Erhebliche Abschreibung
+    "3.01": Börsennotierung gefährdet oder verlegt
+    "3.02": Aktienverkauf ohne Registrierung
+    "3.03": Rechte der Wertpapierinhaber wesentlich geändert
+    "4.01": Wechsel des Abschlussprüfers
+    "4.02": Auf frühere Abschlüsse ist kein Verlass mehr
+    "5.01": Wechsel der Kontrolle über die Firma
+    "5.02": Wechsel oder Vergütung in Vorstand und Verwaltungsrat
+    "5.03": Satzung oder Geschäftsjahr geändert
+    "5.04": Handel im Mitarbeiter-Aktienplan ausgesetzt
+    "5.05": Ethikregeln geändert oder Ausnahme erteilt
+    "5.06": Status als Mantelgesellschaft geändert
+    "5.07": Ergebnis einer Abstimmung der Aktionäre
+    "5.08": Kandidaten der Aktionäre für den Verwaltungsrat
+    "6.01": Informationen zu verbrieften Wertpapieren
+    "6.02": Verbriefung, Wechsel von Verwalter oder Treuhänder
+    "6.03": Verbriefung, Absicherung geändert
+    "6.04": Verbriefung, Ausschüttung nicht geleistet
+    "6.05": Verbriefung, Angaben zum Angebot aktualisiert
+    "6.06": Verbriefung, Daten zu früheren Beständen
+    "7.01": Freiwillige Information an alle Anleger
+    "8.01": Sonstiges Ereignis
+    "9.01": Abschlüsse und Anlagen

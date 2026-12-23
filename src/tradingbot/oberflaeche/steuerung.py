@@ -41,7 +41,8 @@ def anklingeln(datei: Path) -> None:
 class Steuerung:
     def __init__(self, erg, journal, betrieb: dict, *, probe: bool, oeffner, senden_fn=None, status_fn=None, gateway: dict | None = None,
                  jetzt_fn=datetime.now, einspruch=None, laufprotokoll=None, letzter_stand: dict | None = None, muster=(), klingel: Path | None = None,
-                 bilanz_fn=None, vorschau: bool = False, uhr=time.monotonic, cashflow: dict | None = None, nachrichten: list[dict] | None = None):
+                 bilanz_fn=None, vorschau: bool = False, uhr=time.monotonic, cashflow: dict | None = None, nachrichten: list[dict] | None = None,
+                 offizielle: dict | None = None):
         self.erg, self.journal, self.betrieb, self.probe, self.vorschau = erg, journal, betrieb, probe, vorschau
         self.oeffner, self.senden_fn, self.status_fn = oeffner, senden_fn, status_fn
         self.gateway = gateway or ansicht.gateway_status(None)
@@ -49,6 +50,7 @@ class Steuerung:
         self.letzter_stand, self.muster, self.klingel, self.uhr = letzter_stand, list(muster), klingel, uhr
         self.cashflow = cashflow                           # Ablage aus oberflaeche/cashflow.laden, None = nicht berechnet
         self.nachrichten = nachrichten                     # Archiv aus oberflaeche/nachrichten.laden, None = nicht verfügbar
+        self.offizielle = offizielle                       # Ablage aus oberflaeche/offizielle_meldungen.laden, None = nicht abgerufen
         self.meldungen: list[str] = [*erg.meldungen, *([mld.fehler(f"GESTOPPT: {erg.gestoppt}")] if erg.gestoppt else [])]
         self.notiz: dict | None = None                     # letzte Rückmeldung für die Seite
         self.vorgang: dict | None = None                   # läuft gerade: {name, text, fertig, gesamt}
@@ -79,17 +81,21 @@ class Steuerung:
 
     # --- Stand für die Seite ------------------------------------------------------------------------------------------------
     def meldungen_zu(self, jetzt: datetime):
-        """Ticker → Nachrichten für die Seite. Reine Anzeige; ein Fehler ergibt nur einen Satz."""
+        """Ticker → Nachrichten und, nur bei Firmen, offizielle Meldungen. Reine Anzeige; ein Fehler ergibt nur einen Satz."""
         from tradingbot.konfiguration import lade_konfiguration
-        from tradingbot.oberflaeche import nachrichten as na
+        from tradingbot.oberflaeche import nachrichten as na, offizielle_meldungen as om
 
-        regeln = lade_konfiguration("nachrichten_anzeige")["nachrichten"]
+        regeln = lade_konfiguration("nachrichten_anzeige")
+
+        def sicher(f, modul) -> dict:
+            try:
+                return f()
+            except Exception:  # noqa: BLE001 – die Anzeige darf Vorschläge nie verdecken
+                return {"satz": modul.SATZ, "fehlt": modul.NICHT_DA}
 
         def block(ticker: str) -> dict:
-            try:
-                return {"nachrichten": na.titel(self.nachrichten, ticker, jetzt, regeln)}
-            except Exception:  # noqa: BLE001 – die Anzeige darf Vorschläge nie verdecken
-                return {"nachrichten": {"satz": na.SATZ, "fehlt": na.NICHT_DA}}
+            return {"nachrichten": sicher(lambda: na.titel(self.nachrichten, ticker, jetzt, regeln["nachrichten"]), na),
+                    "offiziell": None if ticker.endswith(".DE") else sicher(lambda: om.firma(self.offizielle, ticker, jetzt, regeln["offizielle_meldungen"]), om)}
         return block
 
     def inhalt(self) -> dict:

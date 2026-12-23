@@ -177,7 +177,7 @@ def _massnahmen(journal, buch: str) -> dict:
 
 def buch(k, erg, journal, bk: dict, cashflow: dict | None = None, meldungen=None) -> dict:
     """Ein Buch für Bücherseite und Detailseite. `k`: ansicht.BuchKarte; `cashflow`: Ablage aus oberflaeche/cashflow.laden;
-    `meldungen`: Ticker → Block mit Nachrichten (Steuerung.meldungen_zu), None = nicht zeigen."""
+    `meldungen`: Ticker → Nachrichten und offizielle Meldungen (Steuerung.meldungen_zu), None = nicht zeigen."""
     from tradingbot.oberflaeche import cashflow as cf
     from tradingbot.betrieb.laufvergleich import alter_buchwert, grund_ohne_vorschlag
     from tradingbot.kennzahlen.performance import max_drawdown

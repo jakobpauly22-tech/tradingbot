@@ -155,3 +155,15 @@ Filter, Auswahl, Risk-Manager und Orders bleiben unverändert.
 Zählung vom 23.12.2026 (49 Dateien, 1.471 Meldungen): 507 mit Ticker, davon 279 zu Firmen im S&P 500 und 12 zu 9 der 34 gehaltenen Firmen. Falsche Firma
 beim Kürzel: EL (EssilorLuxottica, 2), DTE (Deutsche Telekom), MRK (Merck KGaA). Mehrdeutig: „Halbleiter“ als NVDA, „Amazon und Alphabet“ als AMZN.
 Diese 6 werden nicht gezeigt.
+
+### Offizielle Meldungen (SEC 8-K)
+
+- **Inhalt:** 8-K und 8-K/A der letzten 60 Tage mit Datum, Punkt und kurzer deutscher Bezeichnung nach dem amtlichen Formular 8-K
+  (`config/nachrichten_anzeige.yaml`). Ein unbekannter Punkt steht nur mit seiner Nummer da. Keine Bewertung, getrennt von den Nachrichten.
+- **Abruf:** `.venv\Scripts\python tools\firmenmeldungen_anzeige.py` schreibt `daten/betrieb/anzeige/meldungen_8k.json`. Firmen sind die gehaltenen Titel
+  und die Top 40 der Ranglisten A und B aus dem letzten Tageslauf (`abspaltung/ziele.json`), am 23.12.2026 51 Firmen. **Lücke:** In dieser Liste fehlt zurzeit die Rangliste A, weil der Tageslauf bei einer
+  Bewertung nur für Buch B die Liste von A nicht behält. Neue Vorschläge für A können deshalb „keine Meldungen abgerufen“ zeigen. Die Ursache liegt im Tageslauf. Je Firma höchstens eine Anfrage am Tag mit
+  2 Sekunden Abstand, weil auch der Betrieb und Fenster 1 bei der SEC abrufen. Das dauert rund 100 Sekunden.
+- **Getrennt vom Betrieb:** eigener Cache unter `daten/betrieb/anzeige/cache/sec`; der wöchentlich erneuerte SEC-Cache des Betriebs bleibt unberührt.
+- **Datenstand:** steht mit Datum und Uhrzeit dabei. Fällt eine Firma aus, bleibt ihr alter Stand. Bei einer Sperre der SEC bleibt die ganze alte Datei.
+- **Offen:** Wer den Abruf regelmäßig startet, klärt wie bei der Cashflow-Anzeige Schritt 4 aus Teil 2.

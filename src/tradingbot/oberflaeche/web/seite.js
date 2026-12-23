@@ -235,7 +235,8 @@ function seiteBuch(id) {
         el("td", {}, p.stueck), el("td", {}, p.kaufkurs), el("td", {klasse: p.kurs === "fehlt" ? "minus" : null}, p.kurs), el("td", {}, p.wert), el("td", {}, p.anteil), el("td", {klasse: p.richtung}, el("b", {}, p.gewinn), el("div", {klasse: "klein"}, p.gewinn_eur)),
         ...(b.technik ? [el("td", {}, p.stop), el("td", {klasse: p.luft_zahl !== null && p.luft_zahl < 0 ? "minus" : null}, p.luft)] : [])); }))))));
   } else teile.push(karte(kopf, el("p", {}, "Das Buch hält gerade nichts, alles liegt in der Kasse.")));
-  if (b.meldungen.length) teile.push(meldungenKarte(b.meldungen));
+  if (b.meldungen.length) teile.push(meldungenKarte("Nachrichten", b.meldungen.map(t => ({titel: t.titel, block: t.nachrichten})), nachrichten),
+    b.meldungen.some(t => t.offiziell) ? meldungenKarte("Offizielle Meldungen", b.meldungen.filter(t => t.offiziell).map(t => ({titel: t.titel, block: t.offiziell})), offiziell) : null);
   if (b.firmen.length) teile.push(karte(el("h2", {}, "Free Cash Flow und DCF der Firmen"), ...b.firmen.map(f => klapp(f.titel, ...cashflow(f)))));
   if (b.offene.length) teile.push(karte(el("h2", {}, "Offene Orders"), ...b.offene.map(o => el("div", {klasse: "zeile"}, el("span", {}, o.text + ", " + o.limit), el("span", {klasse: "leise"}, o.status + (o.order ? ", Nr. " + o.order : ""))))));
   if (b.zusatz.length || b.risiko.length) teile.push(karte(b.zusatz.length ? klapp("Weitere Angaben", paare(b.zusatz)) : null, b.risiko.length ? klapp("Risiko in diesem Buch", paare(b.risiko)) : null));
@@ -332,6 +333,7 @@ function einVorschlag(v) {
       el("tbody", {}, v.kennzahlen.map(([a, w, m, u, notiz]) => el("tr", {}, el("th", {scope: "row"}, begriff(a), notiz ? el("div", {klasse: "klein"}, notiz) : null), el("td", {}, w), v.kennzahlen_median ? el("td", {}, m || "–") : null, el("td", {klasse: u === "gut" ? "plus" : u ? "minus" : null}, u === "gut" ? "ja" : u ? "nein" : "–"))))))) : null,
     v.cashflow ? klapp("Free Cash Flow und DCF", ...cashflow(v.cashflow)) : null,
     v.meldungen ? klapp("Nachrichten", ...nachrichten(v.meldungen.nachrichten)) : null,
+    v.meldungen && v.meldungen.offiziell ? klapp("Offizielle Meldungen", ...offiziell(v.meldungen.offiziell)) : null,
     v.pruefungen ? klapp("Prüfergebnisse", paare(v.pruefungen)) : null, v.eingangswerte ? klapp("Eingangswerte", paare(v.eingangswerte)) : null,
     v.zahlen.length || v.technisch.length ? klapp("Technisches", ...[...v.zahlen, ...v.technisch].map(t => el("p", {klasse: "klein"}, t))) : null,
     v.einspruch_moeglich && D.einspruch_gruende.length ? einspruch(v) : null,
@@ -342,10 +344,16 @@ function nachrichten(n) {                                    // Block eines Tite
   return [el("p", {klasse: "klein"}, n.satz + " " + n.stand), ...n.zeilen.map(z => el("div", {klasse: "meldung"}, el("b", {}, z.tag),
     el("div", {}, z.text, el("div", {klasse: "klein"}, el("span", {klasse: z.farbe}, z.richtung), `, Stärke ${z.staerke}. ${z.quelle}`)))), n.leer ? el("p", {}, n.leer) : null];
 }
-function meldungenKarte(titel) {                             // Buchseite: Titel ohne Meldung stehen zusammen in einem Satz
-  const erste = (titel.find(t => !t.nachrichten.fehlt) || titel[0]).nachrichten, mit = titel.filter(t => (t.nachrichten.zeilen || []).length), ohne = titel.filter(t => !mit.includes(t)).map(t => t.titel);
-  return karte(el("h2", {}, "Nachrichten"), ...(erste.fehlt ? [el("p", {}, erste.fehlt)] : [el("p", {klasse: "klein"}, erste.satz + " " + erste.stand),
-    ...mit.map(t => klapp(`${t.titel} (${t.nachrichten.zeilen.length})`, ...nachrichten(t.nachrichten).slice(1))), ohne.length ? el("p", {klasse: "leise"}, `${erste.zeitraum} keine Meldung: ${ohne.join(", ")}.`) : null]));
+function offiziell(n) {                                      // 8-K einer Firma (oberflaeche/offizielle_meldungen.py)
+  if (n.fehlt) return [el("p", {}, n.fehlt)];
+  return [el("p", {klasse: "klein"}, n.satz + " " + n.stand), ...n.zeilen.map(z => el("div", {klasse: "meldung"}, el("b", {}, z.tag),
+    el("div", {}, z.zusatz ? el("div", {klasse: "klein"}, z.zusatz) : null, ...(z.punkte.length ? z.punkte.map(([p, t]) => el("div", {}, el("span", {klasse: "leise"}, p), t ? " " + t : "")) : ["ohne Punkt"])))), n.leer ? el("p", {}, n.leer) : null];
+}
+function meldungenKarte(name, titel, zeigen) {               // Buchseite: Titel ohne Meldung stehen zusammen in einem Satz
+  const da = titel.filter(t => !t.block.fehlt), mit = da.filter(t => t.block.zeilen.length), ohne = da.filter(t => !t.block.zeilen.length), fehlt = titel.filter(t => t.block.fehlt), liste = x => x.map(t => t.titel).join(", ");
+  if (!da.length) return karte(el("h2", {}, name), el("p", {}, titel[0].block.fehlt));
+  return karte(el("h2", {}, name), el("p", {klasse: "klein"}, da[0].block.satz + " " + da[0].block.stand), ...mit.map(t => klapp(`${t.titel} (${t.block.zeilen.length})`, ...zeigen(t.block).slice(1))),
+    ohne.length ? el("p", {klasse: "leise"}, `${da[0].block.zeitraum} keine Meldung: ${liste(ohne)}.`) : null, fehlt.length ? el("p", {klasse: "leise"}, `Keine Angaben: ${liste(fehlt)}.`) : null);
 }
 function cashflow(c) {                                       // Block einer Firma, fertig gerechnet (oberflaeche/cashflow.py)
   if (c.fehlt) return [el("p", {}, c.fehlt)];

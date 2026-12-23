@@ -26,7 +26,7 @@ from tradingbot.betrieb.buecher import BuchVorschlag, details_text, kennzahlen_f
 from tradingbot.betrieb.journal import Journal
 from tradingbot.betrieb.tageslauf import Laufergebnis
 from tradingbot.konfiguration import PROJEKT_WURZEL, lade_konfiguration
-from tradingbot.oberflaeche import cashflow as cf, nachrichten as na, steuerung as st
+from tradingbot.oberflaeche import cashflow as cf, nachrichten as na, offizielle_meldungen as om, steuerung as st
 from tradingbot.risiko.manager import OrderVorschlag, Urteil
 
 PROBE = PROJEKT_WURZEL / "daten" / "betrieb" / "probe"
@@ -183,7 +183,7 @@ class Vorschau(st.Steuerung):
         alt = self._frueherer_stand()
         super().__init__(erg, journal, betrieb, probe=False, vorschau=True, oeffner=oeffner, gateway=gateway, jetzt_fn=lambda: self.zeit, einspruch=self.einspruchdatei,
                          laufprotokoll=Protokollattrappe(text), cashflow=cf.laden(PROBE.parent / cf.DATEI),
-                         nachrichten=na.laden(PROJEKT_WURZEL / lade_konfiguration("briefing")["ablage"]), letzter_stand=alt, senden_fn=self._geuebt, status_fn=lambda: FREI,
+                         nachrichten=na.laden(PROJEKT_WURZEL / lade_konfiguration("briefing")["ablage"]), offizielle=om.laden(PROBE.parent / om.DATEI), letzter_stand=alt, senden_fn=self._geuebt, status_fn=lambda: FREI,
                          bilanz_fn=lambda: {"text": "Noch zu wenige Fälle. Einen Vergleich gibt es ab 10 je Gruppe, getrennt nach Buch und Richtung.", "zeilen": []}, **kw)
         self.auftraege["vorschau"] = self._umschalten
         if zustand == "gesendet":
