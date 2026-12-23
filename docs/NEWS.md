@@ -1,6 +1,6 @@
 # News-Engine: Entwurf
 
-**Stand 23.12.2026. Entwurf, nicht eingefroren.** Nichts davon ist gebaut. Jeder Bau braucht eine eigene Freigabe von Jakob. Für diesen Entwurf wurden nur
+**Stand 23.12.2026. Entwurf, nicht eingefroren.** Gebaut ist nur die Newsletter-Mitschrift (2.9, Freigabe Jakob 23.12.2026). Jeder weitere Bau braucht eine eigene Freigabe von Jakob. Für diesen Entwurf wurden nur
 Meldungen, Tage und Formulare gezählt, keine Kurse gelesen und keine Renditen berechnet.
 
 ## 1. Gesamtbild
@@ -154,29 +154,36 @@ Der Test rechnet genauso. Sonst zeigt er Gewinne, die Jakob nicht erreichen kann
 - `modell` und `prompt_version` bleiben „unbekannt“, bis die Export-Aufgabe sie liefert. Bekannte Wechsel stehen mit Datum in einer Liste.
 - Texte aus Newslettern sind Daten, nie Anweisungen.
 
-### 2.9 Bauplan: Newsletter mitschreiben
+### 2.9 Newsletter mitschreiben (gebaut 23.12.2026)
 
 **Ziel:** Später muss beweisbar sein, wann der Bot welche Einschätzung kannte.
 
 | Baustein | Inhalt |
 | --- | --- |
 | `src/tradingbot/daten/nachrichten_mitschrift.py` | Lesen, Prüfen, Anhängen |
-| `tools/nachrichten_mitschreiben.py` | Aufruf mit `--probe` und `--pruefen` |
+| `tools/nachrichten_mitschreiben.py` | Aufruf, mit `--probe` in einem eigenen Ordner, mit `--pruefen` nur Kontrolle |
 | `tools/nachrichten_mitschreiben_einrichten.ps1` | Windows-Aufgabe täglich 22:10 Uhr, verpasste Starts werden nachgeholt |
 | `config/nachrichten_mitschrift.yaml` | Start, Ablage, bekannte Wechsel von Modell oder Prompt |
 | `daten/briefings/mitschrift/JJJJ-MM.jsonl` | eine Zeile je Meldung, nur anhängen, nicht in Git |
 
 - **Quelle:** die geprüfte Kopie in `daten/briefings`, die um 22:00 Uhr übernommen wird. Google Drive wird nicht noch einmal gelesen.
+- **Gewertet wird erst ab dem 04.01.2027.** Zeilen davor tragen `wertung: probe`. Auswertungen lesen nur über `gewertete()`, das sie nie herausgibt. Beide Starttage stehen in der ersten
+  Zeile und lassen sich danach nicht mehr ändern.
 - **Eine Zeile:** laufende Nummer, eigener Eingangsstempel (UTC), Dateiname, Prüfsumme der Datei, `erstellt_um` laut Datei, Fassung, die Meldung unverändert, `modell`, `prompt_version`,
   Prüfsumme der vorigen Zeile, eigene Prüfsumme.
 - **Unveränderlich:** Jede Zeile enthält die Prüfsumme der vorigen. Eine nachträgliche Änderung fällt beim nächsten Lauf auf. Dann wird nichts geschrieben und Fehler gemeldet.
+- **Abgeschnittenes Ende:** `stand.json` hält Zahl und Prüfsumme der letzten Zeile. Wer Zeilen und Stand gemeinsam fälscht, fällt nur im Vergleich mit der täglichen Datensicherung auf.
+- **Bekannter Stand der Export-Aufgabe** (Angabe Jakob): eingestellt auf claude-sonnet-5-5, letzte Änderung der Aufgabe am 14.12.2026 um 21:39 Uhr. Was geändert wurde, ist nicht
+  belegt. Das steht in der Konfiguration, die Zeilen behalten „unbekannt“.
 - **Geänderte Datei:** neue Zeilen mit Fassung 2. Für die Auswertung zählt immer die erste Fassung.
-- **Verspätet:** Kommt eine Meldung mehr als einen Kalendertag nach ihrem Datum an, wird sie mitgeschrieben, aber nicht gewertet. Ungültige Dateien und fehlende Tage bekommen eine eigene Zeile.
+- **Verspätet:** Kommt eine Meldung mehr als einen Kalendertag nach ihrem Datum an, wird sie mitgeschrieben, aber nicht gewertet. Ungültige Dateien und
+  fehlende Tage bekommen eine eigene Zeile. Eine Lücke steht erst fest, wenn die Datei auch als Nachzügler nicht mehr zählen würde.
 - **Kein Nachtrag:** Dateien vor dem Start werden nicht aufgenommen, weil ihr Eingang nicht bewiesen ist.
 - **Tageslauf unverändert:** Er liest nur `*.json` direkt in `daten/briefings`. Die Datensicherung nimmt den Unterordner ohne Änderung mit.
-- **Störung bemerken:** eigener Ping bei Healthchecks wie bei der SEC-Aufgabe. Dafür legt Jakob eine Adresse an und trägt sie in `.env` ein.
+- **Störung bemerken:** eigener Ping bei Healthchecks, Adresse in `.env` unter `HEALTHCHECKS_MITSCHRIFT_PING_URL` (trägt Jakob ein). Zeitplan `10 22 * * *`, Zeitzone Europe/Berlin, Karenz
+  20 Stunden: War der Laptop abends aus, kommt die Meldung am nächsten Tag um 18:10 Uhr. Bis Mitternacht zählt die Datei dann noch. Lücken und ungültige Briefings lösen keinen Fehler aus.
 - **Tests:** Anhängen, Kette, manipulierte Zeile, zweite Fassung, doppelter Lauf ohne neue Zeilen, Abbruch mitten im Schreiben, Lücke, Verspätung, Zeitumstellung.
-- **Ablauf:** 28. bis 30.12. Bau nach Freigabe, danach Probe in einem eigenen Ordner, Start am 04.01.2027.
+- **Probe am 23.12.2026** in einem eigenen Ordner, einmal mit dem echten Starttag, einmal mit dem ganzen Archiv: 49 Dateien, 1.442 Meldungen, 8 Lücken, Kette in Ordnung, ein zweiter Lauf schrieb nichts.
 
 ### 2.10 Einbindung
 
@@ -244,6 +251,7 @@ Nur allgemeine Annahmen, keine Projektdaten zu Renditen: Schwankung je Trade 7 %
 ### 3.5 Newsletter vorwärts (b)
 
 - **Hauptmaß:** Mehrertrag gegen den S&P 500 zu gleichen Teilen über fünf Handelstage ab der ersten handelbaren Eröffnung nach dem Eingangsstempel, in Richtung der Einschätzung. Neutrale Meldungen zählen nicht.
+- **Datenbasis:** nur Zeilen der Mitschrift mit `wertung: ja`, also ab dem 04.01.2027.
 - **Es zählt** die erste Meldung je Gruppe, nur Firmen im S&P 500.
 - **Einzelne Firmen:** Jede Firma trägt höchstens 5 % des Gewichts. Bisher entfallen auf Nvidia 54 von 276 Meldungen, also rund 20 %.
 - **Zwischenblick im Juli 2027:** nur bestanden ab t = 2,80. **Hauptauswertung Anfang 2028:** ab t = 1,98 (O'Brien-Fleming, zwei Blicke, zusammen 5 %). Ein schwacher Zwischenblick beendet nichts
@@ -261,9 +269,8 @@ Nur allgemeine Annahmen, keine Projektdaten zu Renditen: Schwankung je Trade 7 %
 
 | Wann | Schritt | Freigabe |
 | --- | --- | --- |
-| bis 28.12.2026 | Jakob liest den Entwurf und entscheidet über die Mitschrift | Entscheidungen 1 und 2 |
-| 28. bis 30.12.2026 | Mitschrift bauen und prüfen | ja |
-| 04.01.2027 | Start der Mitschrift | – |
+| 23.12.2026 | Mitschrift entschieden, gebaut und geprüft; Jakob richtet Aufgabe und Ping ein | erteilt |
+| 04.01.2027 | erste gewertete Zeilen der Mitschrift | – |
 | nach dem 05.01.2027 | Anzeige im Betrieb mit der neuen Oberfläche | mit der Oberfläche |
 | Januar bis Februar 2027 | Hinweise und Warnungen | ja |
 | Januar 2027, nach dem gewerteten Lauf von Prognose Version 2 | Testregeln einfrieren, Trockenlauf, je ein gewerteter Lauf H1 und H2 | ja, je Schritt |
@@ -273,10 +280,12 @@ Nur allgemeine Annahmen, keine Projektdaten zu Renditen: Schwankung je Trade 7 %
 
 ## 5. Entscheidungen für Jakob
 
+Nr. 1 und 2 sind entschieden, Nr. 3 bis 10 sind offen.
+
 | Nr. | Frage | Empfehlung | Bis wann |
 | --- | --- | --- | --- |
-| 1 | Mitschrift nach 2.9 bauen? | Ja. Verlorene Tage lassen sich nicht nachholen | 28.12. |
-| 2 | Eigener Healthchecks-Ping für die Mitschrift? | Ja, Jakob legt die Adresse an | 28.12. |
+| 1 | Mitschrift nach 2.9 bauen? | **Entschieden 23.12.2026: Ja**, sofort gebaut | erledigt |
+| 2 | Eigener Healthchecks-Ping für die Mitschrift? | **Entschieden 23.12.2026: Ja**, Jakob trägt die Adresse ein | erledigt |
 | 3 | Stufen der Schutzregeln (2.2) | wie in der Tabelle, 5.02 nur Anzeige | Januar |
 | 4 | Kaufsperre für 4.02, 1.03 und verspätete Berichte? | später, nach einigen Wochen Warnbetrieb | Februar |
 | 5 | Hauptmaß nach Kosten, obwohl H1 dann kaum Chancen hat? | Ja, vor Kosten zusätzlich zeigen | vor dem Einfrieren |

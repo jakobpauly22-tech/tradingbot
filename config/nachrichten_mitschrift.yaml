@@ -1,0 +1,16 @@
+# Newsletter-Mitschrift (Freigabe Jakob 23.12.2026, docs/NEWS.md, Abschnitt 2.9). Werkzeug: tools/nachrichten_mitschreiben.py
+ablage: daten/briefings/mitschrift        # nicht in Git; die tägliche Datensicherung nimmt den Ordner über `briefings` mit
+probe: daten/betrieb/probe/nachrichten_mitschrift
+mitschrift_ab: 2026-12-23                 # ältere Dateien nie aufnehmen: ihr Eingang ist nicht belegt
+gewertet_ab: 2027-01-04                   # alles davor ist Probe und wird nie ausgewertet. Beide Tage stehen auch in der Startzeile und
+                                          # dürfen danach nicht mehr geändert werden (das Werkzeug bricht sonst ab)
+wartezeit_min: 5                          # Windows-Aufgabe: so lange auf die zuletzt fällige Datei warten (Übernahme läuft evtl. gleichzeitig)
+
+# Bekannter Stand der Aufgabe „Briefing-Export Bot-Anhang“, angehängt bei jeder bekannten Änderung. In den Zeilen bleiben `modell` und
+# `prompt_version` „unbekannt“, bis die Export-Datei selbst sie nennt: Eine Einstellung belegt nicht, welches Modell geschrieben hat.
+bekannter_stand:
+  - festgestellt: 2026-12-23
+    quelle: Angabe Jakob
+    eingestelltes_modell: claude-sonnet-5-5
+    letzte_aenderung_der_aufgabe: "2026-12-14 21:39"
+    was_geaendert_wurde: nicht belegt

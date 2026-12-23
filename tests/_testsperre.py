@@ -21,7 +21,7 @@ import dotenv
 import dotenv.main
 
 ZUGAENGE = ("FLEX_TOKEN", "FLEX_QUERY_ID", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "HEALTHCHECKS_PING_URL",
-            "HEALTHCHECKS_SEC_PING_URL", "IB_HOST", "IB_PORT", "IB_CLIENT_ID", "TRADING_MODE", "JOURNAL_BACKUP_DIR")
+            "HEALTHCHECKS_SEC_PING_URL", "HEALTHCHECKS_MITSCHRIFT_PING_URL", "IB_HOST", "IB_PORT", "IB_CLIENT_ID", "TRADING_MODE", "JOURNAL_BACKUP_DIR")
 DATENSCHLUESSEL = ("FRED_API_KEY", "SEC_USER_AGENT", "TIINGO_API_KEY", "ALPHAVANTAGE_API_KEY")
 GESPERRTE_HOSTS = ("interactivebrokers.com", "ibkr.com", "ibllc.com", "telegram.org", "hc-ping.com", "healthchecks.io",
                    "alphavantage.co")            # Alpha Vantage: jeder Abruf zählt zum Tageslimit (22.12.2026)
