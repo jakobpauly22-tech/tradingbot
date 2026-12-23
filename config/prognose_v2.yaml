@@ -124,3 +124,21 @@ nachfolger:
   - {neu: 1674862, alt: 1305014, beleg: "Ashland Global Holdings, 09/2016, Ticker ASH"}
   - {neu: 1757898, alt: 1624899, beleg: "STERIS, Umzug nach Irland 03/2019, Ticker STE"}
   - {neu: 1801075, alt: 904163, beleg: "American National Group, 8-K12B vom 02.07.2020"}
+  - {neu: 1799208, alt: 1115222, beleg: "Dun & Bradstreet, 2019 von der Börse genommen, 07/2020 zurück; gleiche Firma (Entscheidung Jakob 23.12.2026)"}
+
+# Schritt 2, Kurse (Freigabe Jakob 23.12.2026; Messregeln vor dem ersten Abruf festgelegt, docs/PROGNOSE.md)
+kurse:
+  von: 2015-09-01                         # 13 Monatsenden und 252 Tagesrenditen vor dem ersten Stichtag, nicht ausgewertet
+  bis: 2024-12-31                         # Tresor
+  vergleich:
+    firmen: 30
+    startwert: 20261223
+    toleranz_schluss: 0.005
+    toleranz_dividende: 0.01
+    anteil_auffaellig: 0.01               # mehr als 1 % der Tage weichen ab
+    hoechstens_auffaellig: 3
+  tiingo:                                 # kostenloser Zugang laut Preisseite, gelesen 23.12.2026
+    je_stunde: 50
+    je_tag: 1000
+    titel_je_monat: 500                   # verschiedene Titel; gezählt über 31 Tage rückwärts
+    reserve_titel: 50                     # bleibt für den Betrieb frei

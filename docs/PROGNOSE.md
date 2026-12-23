@@ -588,3 +588,26 @@ Werkzeug `tools/prognose_v2_universum.py`, Regeln `src/tradingbot/prognose/v2_un
 
 **Für Schritt 2:** 20 Ticker gehörten im Zeitraum mehreren CIK, teils völlig verschiedenen Firmen (DCT, HCP, RBC, S, VAL, WOOF). Kurse werden
 deshalb nur mit Ticker und Zeitraum geholt, nie über den Ticker allein.
+
+## Nachtrag 23.12.2026 (3): Dun & Bradstreet und Schritt 2, Kurse (Entscheidungen Jakob)
+
+- **Dun & Bradstreet** gilt als dieselbe Firma wie vor dem Börsenabgang 2019 und behält ihre S&P-500-Vergangenheit (bis 04/2017), wie
+  die 12 Umgründungen. Sie ist damit an keinem Stichtag in (a). Neue Zählung: je Stichtag ab 12/2020 eine Firma weniger, z. B. 01.10.2021
+  293, 03.10.2022 313, 02.10.2023 304, 01.11.2024 287; insgesamt 677 Firmen, davon 210 heute ausgeschieden. Spannen: (a) 272 bis 319,
+  (b) 291 bis 349, (c) 234 bis 300.
+- **Schritt 2 ist freigegeben**, zuerst der Vergleich beider Quellen. Merkmale und Labels bleiben gesperrt, Ausgaben sind nur Zählungen.
+
+**Messregeln des Vergleichs, festgelegt vor dem ersten Abruf**
+- **Auswahl:** Firmen, die an mindestens einem Stichtag in (a) sind, heute noch berichten und laut SEC an NYSE oder Nasdaq notieren; nach CIK
+  sortiert, 30 Stück mit Startwert 20261223. Ticker ist der erste laut SEC. Es wird nicht nachgezogen oder ausgetauscht.
+- **Zeitraum:** 01.09.2015 bis 31.12.2024. Der Vorlauf vor 10/2016 deckt 13 Monatsenden und 252 Tagesrenditen und wird nicht ausgewertet.
+- **Kursbasis:** beide splitbereinigt, nicht um Dividenden bereinigt. Yahoo bereinigt auch um Splits nach 2024, Tiingo mit Abruf bis 2024
+  nicht. Weicht der Median des Verhältnisses der letzten 20 gemeinsamen Tage um mehr als 0,5 % von 1 ab, wird Tiingo mit diesem festen
+  Faktor umgerechnet; solche Fälle werden gezählt.
+- **Ein Tag weicht ab**, wenn mindestens eines gilt: Schluss über 0,5 % auseinander; Tag fehlt in einer Quelle; Split nur in einer Quelle oder
+  mit anderem Faktor; Dividende nur in einer Quelle oder Betrag über 1 % auseinander. Grundgesamtheit sind alle Tage mindestens einer Quelle.
+- **Auffällig** ist eine Firma mit mehr als 1 % abweichender Tage. Liefert eine Quelle nichts, ist sie auffällig.
+- **Folge:** höchstens 3 auffällig: Massenabruf (Lebende Yahoo, Ausgeschiedene Tiingo). Mehr: Stopp und Ursachen nach Art.
+- **Tiingo-Grenzen, offiziell bestätigt** (Preisseite, 23.12.2026): 50 Abrufe je Stunde, 1.000 am Tag, 500 verschiedene Titel und 1 GB im Monat.
+  Ob der Monat ab Kalendermonat zählt, steht dort nicht; gezählt wird deshalb über 31 Tage rückwärts, 50 Titel bleiben für den Betrieb frei.
+- **Ablage:** `daten/prognose/v2_kurse/`, getrennt vom Betriebs- und vom Entwicklungs-Cache.
