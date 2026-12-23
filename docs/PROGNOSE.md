@@ -673,3 +673,347 @@ Kurse oder Renditen wurden dafür nicht angesehen.
 - Stichtage nach der Abmeldung entstehen, weil das Universum an SEC-Meldungen hängt; dort gibt es keinen Kurs und keine Lücke.
 - NetSuite und Extraction bleiben als fehlend ausgewiesen, nichts wird ersetzt. Extraction ist eine Pleite: Ihr Fehlen beschönigt
   Ergebnisse von Version 2 und ist dort zu nennen.
+
+## Entwurf Version 2 (23.12.2026): Festlegung des Tests – **ENTWURF, NICHT EINGEFROREN**
+
+Grundlage: Entscheidungen Jakob vom 23.12.2026 in der letzten Fassung (sechs Gruppen, Hürden, Folgen) und das Universum aus den
+Nachträgen (2) bis (4). Alles mit dem Vermerk **[Vorschlag]** ist noch nicht entschieden. Nichts davon ist gerechnet: Es wurden keine
+Merkmale, Labels oder Renditen der Testfirmen angesehen, nur Meldungen gezählt (E3). „Nur zählen“ gilt weiter, bis eingefroren und
+freigegeben ist. Version 1 und die Bücher Fundamental A und B bleiben unverändert.
+
+### E1. Was geprüft wird
+
+- **Frage:** Ordnet eine feste, gleich gewichtete Mischung aus sechs bekannten Signalgruppen mittelgroße US-Firmen nach ihrer Rendite im nächsten
+  Monat, und bleibt davon nach Kosten etwas übrig?
+- **Die Liste der Signale ist geschlossen** (Jakob 23.12.2026). Weitere Ideen kommen in die Liste für Version 3 (E14). EV/EBITDA, Kurs-Umsatz und
+  Kurs-Buchwert messen weitgehend dasselbe wie E/P, EBIT/EV und FCF Yield.
+- **Eine gewertete Variante.** Kein geschätztes Modell, keine Parametersuche. Feste gleiche Gewichte, weil geschätzte Gewichte außerhalb
+  der Stichprobe oft nicht besser sind (DeMiguel/Garlappi/Uppal 2009) und Version 1 genau an geschätzten Gewichten scheiterte.
+- **Universum:** Regel (a), 98 Monatsstichtage 10/2016 bis 11/2024. **Keine** Filter aus Version 1 (Piotroski, Altman, Beneish), weil das
+  Urteil gegen alle Firmen des Stichtags fällt [Vorschlag].
+- **Teilnahme:** Die Firma hat am Stichtag einen Schlusskurs und ist an NYSE oder Nasdaq notiert. Nach einer Löschung (Form 25) nimmt sie ab dem
+  folgenden Handelstag nicht mehr teil, auch wenn außerbörslich noch Kurse kommen.
+- **Nur halb frisch:** Die Firmen sind neu, die Jahre nicht. Dass Momentum bleibt und der Crossover wegfällt, stammt aus Version 1, und
+  wie sich bekannte Faktoren in diesen Jahren ungefähr entwickelt haben, ist allgemein bekannt. Ganz sauber ist nur das Vorwärtsprotokoll.
+
+### E2. Gesamtwert und Regeln für alle Signale
+
+    K = (R_Qualität + R_Bewertung + R_Trend + R_Gewinnüberraschung + R_Insider + R_Aktienausgabe) / 6
+
+- **Je Gruppe ein Sechstel, innerhalb der Gruppe gleiche Teile.** Aus den Teilen entsteht ein Mittelwert, daraus der Rang der Gruppe.
+- **Rang je Gruppe:** R = (Rang − 1) / (N − 1) ∈ [0, 1] über alle Firmen des Stichtags, höher = besser, Gleichstand Durchschnittsrang
+  (wie 2.4). Ränge statt Rohwerte, damit Ausreißer nicht bestimmen.
+- **Fehlt eine Gruppe ganz:** R = 0,5 (neutral), gezählt je Gruppe und Stichtag. Die Firma bleibt im Test.
+- **Branchenvergleich:**
+  - **Ja** bei Qualität und Bewertung (zweistellige SIC ab 5 Firmen, sonst SIC-Division, wie heute): Bilanzkennzahlen sind zwischen
+    Branchen schlecht vergleichbar (Cohen/Polk 1998; Asness/Porter/Stevens 2000).
+  - **Nein** bei Momentum: Ein Teil des Effekts liegt gerade zwischen Branchen (Moskowitz/Grinblatt 1999). Nein bei Gewinnüberraschung (schon an der
+    eigenen Schwankung bzw. am Vergleich gemessen), bei Insider-Käufen (in kleinen Branchen fast nur Gleichstände) und bei der Aktienausgabe
+    (die Aktienzahl ist über Branchen vergleichbar).
+- **Gewichtung in der Praxis:** Gruppen mit vielen Gleichständen oder fehlenden Werten streuen weniger und zählen deshalb in K etwas weniger als
+  ein Sechstel. Das wird nicht ausgeglichen, nur ausgewiesen.
+- **Zeitpunkt:** Signal mit dem Schlusskurs des Stichtags (erster NYSE-Handelstag des Monats), Ausführung zur Eröffnung des nächsten
+  Handelstags e. Alles von der SEC zählt erst **ab dem Handelstag nach dem Meldedatum**. Das deckt auch Meldungen nach Börsenschluss ab,
+  bei Form 4 bis 22 Uhr New Yorker Zeit mit Meldedatum desselben Tages (17 CFR 232.13).
+- Es gilt immer die Erstmeldung, nie eine spätere Berichtigung.
+
+### E3. Qualität, Bewertung, Trend
+
+**Qualität (Entscheidung Jakob): je ein Drittel** Rang Piotroski, Rang der negativen Accruals und Rang Gross Profitability je Vergleichsgruppe,
+mit allen Datenkorrekturen, die ab 04.01.2027 im Betrieb gelten. Abschluss höchstens 15 Monate alt, sonst fehlt der Wert.
+
+    Gross Profitability = Bruttoergebnis / Bilanzsumme,    beides aus demselben Geschäftsjahr, Bilanzsumme am Jahresende
+
+- **Warum:** Piotroski (2000) misst vor allem die Verbesserung, Sloan (1996) die Güte des Gewinns, Novy-Marx (2013) das Niveau der Ertragskraft möglichst
+  weit oben in der Gewinnrechnung. Die Bilanzsumme ist die aktuelle, nicht die des Vorjahres (so auch Hou/Xue/Zhang 2017, Anhang A.4.9).
+- **Bruttoergebnis:** `bruttoergebnis` in `config/fundamental.yaml`, sonst `umsatz` − `umsatzkosten` (heutige Regel). Fehlt beides oder ist die Bilanzsumme
+  nicht größer als 0, fehlt der Wert. Ein negatives Bruttoergebnis ist gültig und landet unten.
+- **Fehlt eines der drei Maße:** Median der Vergleichsgruppe, markiert. Fehlen alle drei, fehlt die Gruppe: R = 0,5.
+
+**Regel zur Abdeckung, festgelegt vor der Zählung (Jakob 23.12.2026):**
+- **Zähler:** Firmen, für die Gross Profitability am Stichtag aus bis dahin gemeldeten Zahlen berechenbar ist (Abschluss höchstens 15 Monate alt).
+  **Nenner:** alle Firmen in (a) am Stichtag, auch ausländische ohne 10-K.
+- **Entscheidung:** Liegt der **Durchschnitt der 98 Stichtags-Quoten unter 80 %**, ersetzt ROIC die Gross Profitability, für alle Firmen und alle Stichtage.
+  Kein Mischen je Firma oder Branche. Die Quoten je Branche werden gezeigt, ändern die Entscheidung aber nicht.
+- **ROIC, falls nötig:**
+
+      ROIC = EBIT · (1 − 21 %) / (Eigenkapital + lang- und kurzfristige Finanzschulden − Zahlungsmittel)
+
+  EBIT, Schulden und Zahlungsmittel wie bei EBIT/EV (samt Datenkorrektur Bewertung), Eigenkapital aus derselben Bilanz. Der feste Steuersatz ändert keinen Rang.
+  Investiertes Kapital nicht größer als 0: Der Wert fehlt. Liegt auch ROIC unter 80 %, entscheidet Jakob vor dem Einfrieren.
+- Entschieden wird nur nach dieser Zählung, nie nach einem Ergebnis.
+
+**Bewertung (Entscheidung Jakob): je ein Drittel** Rang E/P, Rang EBIT/EV und Rang FCF Yield je Vergleichsgruppe.
+
+    FCF Yield = (operativer Cashflow − Investitionen) / Marktwert des Eigenkapitals am Stichtag
+
+- **Warum:** Cashflow im Verhältnis zum Kurs ist ein eigenes, belegtes Bewertungsmaß (Lakonishok/Shleifer/Vishny 1994). In der Nachprüfung von
+  Hou/Xue/Zhang (2017) liegt oberstes minus unterstes Zehntel beim operativen Cashflow bei 0,77 % je Monat (t = 3,5), beim einfachen Cashflow bei
+  0,49 % (t = 2,47). Das galt für lange Zeiträume vor allem vor unserem Test. Kein DCF: zu viele Annahmen.
+- **Zeitraum:** letztes Geschäftsjahr, Wissensstand des Stichtags; beide Größen aus demselben Geschäftsjahr. Marktwert derselbe wie bei E/P.
+- **Operativer Cashflow:** Begriffe `operativer_cashflow` in `config/fundamental.yaml` (unverändert).
+- **Investitionen, feste Rangfolge:**
+  1. `PaymentsToAcquirePropertyPlantAndEquipment`;
+  2. sonst `PaymentsToAcquireProductiveAssets`;
+  3. sonst die Summe der gemeldeten Teile: `PaymentsForCapitalImprovements`, `PaymentsToAcquireOtherPropertyPlantAndEquipment`,
+     `PaymentsToAcquireMachineryAndEquipment`, `PaymentsToAcquireOtherProductiveAssets`, `PaymentsToAcquireBuildings` und ein Öl- und Gas-Begriff
+     (`PaymentsToAcquireOilAndGasPropertyAndEquipment`, sonst `PaymentsToAcquireOilAndGasProperty`, sonst
+     `PaymentsToExploreAndDevelopOilAndGasProperties`).
+  - Bei 1 und 3 kommt **getrennt gemeldete Software** dazu (`PaymentsToDevelopSoftware`, sonst `PaymentsForSoftware`, sonst
+    `PaymentsToAcquireSoftware`), weil andere Firmen sie schon in 1 oder 2 führen [Vorschlag]. Bei 2 nicht, sonst droht Doppelzählung.
+  - Käufe von Firmen, Patenten und anderen immateriellen Werten zählen nicht.
+- **Investitionen fehlen:** FCF Yield fehlt. Nie 0 annehmen, das würde die Firma zu günstig aussehen lassen. Ein negativ gemeldeter
+  Investitionsbetrag gilt als fehlend und wird gezählt.
+- **Negativer Free Cash Flow** ist ein gültiger Wert und landet unten im Rang, wie ein negatives E/P. Das geht, weil der Nenner immer positiv ist.
+  EBIT/EV bei negativem EV bleibt wie bisher „fehlt“.
+- **Fehlt eines der drei Maße:** Median der Vergleichsgruppe, markiert (heutige Regel). Fehlen alle drei, fehlt die Gruppe: R = 0,5.
+- **Eine Definition für alles:** Test und Anzeige nutzen dieselbe Funktion und dieselbe Begriffsliste. Die Lehrbuchformel
+  EBIT·(1 − t) + Abschreibungen − Investitionen − ΔWorking Capital (`wissen/01`, Abschnitt 9) misst den Cashflow vor Zinsen; diese hier
+  misst ihn nach Zinsen und passt deshalb zum Marktwert des Eigenkapitals.
+- **Abdeckung, nur gezählt** (SEC-Sammellisten je Begriff, 23.12.2026; Firmen, die im Folgejahr mindestens einmal in (a) sind):
+
+  | Geschäftsjahr | Firmen | operativer Cashflow | davon Stufe 1 | Stufe 2 | nur Teile | ohne Investitionen |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 2016 | 359 | 346 | 274 | 55 | 15 | 2 |
+  | 2019 | 356 | 344 | 286 | 41 | 12 | 5 |
+  | 2022 | 345 | 333 | 275 | 41 | 12 | 5 |
+
+  Rund 95 bis 96 % sind damit berechenbar. Getrennt gemeldete Software betrifft 19, 36 und 41 Firmen. Gezählt ist nur, ob ein Jahreswert gemeldet wurde, nicht das Meldedatum. Firmen, die nur einen
+  Software-Begriff oder immaterielle Werte melden, zählen als „ohne Investitionen“.
+
+**Trend:** Momentum 12−1 wie Version 1, C(Ende M−2) / C(Ende M−13) − 1 (Jegadeesh/Titman 1993). Gerechnet aus der bereinigten Reihe nach E7. Unter 13
+Monatsenden fehlt der Wert.
+
+### E4. Gewinnüberraschung
+
+    Wert = ½ · Rang(SUE) + ½ · Rang(REA)
+    (a) SUE = (G_q − G_{q−4}) / σ,    σ = Standardabweichung der letzten 8 früheren Differenzen (q−1 bis q−8, mindestens 6)
+    (b) REA = Rendite der Firma − Rendite des Vergleichs über die Handelstage −1, 0 und +1 um den Meldetag
+
+**(a) Überraschung der Zahl**
+- **Formel** nach Foster/Olsen/Shevlin (1984) in der Fassung von Hou/Xue/Zhang (2017, Anhang A.1.1): Vergleich mit dem Vorjahresquartal, geteilt
+  durch die übliche Schwankung. Analystenschätzungen gibt es für die Ausgeschiedenen nicht.
+- **Abweichung [Vorschlag]:** G ist der Quartalsgewinn in USD (`NetIncomeLoss`, sonst durchgehend `ProfitLoss`), nicht der Gewinn je Aktie. So stören
+  Aktiensplits nicht, und das vierte Quartal lässt sich sauber ableiten. Nachteil: Eine große Übernahme mit neuen Aktien sieht wie ein Gewinnsprung aus.
+- **Vorjahreswert aus derselben Meldung** wie der aktuelle Wert (gleiche Bilanzierung, Lehre aus der Korrektur EQ_OFFER).
+- **Quartal:** Zeitraum 70 bis 120 Tage (auch 16-Wochen-Quartale). **Viertes Quartal** = Geschäftsjahr minus neun Monate; der Vorjahreswert ebenso
+  aus den Vergleichszahlen. Fehlt ein Teil, fehlt das Quartal.
+- **σ = 0 oder unter 6 Differenzen:** SUE fehlt. Nach einer Insolvenz mit neuer Aktie beginnt die Reihe neu.
+- **Belegt ab** dem früheren der beiden Zeitpunkte, jeweils Handelstag nach dem Meldedatum:
+  - **8-K mit Punkt 2.02**, aber nur, wenn G_q **und** G_{q−4} (im vierten Quartal die Jahreszahlen) darin wörtlich stehen, in Tausend oder Millionen,
+    in einer Zeile zum Jahresüberschuss. Die Suche läuft automatisch, ohne Handeingriff.
+  - **sonst 10-Q oder 10-K.** Dass ein 8-K existiert, genügt nicht: Die Zahl könnte sich bis zum Bericht noch geändert haben.
+
+**(b) Kursreaktion**
+- **Warum:** Der Kurs verarbeitet auch Ausblick, Umsatz und Erwartungen, die in SUE fehlen. Das Maß stammt von Chan/Jegadeesh/Lakonishok (1996), dort mit
+  Tagen −2 bis +1 gegen den Markt (nach Hou/Xue/Zhang, Anhang A.1.2). Hier gelten die drei Tage −1 bis +1 (Entscheidung Jakob).
+- **Meldetag (Tag 0)** aus der Annahme-Uhrzeit des ersten 8-K mit Punkt 2.02 nach dem Quartalsende, New Yorker Zeit:
+  - vor Börsenschluss angenommen: derselbe Handelstag; **nach Börsenschluss** (auch verkürzte Handelstage) oder an einem Feiertag: der nächste Handelstag.
+  - Nennt das 8-K als Ereignistag einen früheren Tag als den der Annahme, ist die Pressemitteilung älter. Dann ist Tag 0 dieser Ereignistag; seine Uhrzeit ist
+    unbekannt, das Fenster bis +1 fängt eine Meldung nach Börsenschluss trotzdem auf. Solche Fälle werden gezählt.
+  - Ohne 8-K mit Punkt 2.02 gilt die Annahme-Uhrzeit von 10-Q oder 10-K.
+- **Rendite:** vom Schluss am Tag −2 bis zum Schluss am Tag +1, Dividenden enthalten, bereinigte Reihe nach E7.
+- **Vergleich:** gleich gewichteter Durchschnitt aller Firmen in (a) am letzten Stichtag vor Tag −1, über dieselben drei Tage, ohne die Firma selbst [Vorschlag]. Das sind
+  Firmen ähnlicher Größe; ein Index großer Werte würde den Größeneffekt in das Signal tragen.
+- Fehlt an einem der vier nötigen Tage ein Schluss, fehlt REA.
+
+**Für beide Teile**
+- **Ein gemeinsames Quartal:** das jüngste, dessen Fenster **am Stichtag zum Schluss vollständig vorbei** ist. Vorher zählt die Meldung gar nicht. Ist SUE für dieses
+  Quartal am Stichtag noch nicht belegt, fehlt nur SUE.
+- **Fehlt ein Teil:** sein Rang ist 0,5. Fehlen beide, ist die Gruppe neutral (0,5).
+- **Höchstalter:** 63 Handelstage ab Tag 0, und das Quartalsende liegt höchstens sechs Monate zurück. Danach neutral. Die Drift läuft vor allem in den ersten
+  rund 60 Handelstagen (Bernard/Thomas 1989); die Sechs-Monats-Grenze nutzen Hou/Xue/Zhang.
+- **Ausländische Firmen ohne 10-Q** (20-F, 40-F, 6-K) sind neutral.
+- **Ehrlicher Hinweis:** Nach Martineau (2022) gibt es die klassische Drift bei großen Werten seit 2006 nicht mehr; neuere Arbeiten widersprechen teils. Das ist
+  in E9 berücksichtigt.
+
+### E5. Insider-Käufe
+
+    Wert = ½ · Rang(n) + ½ · Rang(A),    n = Zahl verschiedener Käufer,    A = Kaufsumme / Marktwert
+
+- **Quelle:** Insider-Datensätze der SEC (Form 4), Tabelle der direkten Aktiengeschäfte, Code P, erworben, Preis über 0. Berichtigungen (4/A)
+  zählen nicht.
+- **Echte Käufe am Markt:** Code P bedeutet laut Form 4 „Open market **or private** purchase“. Deshalb zwei Filter nach Jeng/Metrick/Zeckhauser: Der Preis
+  liegt in der Tagesspanne des Handelstags (1 % Toleranz, Splits herausgerechnet), und die Stückzahl übersteigt nicht den Tagesumsatz.
+  Was durchfällt, wird gezählt.
+- **Wer zählt:** Vorstände, leitende Angestellte und Aufsichtsräte. Reine Großaktionäre über 10 % zählen nicht (gleiche Quelle). Mehrere Personen auf
+  einer Meldung sind ein Käufer.
+- **Zeitraum:** Meldedatum und Handelstag liegen in den sechs Kalendermonaten bis zum Stichtag. Käufe sagen auf Sicht von Monaten etwas aus, und ein
+  kürzeres Fenster ließe noch mehr Firmen ohne Kauf übrig.
+- **Bezugsgröße Marktwert**, nicht die absolute Summe, sonst misst man die Firmengröße (Jeng/Metrick/Zeckhauser).
+- **Mehrere Käufer** sind die Hälfte des Werts: Kaufen mehrere, folgt laut Studien mehr als bei Einzelkäufen (Alldredge/Blank 2019; Kang/Kim/Wang 2018).
+- **Verkäufe** zählen nicht: ohne erkennbare Aussagekraft (Lakonishok/Lee 2001; Jeng/Metrick/Zeckhauser).
+- **Firmen ohne Käufe:** n = 0 und A = 0 sind bekannte Werte, nicht „fehlt“. Alle teilen sich den Durchschnittsrang. Beispiel: Haben 70 % keinen
+  Kauf, liegen sie alle bei etwa 0,35 und die Käufer zwischen 0,70 und 1. Untereinander unterscheidet das Signal sie nicht.
+- **Fehlt (0,5) statt 0:** wenn in den letzten 24 Monaten gar keine Insider-Meldung (Form 3, 4, 5) zur Firma vorliegt. Das trifft vor allem ausländische Firmen,
+  die im Testzeitraum von der Meldepflicht befreit waren (beim Bau zu belegen).
+
+### E6. Netto-Aktienausgabe
+
+    NSI = ln(Aktienzahl am Ende des Geschäftsjahrs t / Aktienzahl am Ende des Geschäftsjahrs t−1),    R = Rang von −NSI
+
+- **Warum:** Firmen, die Aktien ausgeben, haben sich danach schlechter entwickelt als Firmen, die zurückkaufen (Pontiff/Woodgate 2008; Fama/French 2008).
+  Definition wie bei Hou/Xue/Zhang (2017, Anhang A.3.10).
+- **Beide Zahlen aus derselben Einreichung** (10-K): ausstehende Aktien (`CommonStockSharesOutstanding`) der beiden Bilanzstichtage. Sonst, für beide Jahre gemeinsam, die
+  gewichtete Aktienzahl (`gewichtete_aktien`), gekennzeichnet. Nie zwei Begriffe mischen.
+- **Zwölf Monate** heißt damit: das letzte gemeldete Geschäftsjahr [Vorschlag]. Eine Fassung je Quartal wäre frischer, aber 10-Q-Berichte nennen als Vergleich meist
+  nicht den Vorjahresstichtag; dann müsste man Splits selbst herausrechnen.
+- **Bekannt ab** dem Handelstag nach dem Meldedatum, höchstens 15 Monate alt, sonst neutral.
+- **Splits:** Bilanzierungsregeln verlangen rückwirkend angepasste Vorjahreszahlen, deshalb die Zahlen aus derselben Einreichung. Kontrolle: Ein Verhältnis, das auf 1 % genau einem
+  belegten Splitfaktor des Zeitraums entspricht, gilt als nicht angepasst; dann fehlt der Wert, gezählt.
+- **Abspaltungen** ändern die Aktienzahl der Mutter nicht. Faktoren aus Kursreihen werden hier nie benutzt, also kann dieser Fehler nicht entstehen.
+- **Aktien aus Übernahmen zählen als Ausgabe:** Die Firma bezahlt mit eigenen Aktien, und auch die Literatur rechnet sie mit. Fälle mit über 10 % mehr Aktien und einem 8-K zu
+  einem Abschluss (Punkt 2.01) werden gezählt und in der Diagnose getrennt.
+- **Keine Ausgabe, sondern neue Rechnung:** Börsengang (Umwandlung von Vorzugsaktien), neue Aktie nach Insolvenz, Umgründung mit anderem Umtauschverhältnis. Liegt so ein Ereignis zwischen
+  den beiden Stichtagen, fehlt der Wert.
+- **Mehrere Aktiengattungen:** nur, wenn die Einreichung für beide Jahre eine Gesamtzahl nennt, sonst die gewichtete Aktienzahl, sonst fehlend.
+- **Überschneidung mit Piotroski:** Einer der neun Punkte (EQ_OFFER) fragt schon, ob die Aktienzahl gestiegen ist. Das ist gewollt und klein: ein Neuntel von einem Drittel von
+  einem Sechstel, rund 0,6 % von K. Der Punkt kennt nur ja oder nein, NSI misst das Ausmaß. Piotroski bleibt unverändert.
+
+### E7. Label
+
+- **Rendite** F − 1 in USD von der Eröffnung an e bis zur Eröffnung am nächsten Ausführungstag e′, Dividenden reinvestiert, Formel wie 2.1
+  (`prognose/ziel.label_faktor`). Der letzte Stichtag 01.11.2024 endet Anfang Dezember 2024, also vor dem Tresor. Labels überlappen nicht.
+- **Kein Eröffnungskurs an e:** kein Label, gezählt. **An e′:** Schluss des letzten Tages davor.
+- **Abgang vor e′:** letzter Kurs, bei Übernahme ohne Abschlag, sonst minus 30 % (`daten/delisting.py`; Shumway 1997). Solange echte Kurse
+  weiterlaufen, auch außerbörslich, gelten diese bis e′, ohne zusätzlichen Abschlag. Der Erlös liegt bis e′ als Kasse ohne Zins.
+- **Insolvenz mit neuer Aktie:** zwei Reihen, nie eine Rendite über den Bruch. Für die alte gilt die Abgangsregel. Die Teilung in zwei Gattungen
+  (Lions Gate) ist keine Pleite: letzter Kurs ohne Abschlag.
+- **Splits und Abspaltungen, die nur eine Quelle führt [Vorschlag, Zahlen folgen nach dem Kursabruf]:**
+  1. Es entscheidet die Aktienzahl aus den SEC-Berichten vor und nach dem Ereignis: Verhältnis gleich Faktor = Split; unverändert = Abspaltung.
+  2. **Split:** Reihe mit dem Faktor bereinigen, egal welche Quelle ihn führt.
+  3. **Abspaltung:** Der Wert der Tochter ist Ertrag des Aktionärs, D = P_{t−1} · (1 − 1/f), am Ex-Tag reinvestiert, für Label und Momentum gleich.
+  4. **Belegte Abspaltung ohne Eintrag** (8-K Punkt 2.01): Faktor aus dem ersten Tochterkurs und dem Verhältnis in den SEC-Unterlagen. Ist er nicht
+     belegbar, fehlt das Label dieses Monats, und das Momentum fehlt, solange das Ereignis im Fenster liegt.
+  5. Unklare Fälle entscheidet Jakob **vor** dem Einfrieren anhand einer Liste ohne Kurse.
+- **NetSuite (2 Firma-Stichtage) und Extraction Oil & Gas (32):** nicht im Test, nichts ersetzt. Extraction war eine Pleite, ihr Fehlen beschönigt. Grobe Obergrenze: Wäre
+  sie im besten Fünftel (rund 58 Firmen) ganz wertlos geworden, kostete das über acht Jahre einmalig 1,7 %, also etwa 0,2 Prozentpunkte pro Jahr. Liegt das
+  Ergebnis näher als das an der Hürde, steht im Urteil „mit Vorbehalt“.
+- **Stopp-Regel:** Fehlen an einem Stichtag mehr als 2 % der noch gehandelten Firmen, wird nicht gerechnet, sondern Jakob gefragt.
+
+### E8. Messung und Hürden
+
+**Bestes Fünftel:** die floor(N/5) Firmen mit dem höchsten K, gleich gewichtet, jeden Monat neu auf gleiche Gewichte. Gleichstand an der Grenze: kleinere CIK
+zuerst. **Vergleich:** alle Firmen mit Label, gleich gewichtet, ebenfalls monatlich.
+
+**Kosten:** je gehandelter Seite 0,10 % halbe Spanne + 0,05 % Slippage = **0,15 %** (`config/backtest.yaml`, Klasse `aktie`), auf Σ|neues Gewicht − Gewicht
+nach Kursbewegung|. Das Fünftel zahlt auch den ersten Aufbau. Die Klasse `aktie` statt `klein` (0,25 %) passt zu Firmen, bei denen die bisher abgerufenen
+Reihen im Median 31 bis 54 Mio. USD Tagesumsatz zeigen, je nach Stichtag [Vorschlag]. IBKR-Mindestgebühren hängen vom Depot ab und stehen nur im 20-Titel-Depot.
+Der Vergleich läuft **ohne** Kosten, das ist die strengere Lesart [Vorschlag]. Alles vor Steuern.
+
+| Hürde (alle drei) | Genau |
+| --- | --- |
+| 1. Rang-IC | Mittel der 98 Spearman-Werte zwischen K und F größer 0 **und** t ≥ 2,00 |
+| 2. Rendite | (Π(1+R))^(12/98) − 1 des besten Fünftels nach Kosten mindestens 1,00 Prozentpunkte über dem Vergleich |
+| 3. Hälften | Rendite des besten Fünftels nach Kosten in beiden Hälften über dem Vergleich (strikt) |
+
+- **t-Wert:** Mittel geteilt durch den Newey-West-Standardfehler mit 3 Verzögerungen (übliche Regel ⌊4·(98/100)^(2/9)⌋ = 3). Die Labels überlappen nicht, aber
+  Signale ändern sich langsam, deshalb können Monate zusammenhängen (`wissen/09`). Der einfache t-Wert steht als Diagnose daneben.
+- **Warum t ≥ 2 reicht:** Harvey/Liu/Zhu (2016) fordern t > 3 für neu gefundene Effekte nach vielen Versuchen. Hier läuft ein einziger, vorab
+  festgelegter Test. Es bleibt eine niedrige Hürde.
+- **Hälften:** je 49 Stichtage, 10/2016 bis 10/2020 und 11/2020 bis 11/2024. Die Grenze folgt nur aus der Anzahl.
+
+### E9. Was der Test überhaupt erkennen kann
+
+Geschätzt mit allgemeinen Annahmen und künstlichen Zufallszahlen, **ohne unsere Daten**. Annahmen: Streuung der Aktienrenditen 10 % je Monat
+(Hou/Xue/Zhang: 8,9 % bei großen, 11,9 % bei kleinen Werten), Schwankung des monatlichen Rang-IC 0,10 (reiner Zufall bei 290 Firmen
+0,06, dazu Stil- und Branchenschwankung), Kosten 1,2 % pro Jahr (rund ein Drittel des Fünftels wechselt je Monat).
+
+| Wahrer mittlerer Rang-IC | Vorteil vor Kosten je Jahr | t ≥ 2 | alle drei Hürden | Spanne bei IC-Schwankung 0,08 bis 0,12 |
+| --- | --- | --- | --- | --- |
+| 0 | 0 | 3 % | 2 % | 2 bis 3 % |
+| 0,010 | 1,7 Pp. | 17 % | 14 % | 12 bis 19 % |
+| 0,015 | 2,5 Pp. | 32 % | 27 % | 21 bis 36 % |
+| 0,017 | 2,9 Pp. | 39 % | 34 % | 26 bis 46 % |
+| 0,020 | 3,4 Pp. | 52 % | 46 % | 36 bis 58 % |
+| 0,030 | 5,0 Pp. | 84 % | 78 % | 67 bis 90 % |
+| 0,040 | 6,7 Pp. | 98 % | 95 % | 88 bis 99 % |
+
+**Was ist realistisch?** Annahme: Jede der sechs Gruppen hatte vor ihrer Veröffentlichung einen IC von 0,02, die Gruppen hängen untereinander schwach zusammen
+(Korrelation 0,1). Die Mischung hat dann den doppelten IC einer einzelnen Gruppe.
+
+| Fall | IC der Mischung | Chance zu bestehen |
+| --- | --- | --- |
+| Effekte wie vor der Veröffentlichung | 0,040 | 95 % |
+| 26 % schwächer (Rückgang schon außerhalb der ursprünglichen Stichprobe) | 0,030 | 78 % |
+| **58 % schwächer** (Rückgang nach Veröffentlichung, McLean/Pontiff 2016) | 0,017 | 34 % |
+| 58 % schwächer und SUE ganz ohne Wirkung (Martineau 2022) | 0,015 | 27 % |
+
+- **Verlässlich erkennbar** (80 %) ist erst ein mittlerer IC von etwa **0,03**. Alle sechs Effekte waren lange vor 2016 veröffentlicht oder bekannt, der dritte und vierte Fall
+  sind also die passenden.
+- **Offen gesagt:** Selbst wenn ein echter, aber abgeschwächter Effekt da ist, **fällt der Test eher durch, als dass er besteht**: etwa zwei von drei Mal. Unerreichbar sind
+  die Hürden nicht.
+- **Folgerung:** Die Hürden bleiben [Vorschlag]. Sie halten Zufallstreffer bei 2 bis 3 %. „Nicht bestanden“ heißt „nicht belegt“, nicht „widerlegt“; der Bericht nennt deshalb
+  auch den Unsicherheitsbereich des IC.
+- **Grenze der Schätzung:** IC, Schwankung, Zusammenhang der Gruppen und Kosten sind angenommen, und Rang-IC und Vorteil des Fünftels hängen hier eng zusammen. Eine
+  Größenordnung, keine Vorhersage.
+
+### E10. Diagnosen (ohne Einfluss auf das Urteil)
+
+Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt, wird nicht gerechnet.
+
+1. Rang-IC je Gruppe und je Teilmaß; Zusammenhang der Gruppen untereinander; fehlende Werte und Gleichstände je Gruppe und Stichtag.
+2. Größe und Volatilität: eigener Rang-IC und mittlerer Rang im besten Fünftel.
+3. Rendite aller fünf Fünftel; bestes minus schlechtestes.
+4. Umschlag; Kosten, bei denen der Vorteil verschwindet; Rechnung mit 0,25 % halber Spanne; Vergleich mit Kosten.
+5. Einfacher t-Wert, 95-%-Bereich des IC, Ergebnis je Kalenderjahr und nach Regime V1.
+6. Branchenanteile des besten Fünftels; Rang-IC innerhalb der Branchen.
+7. Nur Firmen mit mindestens fünf vorhandenen Gruppen.
+8. Bewertung ohne FCF Yield; Qualität ohne Gross Profitability (jeweils wie Version 1); K ohne SUE und K ohne Aktienausgabe.
+9. Labels roh gegen bereinigt (Abspaltungen); Obergrenze Extraction; Aktienausgabe ohne Übernahmefälle.
+10. **Depot mit 20 Titeln** nach K, Regeln und Kosten von Buch A, monatlich, 10.000 €, nur zur Information.
+11. MSCI ACWI IMI und S&P 500 in Euro, nur zur Einordnung.
+
+### E11. Folgen
+
+- **Bestanden:** Plan für ein Übungsbuch im Paper Trading, eigene Freigabe. Kein echtes Geld.
+- **Nicht bestanden:** Bericht, kein Übungsbuch, kein Nachbessern auf denselben Daten.
+- **Nachprüfung im S&P 500, nur nach Bestehen, einmalig:** gleiche Regeln, Monatsstichtage bis 09/2016. Beginn ist der erste Stichtag, an dem mindestens die Hälfte der
+  Firmen eine SUE hat (nur gezählt, vorab festgelegt). Vorher nötig: Gegenprobe der Abspaltungen 2012–2016. Vor 10/2016 fehlen bekannte
+  Kurse über der 2-%-Grenze, und die Zeit ist kurz. Das Ergebnis heißt daher nur „gestützt“ (IC über 0 und Fünftel nach Kosten besser) oder „nicht gestützt“ und
+  ändert das Urteil nicht [Vorschlag].
+- **Tresor bleibt zu.** 2012–2016 bleibt bei Nichtbestehen unberührt.
+
+### E12. Ablauf, jeder Schritt mit eigener Freigabe
+
+1. **Einfrieren:** offene Punkte entschieden, Festlegung als Konfiguration, Prüfsummen-Test auf Konfiguration und Datenstände.
+2. **Code** mit Tests: Look-ahead (Daten nach dem Stichtag abschneiden, Ergebnis bleibt gleich), Handrechnung nur an künstlichen Beispielen oder Firmen
+   **außerhalb** des Testuniversums.
+3. **Blinder Trockenlauf:** alles rechnen, aber nur Anzahlen, Fehlquoten, Laufzeit und Prüfsummen zeigen; zweimal, die Prüfsummen müssen gleich sein. Keine
+   Renditen, Ränge oder IC. Danach wird auch der Code eingefroren.
+4. **Der eine gewertete Lauf** auf sauberem Git-Stand. Bricht er technisch ab, bevor ein Ergebnis sichtbar war, darf er nach Meldung wiederholt werden, sonst nicht.
+
+### E13. Offene Punkte für Jakob
+
+| Nr. | Frage | Empfehlung |
+| --- | --- | --- |
+| 1 | Filter aus Version 1 (Piotroski ≤ 3, Altman, Beneish) anwenden? | Nein, alle Firmen des Stichtags |
+| 2 | Gewinnüberraschung mit Quartalsgewinn statt Gewinn je Aktie? | Quartalsgewinn |
+| 3 | Getrennt gemeldete Software als Investition abziehen? Gilt auch für die Anzeige. | Ja |
+| 4 | Vergleich ohne oder mit eigenen Kosten? | Ohne, strenger |
+| 5 | Halbe Spanne 0,10 % oder 0,25 %? | 0,10 %; 0,25 % als Diagnose |
+| 6 | Regel für Splits und Abspaltungen (E7) | Nach der Zählung entscheiden, vor dem Einfrieren |
+| 7 | Nachprüfung im S&P 500 ändert das Urteil nicht? | Ja, nur „gestützt“ oder „nicht gestützt“ |
+| 8 | Hürden trotz geringer Trennschärfe (E9) beibehalten? | Ja |
+| 9 | Vergleich der Kursreaktion: Durchschnitt der mittelgroßen Firmen? | Ja |
+| 10 | Aktienausgabe je Geschäftsjahr statt je Quartal? | Geschäftsjahr |
+| 11 | Die Grundentscheidungen vom 22.12. stehen nicht im Repository. Widerspricht ihnen etwas in diesem Entwurf? | Bitte abgleichen, dann hier nachtragen |
+
+### E14. Liste für Version 3 (nicht in Version 2, nichts davon wird mitgerechnet)
+
+- Crossover, DCF, EV/EBITDA, Kurs-Umsatz, Kurs-Buchwert, ROIC (falls in Version 2 nicht gebraucht)
+- Analysten-Revisionen aus dem Vorwärtssammeln ab 2027
+- Insider-Käufe getrennt nach Routine und Gelegenheit (Cohen/Malloy/Pomorski 2012)
+- 13F-Bestände, Nachrichten
+
+### E15. Quellen
+
+- **Im Original nachgelesen (die genutzten Stellen):** McLean/Pontiff (2016), Journal of Finance 71; Hou/Xue/Zhang, Replicating Anomalies (NBER-Konferenzfassung 2017, https://conference.nber.org/conf_papers/f102921/f102921.pdf);
+  Jeng/Metrick/Zeckhauser, The Profits to Insider Trading (Arbeitspapier 1999, Rodney L. White Center 99-19); SEC Form 4
+  (https://www.sec.gov/about/forms/form4.pdf); 17 CFR 232.13 (https://www.law.cornell.edu/cfr/text/17/232.13).
+- **Nur Zusammenfassung oder Sekundärquelle gelesen:** Martineau (2022), Critical Finance Review 11; Lakonishok/Lee (2001), Review of Financial Studies 14;
+  Alldredge/Blank (2019), Journal of Financial Research 42; Kang/Kim/Wang (2018), Arbeitspapier. Harvey/Liu/Zhu (2016) und Lakonishok/Shleifer/Vishny (1994),
+  Chan/Jegadeesh/Lakonishok (1996) und Novy-Marx (2013) nach Hou/Xue/Zhang; Pontiff/Woodgate (2008), Journal of Finance 63; Fama/French (2008), Average Returns, B/M,
+  and Share Issues, Journal of Finance 63.
+- **Aus Fachkenntnis, heute nicht nachgelesen:** alle übrigen Angaben, darunter Bernard/Thomas (1989), DeMiguel/Garlappi/Uppal (2009),
+  Moskowitz/Grinblatt (1999), Cohen/Polk (1998), Asness/Porter/Stevens (2000), die Verzögerungsregel zu Newey-West und die typische Höhe des Rang-IC. Vor dem Einfrieren prüfen.
