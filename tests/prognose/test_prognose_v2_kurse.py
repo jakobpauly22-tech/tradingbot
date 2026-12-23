@@ -6,7 +6,7 @@ import pytest
 
 from tradingbot.backtest.tresor import TresorGesperrt
 from tradingbot.konfiguration import lade_konfiguration
-from tradingbot.prognose.v2_kurse import Ablage, GrenzeErreicht, Zaehler, vergleiche
+from tradingbot.prognose.v2_kurse import Ablage, GrenzeErreicht, Zaehler, deckung, tagesumsatz_median, tiingo_zeile, vergleiche
 
 VON, BIS = date(2015, 9, 1), date(2024, 12, 31)
 REGEL = dict(toleranz_schluss=0.005, toleranz_dividende=0.01, anteil_auffaellig=0.01)
@@ -100,3 +100,26 @@ def test_yahoo_ablage(tmp_path):
     a.yahoo("ABC", abrufer)
     d = a.yahoo("ABC", abrufer)
     assert rufe == [BIS] and [str(t.date()) for t in d.index] == ["2024-12-27", "2024-12-31"]
+
+
+def test_wiederverwendeter_ticker_nur_mit_passendem_zeitraum():
+    liste = pd.DataFrame([("S", "2021-06-30", "2026-10-30"), ("S", "1984-11-08", "2020-04-01"), ("FEIC", "1995-05-31", "2016-09-21"),
+                          ("TWOU", "2026-02-06", "2026-10-30")], columns=["ticker", "startDate", "endDate"])
+    liste[["startDate", "endDate"]] = liste[["startDate", "endDate"]].apply(pd.to_datetime)
+    sprint = tiingo_zeile(["S"], liste, "2016-10-03", "2020-08-03", ["2020-04-01"])
+    assert (sprint["status"], sprint["bis"]) == ("gefunden", date(2020, 4, 1))
+    assert tiingo_zeile(["FEIC"], liste, "2016-10-03", "2016-12-01", ["2016-10-04"])["status"] == "vor_erstem_stichtag"
+    assert tiingo_zeile(["TWOU"], liste, "2018-09-04", "2021-08-02", ["2024-09-06"])["status"] == "nicht_gefunden"
+
+
+def test_deckung_zaehlt_nur():
+    r = _reihe(10)
+    s = [pd.Timestamp("2019-12-02"), r.index[0], r.index[4], pd.Timestamp("2021-01-04")]
+    assert deckung(r.drop(r.index[4]), s) == {"stichtage": 4, "mit_kurs": 1, "davor": 1, "danach": 1, "luecke": 1}
+
+
+def test_tagesumsatz_nur_vor_dem_stichtag_und_nur_mit_voller_laenge():
+    r = _reihe(61).assign(close=2.0, volume=10.0)
+    r.iloc[-1, r.columns.get_loc("volume")] = 1e9
+    assert tagesumsatz_median(r, r.index[-1]) == 20.0
+    assert tagesumsatz_median(r, r.index[-2]) is None

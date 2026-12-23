@@ -61,6 +61,9 @@ class Ablage:
     def _datei(self, quelle: str, ticker: str, von: date, bis: date) -> Path:
         return self.wurzel / quelle / f"{ticker.lower().replace('/', '_')}_{von:%Y%m%d}_{bis:%Y%m%d}.json.gz"
 
+    def vorhanden(self, quelle: str, ticker: str, bis: date | None = None) -> bool:
+        return self._datei(quelle, ticker, self.von, min(bis or self.bis, self.bis)).exists()
+
     def _speichern(self, datei: Path, inhalt) -> None:
         datei.parent.mkdir(parents=True, exist_ok=True)
         teil = datei.with_suffix(".teil")
@@ -125,3 +128,42 @@ def vergleiche(y: pd.DataFrame, t: pd.DataFrame, *, toleranz_schluss: float, tol
             "schluss": int(schluss.sum()), "schluss_wegen_split": int(schluss[schluss.index < letzter].sum()) if letzter is not None else 0,
             "fehlt_yahoo": len(tage.difference(y.index)), "fehlt_tiingo": len(tage.difference(t.index)), "split": int(split.sum()),
             "dividende": int(dividende.sum()), "umgerechnet": umgerechnet}
+
+
+def tiingo_zeile(kandidaten: list[str], liste: pd.DataFrame, erster, letzter, abmeldungen: list[str]) -> dict:
+    """Tiingo-Symbol mit Zeitraum für eine ausgeschiedene Firma; ein Kürzel allein genügt nie (wiederverwendete Ticker).
+
+    `liste`: ticker, startDate, endDate (US-Dollar). Verlangt wird Beginn bis 10 Tage nach dem ersten Stichtag und ein Ende, das zur
+    Abmeldung bei der SEC passt (45 Tage) oder den letzten Stichtag erreicht. Rückgabe {status, symbol, von, bis}; status: gefunden |
+    vor_erstem_stichtag (Handel endete vorher) | nicht_gefunden."""
+    erster, letzter = pd.Timestamp(erster), pd.Timestamp(letzter)
+    ab = [pd.Timestamp(x) for x in abmeldungen]
+    treffer, vorher = [], False
+    for r in liste[liste["ticker"].isin({k.upper().replace(".", "-") for k in kandidaten})].itertuples():
+        if pd.isna(r.startDate) or pd.isna(r.endDate):
+            continue
+        abstand = min((abs((r.endDate - x).days) for x in ab), default=9999)
+        if r.startDate <= erster and r.endDate < erster and (erster - r.endDate).days <= 120:
+            vorher = True
+        elif r.startDate <= erster + pd.Timedelta(days=10) and r.endDate >= erster and (abstand <= 45 or r.endDate >= letzter):
+            treffer.append((abstand > 45, abstand, r.ticker, r.startDate.date(), r.endDate.date()))
+    if treffer:
+        _, _, symbol, von, bis = min(treffer)
+        return {"status": "gefunden", "symbol": symbol, "von": von, "bis": bis}
+    return {"status": "vor_erstem_stichtag" if vorher else "nicht_gefunden", "symbol": "", "von": None, "bis": None}
+
+
+def deckung(reihe: pd.DataFrame, stichtage: list) -> dict:
+    """Nur Zählung je Firma: Stichtage mit Kurs, davor (Reihe beginnt später), danach (Reihe schon zu Ende), Lücke dazwischen."""
+    s = pd.DatetimeIndex(stichtage)
+    if reihe.empty:
+        return {"stichtage": len(s), "mit_kurs": 0, "davor": len(s), "danach": 0, "luecke": 0}
+    da = s.isin(reihe.index)
+    return {"stichtage": len(s), "mit_kurs": int(da.sum()), "davor": int((s < reihe.index[0]).sum()), "danach": int((s > reihe.index[-1]).sum()),
+            "luecke": int((~da & (s >= reihe.index[0]) & (s <= reihe.index[-1])).sum())}
+
+
+def tagesumsatz_median(reihe: pd.DataFrame, stichtag, tage: int = 60) -> float | None:
+    """Handelbarkeit: Median von Schluss mal Stückzahl der letzten `tage` Handelstage vor dem Stichtag; None bei weniger als `tage`."""
+    r = reihe[reihe.index < pd.Timestamp(stichtag)].iloc[-tage:]
+    return float((r["close"] * r["volume"]).median()) if len(r) == tage else None

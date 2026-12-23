@@ -142,3 +142,16 @@ kurse:
     je_tag: 1000
     titel_je_monat: 500                   # verschiedene Titel; gezählt über 31 Tage rückwärts
     reserve_titel: 50                     # bleibt für den Betrieb frei
+    je_stunde_massenabruf: 40             # 10 je Stunde bleiben für den Betrieb frei
+  # Tiingo führt diese Firmen unter dem letzten Kürzel (nach Insolvenz oder Umbenennung) oder ohne Eintrag im Insider-Datensatz
+  symbole:
+    - {cik: 84129, symbol: RADCQ, beleg: "Rite Aid"}
+    - {cik: 867773, symbol: SPWRQ, beleg: "SunPower"}
+    - {cik: 1008654, symbol: TUPBQ, beleg: "Tupperware"}
+    - {cik: 1166126, symbol: CPPRQ, beleg: "J. C. Penney (Old COPPER)"}
+    - {cik: 1459417, symbol: TWOUQ, beleg: "2U"}
+    - {cik: 1669812, symbol: LKSDQ, beleg: "LSC Communications"}
+    - {cik: 1355096, symbol: QVCAQ, beleg: "Liberty Interactive, Qurate, QVC Group"}
+    - {cik: 1510400, symbol: TAHO, beleg: "Tahoe Resources"}
+    - {cik: 1689662, symbol: ARD, beleg: "Ardagh Group"}
+    - {cik: 1809122, symbol: CVAC, beleg: "CureVac"}

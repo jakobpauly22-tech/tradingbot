@@ -611,3 +611,28 @@ deshalb nur mit Ticker und Zeitraum geholt, nie über den Ticker allein.
 - **Tiingo-Grenzen, offiziell bestätigt** (Preisseite, 23.12.2026): 50 Abrufe je Stunde, 1.000 am Tag, 500 verschiedene Titel und 1 GB im Monat.
   Ob der Monat ab Kalendermonat zählt, steht dort nicht; gezählt wird deshalb über 31 Tage rückwärts, 50 Titel bleiben für den Betrieb frei.
 - **Ablage:** `daten/prognose/v2_kurse/`, getrennt vom Betriebs- und vom Entwicklungs-Cache.
+
+### Ergebnis Schritt 2, erster Teil (23.12.2026, nur Zählungen)
+
+**Vergleich Yahoo gegen Tiingo: bestanden.** 1 von 30 Firmen ist auffällig (erlaubt 3), also Abruf wie geplant.
+- Auffällig ist Ashland (ASH): 18,3 % der Tage. Ursache ist ein einziger Split-Eintrag, der nur in einer Quelle steht (vermutlich die
+  Abspaltung von Valvoline 2017); alle 428 abweichenden Schlusskurse liegen davor. Dazu kommen 7 abweichende Dividendentage.
+- Die übrigen 29 weichen an höchstens 0,64 % ihrer Tage ab. Kein Fall brauchte einen Umrechnungsfaktor.
+- Für später: Yahoo führt manche Abspaltung als Split, Tiingo nicht. Das ist vor den Merkmalen zu regeln.
+
+**Grenzen von Tiingo** sind auf der Preisseite des Anbieters belegt (23.12.2026): 50 Abrufe je Stunde, 1.000 am Tag, 500 verschiedene Titel
+und 1 GB im Monat. Der Zähler hält 50 Titel Reserve, der Massenabruf 10 Abrufe je Stunde.
+
+**Quelle je Firma** (677): 455 Lebende über Yahoo, 212 über Tiingo, 10 ohne Kursabruf:
+- Handel endete schon vor dem ersten Stichtag (4): Dominion Questar, FEI, Medidata, Range Resources - Louisiana (früher Memorial).
+- Bei Tiingo kein passender Eintrag (6): TECO Energy, Continental Resources, NetSuite, CDK Global, Patheon, Extraction Oil & Gas.
+
+**Lebende (Yahoo) abgerufen:** 455 Firmen, 22.020 Firma-Stichtage, davon 21.638 mit Kurs (98,3 %). Innerhalb der Reihen fehlt kein Tag.
+- Die 382 fehlenden Firma-Stichtage liegen bei 12 Firmen. Bei 9 liefert Yahoo bis 2024 gar nichts (VAL, TECH, WOLF, STRZ, IRDM, ROKU, VRM,
+  ACA, DV), bei 3 beginnt die Reihe später (GPOR, WFRD, HTZ).
+- Bei VAL, GPOR, WOLF, WFRD und HTZ passt das zu einer Insolvenz: Die alte Aktie steht nicht unter dem heutigen Kürzel. Blieben diese
+  Fälle weg, fehlten gerade die schlechten Verläufe. Vorschlag: die 12 Firmen mit derselben Zeitraumprüfung über Tiingo holen. Das weicht
+  von „Lebende über Yahoo“ ab, deshalb **offen für Jakob**.
+
+**Ausgeschiedene (Tiingo):** Abruf läuft, begrenzt durch die Stundengrenze. Abgänge und Lücken folgen nach dem Abruf
+(`tools/prognose_v2_kurse.py --zaehlung`).
