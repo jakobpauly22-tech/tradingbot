@@ -470,3 +470,19 @@ Renditen, Merkmale oder Labels berechnet; die Reservierung 2012–2016 (Nachtrag
 ungeprüfte Einträge an (`quelle_art: sec`; Regeln in `docs/ABSPALTUNGEN.md`, Abschnitt 9). Kommt später ein Flex-Beleg, gilt der
 Flex-Eintrag; der SEC-Eintrag bleibt stehen und bekommt den Vermerk „ersetzt“. Ohne belegten Kursfaktor gibt es keinen Eintrag, der
 Quartals-Review listet das Ereignis dann als Information.
+
+## Nachtrag 23.12.2026: Mittelgroße US-Firmen bleiben der frische Test für Version 2 (Regel Jakob, vor der ersten Datenabfrage)
+
+Geprüft wird, ob es saubere Daten für mittelgroße US-Firmen gibt (etwa Rang 501 bis 1000 nach Marktwert, ohne Finanzwerte,
+einschließlich ausgeschiedener Firmen). Diese Firmen sind der frische Test für Version 2. Deshalb gilt ab sofort:
+
+- **Verboten:** Für diese Firmen werden keine Renditen, Merkmalswerte (2.4), Labels oder Rangkorrelationen berechnet oder
+  angesehen, auch nicht beispielhaft, je Titel oder als Durchschnitt.
+- **Erlaubt:** zählen und Abdeckung prüfen. Dazu gehören: Zugehörigkeit je Stichtag, erster und letzter Kurstag, Zahl und Lücken der
+  Kurstage, Vorhandensein und Meldedatum von SEC-Angaben, Anzahl von Meldungen, Handelsumsatz und Spread als Maß der Handelbarkeit.
+- **Größe:** nur zur Einordnung in die Rangspanne, nicht als Merkmalstabelle.
+- **Werkzeuge der Prüfung** geben nur Zählungen und Datumsangaben aus. Kursverläufe werden nicht angezeigt.
+- **Weiter gesperrt:** 2012–2016 (Nachtrag 21.12.2026 (2)) und der Tresor ab 01.01.2025. Die Datenprüfung lockert beides nicht;
+  Abdeckung in diesen Jahren wird höchstens gezählt.
+- **Ende:** Die Regel gilt, bis die Festlegungen von Version 2 eingefroren und committet sind und Jakob den Test freigibt.
+- Die Datenprüfung selbst ist nur Befund und Plan. Ein Umbau beginnt erst nach Jakobs Freigabe.
