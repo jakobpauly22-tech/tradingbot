@@ -486,3 +486,68 @@ einschließlich ausgeschiedener Firmen). Diese Firmen sind der frische Test für
   Abdeckung in diesen Jahren wird höchstens gezählt.
 - **Ende:** Die Regel gilt, bis die Festlegungen von Version 2 eingefroren und committet sind und Jakob den Test freigibt.
 - Die Datenprüfung selbst ist nur Befund und Plan. Ein Umbau beginnt erst nach Jakobs Freigabe.
+
+## Nachtrag 23.12.2026 (2): Universum von Version 2, Festlegung vor Code und Zählung (Entscheidungen Jakob)
+
+Freigegeben ist nur Schritt 1 (Universum). Bekannt waren beim Festlegen die Zählungen der Datenprüfung vom selben Tag
+(rund 350 Firmen ohne Finanzwerte je Jahresende, davon 222 bis 271 nie im S&P 500), keine Renditen und keine Merkmale.
+
+**Stichtage**
+- Erster NYSE-Handelstag jedes Monats, 10/2016 bis 11/2024, also 98 Stichtage. Das 1-Monats-Ergebnis des letzten endet Anfang
+  Dezember 2024; beim Stichtag 12/2024 läge das Ende im Januar 2025 (Tresor).
+
+**Zugehörigkeit je Stichtag, nur mit damals bekanntem Wissen**
+- **Quelle:** Bestand des iShares Russell 1000 ETF aus der letzten SEC-Meldung (N-Q, N-CSR, N-CSRS, N-PORT) mit **Meldedatum
+  vor dem Stichtag**. Es gilt die Erstmeldung; spätere Berichtigungen zählen nicht.
+- **Lücke Juni 2019:** Für den 30.06.2019 gibt es keine Meldung. Die Meldung zum 31.03.2019 wird weitergeführt, die
+  betroffenen Stichtage sind gekennzeichnet.
+- **Firma** = CIK. Mehrere Aktiengattungen einer Firma werden zusammengezählt.
+- **Rang** nach dem Fondswert der Firma in dieser Meldung, über alle Firmen des Bestands (auch Finanzwerte und S&P-500-Mitglieder).
+  Der Fonds gewichtet nach Streubesitz. Nicht zugeordnete Namen behalten ihren Rang, damit sie andere nicht verschieben.
+- **Rand der Rangspanne:** Aufnahme ab Rang 501. Wer dabei ist, bleibt bis Rang 451 und scheidet erst bei Rang 450 oder besser aus;
+  Wiederaufnahme erst wieder ab Rang 501. Nach unten entscheidet die Mitgliedschaft im Russell 1000 selbst. Der Zustand ändert
+  sich nur mit einer neuen Meldung. In der ersten Meldung gilt nur die Aufnahmeregel.
+- **Finanzwert:** SIC 6000–6999 nach dem Code im Kopf des letzten 10-K bis zum Stichtag (`daten.universum.sic_historie`, wie
+  Version 1). Vor dem ersten 10-K gilt dessen Code. Ohne 10-K gilt der heutige SEC-Code, gekennzeichnet und gezählt.
+- **S&P 500, Regel (a):** Eine Firma ist nur dabei, wenn sie vom 01.10.2016 bis einschließlich Stichtag an keinem Tag im
+  S&P 500 war (eingefrorener Stand). Sie bleibt also bis zu ihrem Aufstieg und wird nie rückwirkend gestrichen.
+- **Nur gezählt:** (b) am Stichtag nicht im S&P 500, frühere Mitglieder erlaubt; (c) ab 10/2016 nie im S&P 500, auch später nicht
+  (Vorausschau, verworfen). Es gilt (a), unabhängig von den Zählungen.
+- **Nicht mehr gehandelt:** Wer zwischen Bericht und Stichtag von der Börse ging, steht noch in der Meldung. Schritt 2 streicht ihn,
+  weil am Stichtag kein Kurs vorliegt (damals bekannt). Schritt 1 zählt diese Fälle.
+
+**Zuordnung der Namen**
+- Automatisch nur bei gleichem bereinigtem Namen (SEC-Namensverzeichnis mit früheren Namen, Insider-Datensätze) und 10-K, 20-F
+  oder 40-F im Zeitraum. Ähnliche Namen werden nie still übernommen. Der Rest wird von Hand geklärt, mit Beleg in der Konfiguration.
+- Offene Namen werden getrennt nach lebend und ausgeschieden gezählt. Fehlen vor allem Ausgeschiedene, geht es nicht weiter.
+
+**Analysten-Revisionen (Entscheidung Jakob)**
+- Sie gehören nicht in den Rückblick von Version 2: Bei 8 von 9 ausgeschiedenen Firmen fehlen sie, und der Bezugstag der
+  Rückblicke (7/30/60/90 Tage) ist undokumentiert und widersprüchlich.
+- **Plan fürs Vorwärtssammeln ab Januar 2027 (nicht gebaut, eigene Freigabe):**
+  - Je Firma des aktuellen Universums ein Abruf im Monat, mit **eigenem Abrufdatum** (Uhrzeit, Prüfsumme der Antwort).
+  - Ablage nur angehängt, nie überschrieben. Revisionen entstehen später nur aus dem Unterschied zweier eigener Abrufe, nie aus den
+    Rückblickfeldern des Anbieters.
+  - Limit 25 Abrufe am Tag für alles: werktags 2 für die Xetra-Messung, also höchstens 20 Schätzungen und 3 Reserve; samstags
+    keine (12 für den Wochenvergleich). Rund 250 Firmen brauchen so etwa 13 Werktage, die Reihenfolge ist jeden Monat gleich.
+  - Vorher nötig: ein gemeinsamer Zähler für beide Zwecke.
+
+**Plan für Schritt 2, Kurse (nicht freigegeben)**
+- **Zwei Quellen können verzerren** (Lebende Yahoo, Ausgeschiedene Tiingo). Deshalb zuerst ein Vergleich an 30 lebenden Firmen,
+  Zufallsauswahl mit Startwert 20261223. Ausgabe nur Abweichungen: Anteil der Tage mit Schlusskurs-Abweichung über 0,5 %, fehlende
+  Tage je Quelle, abweichende Split- und Dividendentage. Eine Firma ist auffällig, wenn über 1 % ihrer Tage abweichen. Sind mehr als
+  3 von 30 auffällig, kommen alle Firmen aus einer Quelle (Tiingo).
+- **Grenzen von Tiingo (kostenlos, laut Produktseite):** 50 Abrufe je Stunde, 1.000 am Tag, 1 GB im Monat. Eine Grenze für
+  verschiedene Titel im Monat wird in Drittquellen genannt, offiziell ist sie nicht belegt; vor dem Massenabruf im Konto prüfen.
+- **Abgänge:** dieselbe Regel wie in Version 1 (`daten/delisting.py`): Übernahme zum letzten Kurs, sonst letzter Kurs minus 30 %.
+  Endet die Reihe vor dem Abgang (gesehen: 13 bzw. 12 Handelstage), gilt der letzte vorhandene Kurs. Fälle nur zählen, getrennt nach
+  Übernahme, Pleite, unbekannt und nach Länge der Lücke.
+- **Handelbarkeit:** je Firma und Stichtag der Median des Tagesumsatzes der letzten 60 Handelstage, ausgewiesen werden der Median
+  und das unterste Zehntel über die Firmen, nicht der Mittelwert.
+
+**Vermerk zur Regel „nur zählen“**
+- Bei der Datenprüfung am 23.12.2026 wurde in einer Fehlerausgabe je ein Tageskurs von DraftKings (25.07.2019), Energen
+  (03.10.2016) und Oak Street Health (06.08.2020) sichtbar, bei je einem Tag und ohne Rendite.
+- Am Demo-Beispiel IBM (nicht im Testuniversum) waren Schätzungen und Gewinne je Aktie bis 2026 zu sehen, also auch aus dem
+  Tresorzeitraum. Beides fließt in keine Festlegung ein.
+- Ab jetzt zeigen die Werkzeuge der Version 2 bei Fehlern nur Fehlerart, Datei und Zeile, nie den Inhalt.
