@@ -1,0 +1,19 @@
+# Analysten-Schätzungen mitschreiben (Freigabe Jakob 23.12.2026, docs/BETRIEB.md, „Analysten-Schätzungen mitschreiben“).
+# Nur sammeln: keine Auswertung, keine Wirkung auf Score, Auswahl, Risk-Manager oder Orders. Werkzeug: tools/analysten_mitschreiben.py
+# Schlüssel nur in .env (ALPHAVANTAGE_API_KEY).
+ablage: analysten                         # unter daten/betrieb; nicht in Git, in der täglichen Datensicherung
+probe: probe/analysten                    # unter daten/betrieb; nicht gesichert
+mitschrift_ab: 2026-12-24
+gewertet_ab: 2027-01-04                   # davor ist jede Zeile Probe. Beide Tage stehen in der Startzeile und dürfen danach nicht mehr
+                                          # geändert werden (das Werkzeug bricht sonst ab)
+
+max_abrufe_je_tag: 11                     # eigener Zähler; die Gegenprobe behält ihre 14 (config/alphavantage.yaml)
+limit_anbieter: 25                        # beide Kontingente zusammen dürfen das nie überschreiten, sonst startet das Werkzeug nicht
+wiederholen_nach_tagen: 7                 # jede Firma höchstens einmal in sieben Tagen; nach einem Fehler frühestens am nächsten Tag
+
+min_abstand_s: 15                         # der Anbieter erlaubt einen Abruf je Sekunde für beide Werkzeuge zusammen
+ruhe_nach_gegenprobe_s: 60                # hat die Gegenprobe eben abgerufen, so lange warten
+startverzoegerung_s: 180                  # Windows-Aufgabe: nach dem Aufwachen starten verpasste Aufgaben gleichzeitig, die Gegenprobe hat Vorrang
+zeitlimit_s: 30
+fehlerpause_s: 60
+fehler_in_folge: 3                        # danach endet der Lauf (kein Netz), das übrige Kontingent bleibt frei

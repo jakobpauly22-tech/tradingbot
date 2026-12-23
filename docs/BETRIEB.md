@@ -2270,6 +2270,43 @@ Nur Gegenprobe und Nachtrag mit Freigabe, nie stiller Ersatz. Code: `daten/alpha
 - Ausschüttungen und Splits an einem nachgetragenen Tag sind aus dieser Quelle nicht zu sehen.
 - Offen: Nutzungsbedingungen von Alpha Vantage und Unabhängigkeit von Yahoo sind nicht geklärt.
 
+## Analysten-Schätzungen mitschreiben (Alpha Vantage, Jakob 23.12.2026)
+
+Nur sammeln: keine Auswertung, keine Wirkung auf Score, Auswahl, Risk-Manager oder Orders. Code `daten/analysten_mitschrift.py`, Werkzeug
+`tools/analysten_mitschreiben.py`, Einstellungen `config/analysten_mitschrift.yaml`, Daten `daten/betrieb/analysten/`.
+
+- **Quelle:** `EARNINGS_ESTIMATES`, ein Abruf je Firma, ohne Wiederholung.
+- **Einrichten (einmal, Jakob):** `powershell -ExecutionPolicy Bypass -File tools\analysten_mitschreiben_einrichten.ps1`. Täglich 14:30 Uhr, verpasste
+  Starts werden nachgeholt. Ausgabe in `daten/betrieb/analysten_mitschrift.log`.
+- **Kontingent:** höchstens 11 Abrufe am Tag mit eigenem Zähler. Die 14 der Gegenprobe bleiben frei; ergeben beide Einstellungen zusammen mehr als
+  25, startet das Werkzeug nicht. Gezählt wird vor dem Abruf, deshalb zählt auch ein abgebrochener. Probe und echter Lauf teilen das Kontingent.
+  Wann der Anbieter neu zählt, ist nicht belegt; gerechnet wird nach dem Tag in Berlin und in New York, der strengere Wert gilt.
+- **Limit gemeldet:** Schluss für den Tag, auch nach einem Neustart. Nach drei Fehlern in Folge endet der Lauf.
+- **Vorrang der Gegenprobe:** Beim Aufwachen starten verpasste Aufgaben gleichzeitig. Die Mitschrift beginnt deshalb drei Minuten später, hält 15 s
+  Abstand und wartet, bis der letzte Abruf der Gegenprobe eine Minute her ist.
+- **Firmen:** gehaltene Titel und Top 40 von A und B aus `abspaltung/ziele.json`. Wer aufgenommen ist, bleibt dabei, mit Datum und Grund. Eine Firma
+  wird an der CIK erkannt; wechselt ihr Symbol, steht das als neue Zeile da.
+- **Reihenfolge:** neue Firmen zuerst, dann die am längsten nicht abgerufenen, jede höchstens einmal in sieben Tagen. 11 Abrufe am Tag reichen für
+  77 Firmen pro Woche; darüber dauert eine Runde länger. Am 24.12.2026 sind es 51, die Top 40 von A fehlen in der Zielliste noch.
+- **Ablage:** jede Antwort Byte für Byte in `antworten/`, dazu eine Kette mit Prüfsummen wie bei der Newsletter-Mitschrift (eigener Eingangsstempel
+  in UTC, Symbol, CIK, Prüfsumme der Antwort). Leere Antworten, Fehler und Limit haben eine eigene Zeile. Bei Fehlern und Limit steht nur die Art da,
+  weil der Anbieter den Schlüssel in Limit-Meldungen wiederholt. Jeder Lauf prüft vorher und nachher alles.
+- **Sicherung:** gehört zur täglichen Datensicherung. Rund 43 KB je Antwort, komprimiert 2 bis 3 KB.
+- **Gewertet ab 04.01.2027.** Frühere Zeilen sind Probe. Auswertungen lesen nur über `gewertete()`.
+- **Prüfen von Hand:** `.venv\Scripts\python tools\analysten_mitschreiben.py --pruefen` zeigt Kette, Zahl der Abrufe und den letzten Erfolg.
+- **Probe am 24.12.2026:** 2 Abrufe (ADBE, APA), beide mit Schätzungen, Kette in Ordnung, kein Schlüssel in der Ablage.
+
+**Was die Daten nicht können:**
+- **Rückblicke sind kein Beleg.** Die Antwort nennt Schätzungen von vor 7, 30, 60 und 90 Tagen. Dass sie dem damaligen Stand entsprechen, ist nicht
+  belegt. Eine Revision entsteht nur aus dem Unterschied zweier eigener Abrufe.
+- **Ausgeschiedene Firmen fehlen meist** (bei der Stichprobe 8 von 9, `docs/PROGNOSE.md`). Ein Rückblick würde vor allem Überlebende zeigen.
+- **Keine Zufallsauswahl:** Es sind nur Titel, die der Bot hält oder hoch bewertet.
+- **Lizenz offen:** Ob Speichern und Auswerten im kostenlosen Tarif erlaubt sind, ist zu klären, bevor etwas ausgewertet wird.
+
+**Vorschlag, einen Ausfall zu bemerken (nicht gebaut, braucht Jakobs Freigabe):** Der Wächter (`tools/waechter.py`, Mo–Fr 22:25 Uhr) liest zusätzlich
+den letzten Erfolg. Liegt er mehr als fünf Tage zurück, kommt eine Telegram-Nachricht, danach höchstens eine pro Woche. Kürzer geht es nicht: Bei 51
+Firmen ist eine Runde nach fünf Tagen fertig, und zwei Tage ohne Abruf sind normal. Ist der Laptop ganz aus, meldet sich schon der Check des Tageslaufs.
+
 ## Zweite Quelle für US-Titel (Tiingo, Jakob 23.12.2026)
 
 Nur Nachtrag mit Freigabe je Tag, nie stiller Ersatz. Code `betrieb/us_nachtrag.py`, gemeinsame Prüf- und Eintragsregeln mit Xetra in

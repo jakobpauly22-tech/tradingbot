@@ -524,6 +524,8 @@ Freigegeben ist nur Schritt 1 (Universum). Bekannt waren beim Festlegen die Zäh
 **Analysten-Revisionen (Entscheidung Jakob)**
 - Sie gehören nicht in den Rückblick von Version 2: Bei 8 von 9 ausgeschiedenen Firmen fehlen sie, und der Bezugstag der
   Rückblicke (7/30/60/90 Tage) ist undokumentiert und widersprüchlich.
+- **Gebaut am 24.12.2026 in kleinerer Form** (Freigabe Jakob): nur gehaltene Titel und Top 40 von A und B, wöchentlich, 11 Abrufe am Tag, zwei getrennte
+  Kontingente statt eines gemeinsamen Zählers (`docs/BETRIEB.md`, „Analysten-Schätzungen mitschreiben“). Der Plan darunter bleibt als Stand vom 23.12.2026 stehen.
 - **Plan fürs Vorwärtssammeln ab Januar 2027 (nicht gebaut, eigene Freigabe):**
   - Je Firma des aktuellen Universums ein Abruf im Monat, mit **eigenem Abrufdatum** (Uhrzeit, Prüfsumme der Antwort).
   - Ablage nur angehängt, nie überschrieben. Revisionen entstehen später nur aus dem Unterschied zweier eigener Abrufe, nie aus den
