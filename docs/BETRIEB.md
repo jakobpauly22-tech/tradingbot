@@ -247,6 +247,23 @@ Stops und alle übrigen Sperren bleiben unverändert.
     nicht erreichbar, läuft die Frist weiter. Unerklärte Buchungen (keine Abnahme der Zinsen, Zuwachs über der Grenze)
     stoppen unverändert.
 - **Flex:** Token und Abfrage-ID nur in der `.env` als `FLEX_TOKEN` und `FLEX_QUERY_ID` (richtet Jakob ein).
+- **Flex-Token (Jakob 23.12.2026):** Der Token läuft ab. Das Ablaufdatum steht in `config/betrieb.yaml`
+  (`flex.token_gueltig_bis`, heute 22.12.2027), der Token selbst nur in der `.env` und in keiner Meldung.
+  - **Vorwarnung:** ab 14 Tage vorher (`flex.warnung_tage`) in jedem Tageslauf, im Protokoll und in der Kurzfassung, auch
+    ohne Gateway. Fehlt das Datum, steht das dort ebenfalls.
+  - **Abgelehnter Token:** Lehnt IBKR ihn ab (Fehler 1012 abgelaufen, 1015 ungültig), kommt am selben Abend eine
+    Sofortmeldung „Flex-Token abgelaufen …“ mit Anleitung (Ereignis `flex_token`), auch wenn der Lauf keinen Beleg braucht. Der
+    Bericht wird in jedem Lauf mit Gateway abgerufen; bis 22.12.2026 stand ein Tokenfehler ohne Belegbedarf nur als
+    „FlexError“ im Protokoll, die Sofortmeldung kam erst am zweiten Handelstag.
+  - **Stopp ohne Beleg:** Der Text nennt den Weg nach der Ursache: Token erneuern, später wiederholen, Zeitraum der Abfrage
+    prüfen oder Abfrage einrichten.
+  - **Erneuern:** Client Portal → Performance & Reports → Flex Queries → Flex Web Service Configuration (Zahnrad) → „Generate
+    New Token“, Laufzeit ein Jahr. Der alte Token wird damit ungültig. Dann `FLEX_TOKEN` in der `.env` ersetzen,
+    `flex.token_gueltig_bis` anpassen und den Tageslauf wiederholen.
+  - **Anlass:** Probe vom 22.12.2026, 22:00 (Fehler 1012, Stopp richtig, Rat falsch). Der echte Lauf um 22:10 lief mit dem neuen
+    Token durch.
+  - **Nebenbefund behoben:** Antwortet IBKR erst im zweiten Schritt mit einem Fehler (z. B. 1019 „noch in Arbeit“), nahm ib_async
+    die Antwort als leeren Bericht. Das zählt jetzt als fehlgeschlagene Abfrage.
 - **Gebühr beim Nachtrag über die Position**, je Markt und Währung (`nachtrag.gebuehr`): Xetra EUR 3,00 € je Order
   (Paper-Festpreis); US-Aktien nach IBKR Pro Fixed, 0,005 USD je Aktie, mindestens 1,00 USD, höchstens 1 % des
   Orderwerts (Quelle: interactivebrokers.com/en/pricing/commissions-stocks.php, geprüft 09.11.2026; FINRA-CAT-Gebühr
@@ -1397,7 +1414,7 @@ Ergänzt die Regeln oben, ändert keine. Die Entscheidungen zu den offenen Annah
 | – | 04.01.2027 | Quartalswechsel ohne Änderung am SEC-Weg (A4) | – |
 | 7 | KW 1 | Einbau in den Samstagslauf (STAND.json, Protokoll, Fehlerzählung, Bestätigung bei Nachlieferung); Probelauf | C4 erneut |
 | 8 | KW 2 | Meldungen im Tageslauf (Gruppe „bekannt“ zeigt ergänzte Firmen und offene FSDS-Prüfungen), Doku; erster echter Lauf Samstag 16.01.2027 | Protokoll des Laufs |
-| 9 | KW 2/3 | C2 Teil 2 mit 2026q4, Schlussbericht | C2 Teil 2 = 100 % |
+| 9 | um den 08.01.2027, vor Schritt 8 | C2 Teil 2 mit 2026q4, Schlussbericht (Termin berichtigt 23.12.2026) | C2 Teil 2 = 100 % |
 
 Puffer: KW 3 bis KW 5 (bis 06.02.2027) für Abweichungen aus C1–C5.
 
@@ -1739,7 +1756,8 @@ echtes Geld.
 - **A8 Firmen außerhalb des Universums** (REITs, Mitanmelder in `ciks_betrieb`): werden nach der Regel ergänzt, im
   Bericht getrennt gezählt.
 - **A9 C2 Teil 2:** Bedingung für das Scharfschalten ist nur Teil 1 (2026q3); Teil 2 läuft danach im Samstagslauf und
-  schließt die Abnahme ab.
+  schließt die Abnahme ab. **Berichtigt 22./23.12.2026 (Jakob):** Teil 2 (FSDS 2026q4) kommt um den 08.01.2027, also vor dem ersten
+  scharfen SEC-Lauf am 16.01.2027 (`docs/ENTSCHEIDUNGEN.md` Nr. 10).
 - **A10 teilweise vorhandene Einreichungen** (accn in einzelnen Fakten der companyfacts): nach der Regel keine
   Ergänzung; in der Diagnose von Schritt 4 gezählt.
 
@@ -2235,8 +2253,8 @@ Sichert die Bestände unter `daten/`, die weder in Git noch in der Journal-Siche
 erzeugen lassen. Code `betrieb/datensicherung.py`, Werkzeug `tools/datensicherung.py`, Bestände und Schalter in
 `config/datensicherung.yaml`. Ziel ist der Unterordner `datensicherung` im Sicherungsordner des Journals.
 
-- **Schalter:** `taeglich`, `gross` und `kurse` stehen zunächst auf AUS. Eingeschaltet wird nur nach Freigabe durch Jakob. Mit AUS
-  verhält sich der Tageslauf wie vorher (Test).
+- **Schalter:** `taeglich`, `gross` und `kurse` sind seit 23.12.2026 EIN (Freigabe Jakob). Mit AUS verhält sich der Tageslauf wie vor
+  dem Einbau (Test).
 - **Täglich:** letzter Schritt des Tageslaufs nach dem Quartals-Review, nie in der Probe und nie bei gestopptem Lauf.
   Zeitgrenze 20 s in eigenem Thread; hängt das Ziel, geht der Lauf weiter. Der Rest folgt beim nächsten Lauf.
 - **Monatlich:** Windows-Aufgabe (`tools/datensicherung_einrichten.ps1`, sonntags 11:00, das Werkzeug sichert je Kalendermonat nur
@@ -2258,6 +2276,10 @@ erzeugen lassen. Code `betrieb/datensicherung.py`, Werkzeug `tools/datensicherun
   jede Prüfsumme wird geprüft. `--abnahme` macht Sicherung und Rücksicherung nur in der Probe-Schicht.
 - **Abnahme 22.12.2026 (Probe-Schicht):** 4.011 Dateien, 427 MB, am Ziel 294 MB; Rücksicherung in einen leeren Ordner, alle
   4.011 Prüfsummen gleich, zweiter Lauf ohne neue Daten.
+- **Erstlauf 23.12.2026 (echter Sicherungsordner):** täglich 224 Dateien in 7 s, groß 2.515 in 137 s, Kurse 1.278 in 63 s, am Ziel
+  294,5 MB. Danach in einen leeren Ordner zurückgeholt: alle 4.017 Prüfsummen gleich, alle 3.356 Objekte am Ziel lesbar. Gegen die
+  Quelle wich nur `betriebsfreigaben.log` ab, weil die Prüfung selbst dort Zeilen anhängt. Die Einspruch-Datei liegt seit dem
+  Tageslauf vom 22.12.2026 auch neben der Journal-Kopie (bytegleich).
 - **Platzbedarf im ersten Jahr (Schätzung, Obergrenze):** Erstlauf 0,3 GB, Yahoo-Kurse 11 × 95 MB = 1,05 GB (falls sich jeden Monat
   jede Datei ändert), tägliche Bestände rund 0,35 GB (Annahmen: 250 Läufe, Prognose-Schnappschuss 8 MB je Monat,
   Risiko-Übersicht wächst 3 KB je Tag). Zusammen rund 1,7 GB, dazu die Journal-Kopien wie bisher.

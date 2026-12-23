@@ -64,6 +64,7 @@ class Laufergebnis:
     kurse: list[str] = field(default_factory=list)                    # fehlende Schlusskurse: Zeilen für die Kurzfassung (22.12.2026)
     sec_ergaenzung: list[str] = field(default_factory=list)           # SEC-Ergänzung (Lücke A2, Schritt 8): Kurzfassung und Protokoll
     datensicherung: list[str] = field(default_factory=list)           # Datensicherung: nur Fehler und Hinweise (Kurzfassung, 22.12.2026)
+    flex: list[str] = field(default_factory=list)                     # Flex-Token läuft bald ab (Kurzfassung, 23.12.2026)
 
 
 # --- Ausführungen, Verfall, Abgleich ------------------------------------------------------------------------------
@@ -530,7 +531,7 @@ def ausfuehrungen_klaeren(journal, b: dict, offen_liste, positionen, broker, let
         erg.meldungen += [f"Nachtrag: {h}" for h in k.hinweise]
         if k.ohne_beleg:
             return ("Ausführung außerhalb des API-Zeitfensters ohne Beleg – Tageslauf gestoppt, nichts gebucht: " + "; ".join(k.ohne_beleg)
-                    + ". Weg: Flex-Abfrage einrichten (docs/BETRIEB.md) oder im Client Portal prüfen und mit Jakob klären")
+                    + f". Weg: {k.flex_weg}; sonst im Client Portal prüfen und mit Jakob klären")
         erg.meldungen += k.gebucht
     for z in k.verfallen:
         journal.status_setzen(z["id"], "verfallen")
@@ -732,6 +733,12 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
         erg.meldungen.append(f"EURUSD: kein Tageskurs vom {tag:%d.%m.%Y} – Bücher mit USD ohne Vorschläge und ohne neuen Buchwert; "
                              f"Gebühren von Ausführungen mit dem Kurs vom {k_fx.index[-1]:%d.%m.%Y}")
 
+    from tradingbot.betrieb.nachtrag import token_ablauf
+    ablauf_text = token_ablauf(b, jetzt.date())               # ohne Netz, auch ohne Gateway (Jakob 23.12.2026)
+    if ablauf_text:
+        erg.flex.append(ablauf_text)
+        erg.meldungen.append(ablauf_text)
+
     offene = []
     uhr.abschnitt("Gateway und Abgleich (Ausführungen, Klärung, Dividenden, Kapitalmaßnahmen)")
     if broker is not None:
@@ -748,6 +755,11 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
             positionen = broker.positionen()
             from tradingbot.betrieb import buchstopp, dividenden, kapitalmassnahmen, nachtrag
             flex = nachtrag.flex_aus_env() if flex == "env" else flex          # ein Flex-Bericht je Lauf
+            token_text = nachtrag.token_pruefen(flex)                          # abgelehnter Token fällt am ersten Tag auf (23.12.2026)
+            if token_text:
+                erg.meldungen.append(token_text)
+                erg.sofort.append(token_text)
+                journal.ereignis("flex_token", token_text)
             # Ausführungen außerhalb des API-Zeitfensters (verpasste Abende, Jakob 09.11.2026): erst klären, dann verfallen
             stopp = ausfuehrungen_klaeren(journal, b, offen_liste, positionen, broker, xetra, fx, risk, kurse_laden, flex, erg, jetzt)
             if not stopp:                                  # Bardividenden mit Flex-Beleg vor dem Kassenabgleich (A0, 12.11.2026)

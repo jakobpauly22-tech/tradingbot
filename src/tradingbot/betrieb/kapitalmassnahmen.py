@@ -123,13 +123,15 @@ def _ticker_je_conid() -> dict[int, str]:
 def erkennen(journal, buecher: list[str], flex, meldungen: list[str], *, ticker_je_conid: dict[int, str] | None = None) -> list[str]:
     """Neue Kapitalmaßnahmen aus Flex festhalten (Status „erkannt“, kein Buchen) und melden. Betroffen sind die Bücher, die
     einen Titel der Maßnahme halten oder eine Order dafür unterwegs haben. Gibt die Beleg-IDs der neu erkannten zurück."""
+    from tradingbot.betrieb.nachtrag import flex_fehlertext
+
     laden = getattr(flex, "kapitalmassnahmen", None) if flex is not None else None
     if laden is None:
         return []
     try:
         zeilen, quelle = laden()
     except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: nichts erkannt, Abgleich entscheidet
-        meldungen.append(f"Kapitalmaßnahmen: Flex nicht abrufbar ({type(f).__name__}) – nicht geprüft")
+        meldungen.append(f"Kapitalmaßnahmen: Flex nicht abrufbar ({flex_fehlertext(f)}) – nicht geprüft")
         return []
     tabelle = ticker_je_conid if ticker_je_conid is not None else _ticker_je_conid()
     neu = []

@@ -91,6 +91,11 @@ waehrung:
   # Kasse je Währung, keine darf negativ werden (Risk-Manager Regel 10). Tausch als Market-Order (IDEALPRO), gültig DAY.
   tausch_puffer: 0.02
 
+flex:
+  # Token des Flex Web Service: nur in .env (FLEX_TOKEN), hier steht nur das Ablaufdatum. Nach jeder Erneuerung anpassen.
+  token_gueltig_bis: 2027-12-22        # erneuert 22.12.2026, ein Jahr gültig (Jakob)
+  warnung_tage: 14                     # so viele Tage vorher steht die Warnung im Tageslauf und in der Kurzfassung
+
 nachtrag:
   # Ausführungen außerhalb des API-Zeitfensters (verpasster Abend; betrieb/nachtrag.py, Jakob 09.11.2026). reqExecutions
   # liefert nur den laufenden Tag. Weg: Flex-Abfrage (FLEX_TOKEN, FLEX_QUERY_ID in .env), sonst Position mit Einstand (nur

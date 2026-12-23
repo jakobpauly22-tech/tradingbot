@@ -560,6 +560,7 @@ def flex_ausfall_zaehlen(journal, b: dict, heute: date, fehler: BaseException | 
     jede Rücksetzung steht als Ereignis „flex_ausfall“ im Journal; ab 2 Handelstagen kommt eine Sofortmeldung mit dem Ende der
     Frist der ältesten offenen Vormerkung. Gibt den Zählerstand zurück."""
     from tradingbot.betrieb.kalender import ist_handelstag
+    from tradingbot.betrieb.nachtrag import flex_fehlertext
 
     konto = journal.zustand("_konto") or {}
     alt = konto.get("flex_ausfall") or {"tage": 0, "letzter": None}
@@ -575,7 +576,7 @@ def flex_ausfall_zaehlen(journal, b: dict, heute: date, fehler: BaseException | 
         letzter = str(heute)
     konto["flex_ausfall"] = {"tage": tage, "letzter": letzter}
     journal.zustand_speichern("_konto", konto)
-    journal.ereignis("flex_ausfall", f"Flex-Abfrage fehlgeschlagen ({type(fehler).__name__}), Ausfall seit {tage} Handelstag(en)")
+    journal.ereignis("flex_ausfall", f"Flex-Abfrage fehlgeschlagen ({flex_fehlertext(fehler)}), Ausfall seit {tage} Handelstag(en)")
     if tage >= 2 and sofort is not None and letzter == str(heute):
         frist = einstellungen(b)["frist"]
         enden = [handelstag_nach_n(v["bis"], frist) for v in konto.get("dividende_vormerkungen", []) + konto.get("dividende_erwartet", [])]
@@ -588,6 +589,7 @@ def dividenden_klaeren(journal, b: dict, flex, fx: dict[str, float], heute: date
                       sofort: list[str] | None = None) -> str | None:
     """Ablauf im Tageslauf vor dem Kassenabgleich: Flex-Belege buchen, Vormerkungen und Übernahmen klären. Gibt den
     Stopptext zurück oder None."""
+    from tradingbot.betrieb.nachtrag import flex_fehlertext
     from tradingbot.broker.ibkr import _ticker_je_conid
 
     tol = float(b.get("sicherheit", {}).get("abgleich_kasse_toleranz", 0.05))
@@ -601,7 +603,7 @@ def dividenden_klaeren(journal, b: dict, flex, fx: dict[str, float], heute: date
         try:
             zeilen, quelle = bargeld()
         except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: nichts buchen, Frist läuft weiter
-            meldungen.append(f"Dividenden: Flex-Abfrage fehlgeschlagen ({type(f).__name__}) – nichts gebucht, Frist der Vormerkungen läuft")
+            meldungen.append(f"Dividenden: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}) – nichts gebucht, Frist der Vormerkungen läuft")
             flex_ausfall_zaehlen(journal, b, heute, f, sofort)
         else:
             flex_ausfall_zaehlen(journal, b, heute, None, sofort)

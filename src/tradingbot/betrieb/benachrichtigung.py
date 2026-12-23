@@ -147,6 +147,7 @@ def kurzfassung(erg, journal, betrieb: dict, *, eurobetraege: bool = True, seit:
     zeilen += getattr(erg, "quartalsreview", None) or []   # Quartals-Review (Q7): einmal je Quartal oder bei Fehler
     zeilen += getattr(erg, "sec_ergaenzung", None) or []   # SEC-Ergänzung (Lücke A2, Schritt 8): Stand des letzten SEC-Laufs
     zeilen += getattr(erg, "datensicherung", None) or []  # Datensicherung: nur Fehler und Hinweise (22.12.2026)
+    zeilen += getattr(erg, "flex", None) or []       # Flex-Token läuft bald ab oder Ablaufdatum fehlt (23.12.2026)
     zeilen += getattr(erg, "risiko_telegram", None) or []  # Risiko-Übersicht (Abschnitt 8): nur Wechsel unter → über, ohne Eurobeträge
 
     if not erg.gestoppt:                             # Schattenbuch regime: nur am Bewertungstag, beim Start oder bei einem Problem

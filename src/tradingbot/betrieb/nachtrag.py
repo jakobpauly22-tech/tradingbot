@@ -39,6 +39,20 @@ from tradingbot.betrieb.kalender import boerse_von, ist_handelstag
 QUELLE_FLEX = "IBKR Flex-Abfrage"
 QUELLE_POSITION = "IBKR Position (Einstand)"
 
+# Flex Web Service Version 3, Fehlercodes (interactivebrokers.com/docs/web-api/flex-web-service/error-codes, geprüft 23.12.2026)
+TOKEN_FEHLER = {"1012": "abgelaufen", "1015": "ungültig"}
+TOKEN_ANLEITUNG = ("Neuen Token erzeugen: Client Portal → Performance & Reports → Flex Queries → Flex Web Service Configuration; "
+                   "in .env als FLEX_TOKEN eintragen, flex.token_gueltig_bis in config/betrieb.yaml anpassen "
+                   "(docs/BETRIEB.md, „Flex-Token“)")
+
+
+class FlexFehler(RuntimeError):
+    """Flex-Abfrage fehlgeschlagen; der Text enthält nie den Token."""
+
+
+class FlexTokenFehler(FlexFehler):
+    """Der Flex-Token selbst ist abgelaufen oder ungültig (Fehler 1012, 1015): ein neuer Lauf hilft nicht, nur ein neuer Token."""
+
 
 @dataclass
 class Klaerung:
@@ -48,6 +62,7 @@ class Klaerung:
     ohne_beleg: list[str] = field(default_factory=list)  # Meldungen: Verdacht ohne Beleg → Stopp
     verfallen_flex: list = field(default_factory=list)   # (Journalzeile, Text): laut Flex nicht ausgeführt (Befund 17)
     hinweise: list[str] = field(default_factory=list)
+    flex_weg: str = ""                                   # was bei `ohne_beleg` zu tun ist, je nach Zustand der Flex-Abfrage
 
 
 def naechste_sitzung(boerse: str, d) -> date:
@@ -135,11 +150,16 @@ def flex_aus_env():
     zwischenspeicher: dict = {}
 
     def bericht():
-        """Einmal je Lauf abrufen (Trades und Bargeldtransaktionen aus demselben Bericht)."""
+        """Einmal je Lauf abrufen (Trades und Bargeldtransaktionen aus demselben Bericht). Lehnt IBKR den Token
+        ab, fragen die übrigen Schritte des Laufs nicht erneut ab (Grenze: 10 Anfragen je Minute und Token)."""
+        if "token_fehler" in zwischenspeicher:
+            raise zwischenspeicher["token_fehler"]
         if "root" not in zwischenspeicher:
-            from ib_async import FlexReport
-
-            root = FlexReport(token=token, queryId=abfrage).root
+            try:
+                root = _flex_abrufen(token, abfrage)
+            except FlexTokenFehler as f:
+                zwischenspeicher["token_fehler"] = f
+                raise
             kopf = next(iter(root.iter("FlexStatement")), None)
             stand = (kopf.attrib.get("whenGenerated") if kopf is not None else "") or "unbekannt"
             zwischenspeicher.update(root=root, quelle=f"{QUELLE_FLEX} {abfrage}, erstellt {stand}",
@@ -166,7 +186,70 @@ def flex_aus_env():
     laden.bargeld = bargeld
     laden.kapitalmassnahmen = kapitalmassnahmen
     laden.zeitraum = zeitraum
+    laden.bericht = bericht
     return laden
+
+
+def _flex_fehler(code: str, text: str) -> FlexFehler:
+    if code in TOKEN_FEHLER:
+        return FlexTokenFehler(f"Flex-Token {TOKEN_FEHLER[code]} (IBKR-Fehler {code})")
+    return FlexFehler(f"IBKR-Fehler {code}: {text}" if code else text or "unbekannter Fehler")
+
+
+def _flex_abrufen(token: str, abfrage: str):
+    """Bericht abrufen (XML-Wurzel). Fehler von IBKR werden zu FlexFehler, 1012 und 1015 zu FlexTokenFehler. ib_async prüft den
+    zweiten Schritt nur auf das alte Format (Version 2); eine Fehlerantwort der Version 3 (z. B. 1019 „noch in Arbeit“) käme sonst als
+    leerer Bericht durch. Steht der Token in einer anderen Ausnahme (z. B. in einer URL), wird er entfernt."""
+    from ib_async import FlexReport
+    from ib_async.flexreport import FlexError
+
+    try:
+        root = FlexReport(token=token, queryId=abfrage).root
+    except FlexError as f:
+        ganz = str(f).replace(token, "[Token]")
+        code, _, text = ganz.partition(": ")
+        raise (_flex_fehler(code, text) if code.isdigit() else _flex_fehler("", ganz)) from None
+    except Exception as f:
+        if token in str(f):
+            raise FlexFehler(f"{type(f).__name__}: {str(f).replace(token, '[Token]')}") from None
+        raise
+    if root.tag == "FlexStatementResponse":
+        raise _flex_fehler((root.findtext("ErrorCode") or "").strip(), (root.findtext("ErrorMessage") or "").strip())
+    return root
+
+
+def flex_fehlertext(f: BaseException) -> str:
+    """Kurzer Grund für Meldungen: bei Flex-Fehlern der Text, sonst nur der Typ der Ausnahme."""
+    return str(f) if isinstance(f, FlexFehler) else type(f).__name__
+
+
+def token_pruefen(flex) -> str | None:
+    """Sofortmeldung, wenn IBKR den Token ablehnt (Jakob 23.12.2026). Ruft den Bericht des Laufs ab, auch wenn kein Beleg gebraucht wird;
+    er wird danach wiederverwendet, es entsteht kein zusätzlicher Abruf. Andere Fehler melden wie bisher die Aufrufer."""
+    bericht = getattr(flex, "bericht", None) if flex is not None else None
+    if bericht is None:
+        return None
+    try:
+        bericht()
+    except FlexTokenFehler as f:
+        return f"{f}: keine Flex-Belege möglich. {TOKEN_ANLEITUNG}"
+    except Exception:  # noqa: BLE001 – nicht erreichbar: Meldung und Zählung in dividenden.py
+        return None
+    return None
+
+
+def token_ablauf(betrieb: dict, heute: date) -> str | None:
+    """Warnung vor dem Ablauf des Tokens laut Konfiguration (`flex.token_gueltig_bis`, `flex.warnung_tage`), ohne Netzabruf."""
+    k = betrieb.get("flex") or {}
+    bis = flex_datum(k.get("token_gueltig_bis"))
+    if bis is None:
+        return "Flex-Token: Ablaufdatum fehlt oder ist unlesbar (flex.token_gueltig_bis in config/betrieb.yaml), keine Warnung vor dem Ablauf"
+    tage = (bis - heute).days
+    if tage > int(k.get("warnung_tage", 14)):
+        return None
+    wann = (f"laut Konfiguration seit {-tage} Tag{'' if tage == -1 else 'en'} abgelaufen ({bis:%d.%m.%Y})" if tage < 0 else
+            f"läuft heute ab ({bis:%d.%m.%Y})" if tage == 0 else f"läuft in {tage} Tag{'' if tage == 1 else 'en'} ab ({bis:%d.%m.%Y})")
+    return f"Flex-Token {wann}. {TOKEN_ANLEITUNG}"
 
 
 def flex_datum(text) -> date | None:
@@ -307,9 +390,14 @@ def nachtragen(journal, buecher: list[str], k: Klaerung, positionen, fx, *, kost
             for a in flex_ausfuehrungen(zeilen, refs, _ticker_je_conid()):
                 belege.setdefault(a["order_ref"], ([], quelle))[0].append(a)
         except Exception as f:  # noqa: BLE001
-            k.hinweise.append(f"Flex-Abfrage fehlgeschlagen ({type(f).__name__}: {f})")
+            k.hinweise.append(f"Flex-Abfrage fehlgeschlagen ({f if isinstance(f, FlexFehler) else f'{type(f).__name__}: {f}'})")
+            k.flex_weg = (f"{f}. {TOKEN_ANLEITUNG}, dann den Tageslauf wiederholen" if isinstance(f, FlexTokenFehler) else
+                          f"Flex war nicht abrufbar ({flex_fehlertext(f)}); Tageslauf später wiederholen")
+        else:
+            k.flex_weg = "Flex-Bericht abgerufen, aber ohne ausreichenden Beleg; Zeitraum der Flex-Abfrage prüfen"
     else:
         k.hinweise.append("Flex-Abfrage nicht eingerichtet (FLEX_TOKEN, FLEX_QUERY_ID in .env)")
+        k.flex_weg = "Flex-Abfrage einrichten (docs/BETRIEB.md)"
     soll: dict[str, float] = {}
     for b in buecher:
         for t, s in journal.bestand(b).items():
@@ -392,7 +480,7 @@ def angenommene_abgleichen(journal, flex, fx, *, kosten, eroeffnung=None) -> tup
     try:
         zeilen, quelle = flex()
     except Exception as f:  # noqa: BLE001
-        return [f"Abgleich angenommener Gebühren: Flex-Abfrage fehlgeschlagen ({type(f).__name__}: {f}), bleibt angenommen"], []
+        return [f"Abgleich angenommener Gebühren: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}), bleibt angenommen"], []
     refs = {z["order_ref"] for z in zeilen_j}
     flex_je_ref: dict[str, list[dict]] = {}
     for a in flex_ausfuehrungen(zeilen, refs, _ticker_je_conid()):

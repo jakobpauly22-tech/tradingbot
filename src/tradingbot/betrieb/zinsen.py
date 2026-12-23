@@ -36,6 +36,7 @@ def zinsen_klaeren(journal, b: dict, flex, heute: date, meldungen: list[str]) ->
     """Vorgemerkte Zinsgutschriften bestätigen, bei Abweichung oder nach Frist stoppen. Gibt den Stopptext zurück oder None.
     Flex nicht eingerichtet oder nicht erreichbar: nichts bestätigt, die Frist läuft weiter."""
     from tradingbot.betrieb.dividenden import einstellungen, handelstage_nach
+    from tradingbot.betrieb.nachtrag import flex_fehlertext
 
     konto = journal.zustand("_konto")
     vorm = (konto or {}).get("zins_vormerkungen") or []
@@ -51,7 +52,7 @@ def zinsen_klaeren(journal, b: dict, flex, heute: date, meldungen: list[str]) ->
         try:
             belege = zinsen_aus_flex(bargeld()[0])
         except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: Frist läuft weiter
-            meldungen.append(f"Zinsen: Flex-Abfrage fehlgeschlagen ({type(f).__name__}) – Vormerkungen bleiben offen, Frist läuft")
+            meldungen.append(f"Zinsen: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}) – Vormerkungen bleiben offen, Frist läuft")
     offen, stopp = [], {}
     for v in vorm:
         im_fenster = [x for x in belege if x["waehrung"] == v["waehrung"] and x["tag"] and v["von"] < x["tag"] <= v["bis"]]
