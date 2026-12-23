@@ -173,8 +173,9 @@ def test_anzeige_und_bericht_aus_echter_berechnung(journal, tmp_path):   # noqa:
     a = sw.anzeige(u, befunde, ablage, konfig["schwellen"]["telegram"])
     namen = [n for n, _ in a["buecher"]["real"]]
     assert namen[:4] == ["Risiko", "Klumpen", "Stress", "VaR-Kontrolle"]
-    assert a["stichtag"] == "27.11.2026" and any(t.startswith("real gesamt:") for _, t in a["gesamt"])
-    assert not any(n == "VaR-Kontrolle" for n, _ in a["gesamt"])
+    assert a["stichtag"] == "27.11.2026" and [n for n, _ in a["gesamt"]] == ["real gesamt", "Skalierungsbücher zusammen"]
+    for block, zeilen in a["gesamt"]:
+        assert zeilen and not any(n == "VaR-Kontrolle" or t.startswith(block) for n, t in zeilen)
     assert "Schwellen (Abschnitt 8" in sw.berichtszeilen(befunde, [])[0]
 
 
@@ -182,12 +183,36 @@ def test_ansicht_zeilen_und_fehler():
     from tradingbot.betrieb import ansicht
 
     erg = SimpleNamespace(risiko_anzeige={"stichtag": "22.12.2026", "buecher": {"real": [("Risiko", "VaR …")]},
-                                          "gesamt": [("Risiko", "real gesamt: VaR …")]})
+                                          "gesamt": [("real gesamt", [("Risiko", "VaR …")])]})
     assert ansicht.risiko_zeilen(erg, "real") == [("Risiko", "VaR …")] and ansicht.risiko_zeilen(erg, "momentum") == []
-    assert ansicht.risiko_gesamt(erg) == ("22.12.2026", [("Risiko", "real gesamt: VaR …")])
+    assert ansicht.risiko_gesamt(erg) == ("22.12.2026", [("real gesamt", [("Risiko", "VaR …")])])
     fehler = SimpleNamespace(risiko_anzeige={"fehler": "nicht berechenbar (RuntimeError: x)"})
     assert ansicht.risiko_zeilen(fehler, "real") == [("Risiko", "Risiko-Übersicht nicht berechenbar (RuntimeError: x)")]
+    assert ansicht.risiko_gesamt(fehler) == (None, [("", [("Risiko", "Risiko-Übersicht nicht berechenbar (RuntimeError: x)")])])
     assert ansicht.risiko_zeilen(SimpleNamespace(), "real") == [] and ansicht.risiko_gesamt(SimpleNamespace()) == (None, [])
+
+
+def test_anzeige_breiter_etf_und_stress_beim_index_buch():
+    """Ein breiter ETF erklärt „effektive Titel 1,0“; bei reinen Aktien-Index-Büchern steht der Stress über der Grenze als
+    Zusatz in der Stress-Zeile. Einzelaktien, Gemischtes und Anleihen-ETFs bleiben unverändert."""
+    anleihe = Zuordnung("EUNH.DE", "ETF", "Anleihen Staaten", "Eurozone", "–")
+    basen = {b.name: b for b in (
+        _basis("index", "core", [("SPYI.DE", 500.0, _etf("SPYI.DE"))], 0.0),
+        _basis("zwei", "satellite", [("SPYI.DE", 500.0, _etf("SPYI.DE")), ("IUSA.DE", 500.0, _etf("IUSA.DE"))], 0.0),
+        _basis("aktie", "core", [("AAA", 500.0, _aktie("AAA"))], 0.0),
+        _basis("gemischt", "core", [("SPYI.DE", 500.0, _etf("SPYI.DE")), ("AAA", 50.0, _aktie("AAA"))], 0.0),
+        _basis("anleihe", "satellite", [("EUNH.DE", 500.0, anleihe)], 0.0))}
+    u = _u(basen, {}, {n: _stress(n, 1000, {"2020": (-0.33, rs.OK)}) for n in basen})
+    befunde = sw.auswerten(u, KONFIG)
+    a = sw.anzeige(u, befunde, None, AKTIV)["buecher"]
+    zusatz = "über Grenze 20 %, bei Aktien-Index normal"
+    for name, z in a.items():
+        texte = dict((n, t) for n, t in z if n != "Hinweis")
+        hinweis = any(n == "Hinweis" and "Stressverlust" in t for n, t in z)
+        ist_index = name in ("index", "zwei")
+        assert (zusatz in texte["Stress"]) is ist_index and hinweis is not ist_index
+        assert ("(1 ETF, breit gestreut)" in texte["Klumpen"]) is (name == "index")
+    assert _befund(befunde, "index", sw.STRESS).ueber is True              # Befund und Ablage unverändert
 
 
 def test_kurzfassung_enthaelt_risiko_telegram(tmp_path):

@@ -318,11 +318,11 @@ def risiko_zeilen(erg, buch: str) -> list[tuple[str, str]]:
     return list(r.get("buecher", {}).get(buch, []))
 
 
-def risiko_gesamt(erg) -> tuple[str | None, list[tuple[str, str]]]:
-    """Karte „Risiko gesamt“: Blöcke real und Skalierungsbücher, getrennt und nie zusammengezählt."""
+def risiko_gesamt(erg) -> tuple[str | None, list[tuple[str, list[tuple[str, str]]]]]:
+    """Karte „Risiko gesamt“: (Überschrift, Zeilen) je Block real und Skalierungsbücher, getrennt und nie zusammengezählt."""
     r = getattr(erg, "risiko_anzeige", None) or {}
     if "fehler" in r:
-        return None, [("Risiko", f"Risiko-Übersicht {r['fehler']}")]
+        return None, [("", [("Risiko", f"Risiko-Übersicht {r['fehler']}")])]
     return r.get("stichtag"), list(r.get("gesamt", []))
 
 

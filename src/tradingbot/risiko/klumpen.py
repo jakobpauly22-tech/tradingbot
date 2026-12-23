@@ -224,6 +224,12 @@ def kennzahlen(basis: Basis) -> dict:
     }
 
 
+def ist_breiter_aktien_etf(p: Posten) -> bool:
+    """Breiter Aktien-ETF laut config/risiko_uebersicht.yaml (`etfs`: anlageklasse „Aktien“, sektor „breit gestreut“)."""
+    z = p.zuordnung
+    return z.art == "ETF" and z.anlageklasse == "Aktien" and z.sektor == "breit gestreut"
+
+
 def _prozent(x: float) -> str:
     return f"{x * 100:.1f} %".replace(".", ",")
 

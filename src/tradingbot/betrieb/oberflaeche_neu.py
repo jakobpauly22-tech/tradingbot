@@ -213,7 +213,10 @@ class Tagesfenster:
         if gesamt:                                           # Risiko-Übersicht Schritt 5 (nur Anzeige)
             rahmen = ttk.LabelFrame(innen, text=f"Risiko gesamt (Stichtag {stichtag or '–'}; real und Skalierung nie zusammengezählt)", padding=6)
             rahmen.pack(fill="x", pady=4)
-            self._risiko_zeilen(rahmen, gesamt)
+            for i, (block, zeilen) in enumerate(gesamt):
+                if block:
+                    ttk.Label(rahmen, text=block, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(8 if i else 0, 1))
+                self._risiko_zeilen(rahmen, zeilen)
 
     def _karte(self, innen, k: ansicht.BuchKarte):
         rahmen = ttk.LabelFrame(innen, text=f"{k.buch}  ({k.art}, Budget {k.budget:,.0f} €)", padding=6)

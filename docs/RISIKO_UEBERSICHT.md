@@ -241,6 +241,10 @@ Alle Schwellen sind Hinweise ohne jede Wirkung (kein Veto, kein Zwangsverkauf, k
     (`schwellen.telegram`).
   - Oberfläche: je Buchkarte Zeilen Risiko (VaR/ES), Klumpen, Stress, VaR-Kontrolle (seit dem ersten Lauf) und
     „Hinweis“ für überschrittene Schwellen; Karte „Risiko gesamt“ mit den Blöcken real und Skalierung, nie zusammengezählt.
+  - Darstellung (Jakob 23.12.2026, Zahlen und Schwellen unverändert): In „Risiko gesamt“ hat jeder Block eine eigene
+    Überschrift. Hält ein Buch oder Block nur breite Aktien-ETFs (`etfs`: Aktien, breit gestreut), steht ein Stressverlust
+    über der Grenze als Zusatz in der Stress-Zeile statt als Hinweis; bei genau einem solchen ETF zeigt die Klumpen-Zeile
+    „effektive Titel 1,0 (1 ETF, breit gestreut)“.
 
 ## 9. Einbindung, Ablage und Daten
 

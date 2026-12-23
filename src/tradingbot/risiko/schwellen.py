@@ -178,7 +178,12 @@ def kontrolle_stand(ablage: pd.DataFrame | None, buch: str) -> str:
 
 
 def _zeilen_fuer(u, name: str, b, befunde: list[Befund], aktiv, ablage, buch: bool) -> list[tuple[str, str]]:
+    """Anzeigezeilen eines Buchs oder Blocks. Besteht der Bestand nur aus breiten Aktien-ETFs (Index-Buch), steht ein
+    überschrittener Stressverlust als Zusatz in der Stress-Zeile statt als Hinweis (Jakob 23.12.2026; nur Anzeige,
+    Schwelle, Ablage und Telegram unverändert)."""
     from tradingbot.risiko import klumpen
+
+    index = bool(b.posten) and all(klumpen.ist_breiter_aktien_etf(p) for p in b.posten)
 
     v = u.var.get(name)
     zeilen: list[tuple[str, str]] = []
@@ -194,6 +199,8 @@ def _zeilen_fuer(u, name: str, b, befunde: list[Befund], aktiv, ablage, buch: bo
         k = klumpen.kennzahlen(b)
         g = f"{k['groesste'][0]} {_proz(k['groesste'][1])}" if k["groesste"] else "keine Position"
         eff = "–" if not np.isfinite(k["effektive_titel"]) else f"{k['effektive_titel']:.1f}".replace(".", ",")
+        if index and len(b.posten) == 1:
+            eff += " (1 ETF, breit gestreut)"
         zeilen.append(("Klumpen", f"größte Position {g} · Top 5 {_proz(k['top5_anteil'])} · effektive Titel {eff} · "
                                   f"Kasse {_proz(k['kasse_anteil'])}"))
     stress = []
@@ -202,24 +209,28 @@ def _zeilen_fuer(u, name: str, b, befunde: list[Befund], aktiv, ablage, buch: bo
             stress.append(f"{e.szenario} {e.status}")
         else:
             stress.append(f"{e.szenario} {_proz(e.mdd_prozent)}" + ("" if e.status == rs.OK else f" ({e.status})"))
+    zusatz_stress = None
     if stress:
-        zeilen.append(("Stress", "max. Drawdown " + ", ".join(stress) + " (2008 nur US-Index-Näherung, USD-Sicht)"))
+        text = "max. Drawdown " + ", ".join(stress) + " (2008 nur US-Index-Näherung, USD-Sicht)"
+        if index:
+            zusatz_stress = next((f for f in befunde if f.name == name and f.schwelle == STRESS and f.ueber), None)
+        if zusatz_stress:
+            text += f" – über Grenze {zusatz_stress.grenze * 100:.0f} %, bei Aktien-Index normal"
+        zeilen.append(("Stress", text))
     if buch:
         zeilen.append(("VaR-Kontrolle", kontrolle_stand(ablage, name)))
     for f in befunde:
-        if f.name == name and f.ueber:
+        if f.name == name and f.ueber and f is not zusatz_stress:
             art = "Telegram beim Wechsel" if buch and f.schwelle in set(aktiv) else "nur Anzeige"
             zeilen.append(("Hinweis", f"{f.text} [{art}]"))
     return zeilen
 
 
 def anzeige(u, befunde: list[Befund], ablage: pd.DataFrame | None, aktiv) -> dict:
-    """Zeilen für die Oberfläche: je Buch und „gesamt“ (Blöcke real und Skalierung, nie zusammengezählt)."""
+    """Zeilen für die Oberfläche: je Buch und „gesamt“ als (Blockname, Zeilen) für real und Skalierung, nie
+    zusammengezählt."""
     buecher = {n: _zeilen_fuer(u, n, b, befunde, aktiv, ablage, True) for n, b in u.basen.items()}
-    gesamt = []
-    for b in u.bloecke.values():
-        for name, text in _zeilen_fuer(u, b.name, b, befunde, aktiv, ablage, False):
-            gesamt.append((name, f"{b.name}: {text}"))
+    gesamt = [(b.name, _zeilen_fuer(u, b.name, b, befunde, aktiv, ablage, False)) for b in u.bloecke.values()]
     return {"stichtag": f"{u.stichtag:%d.%m.%Y}", "buecher": buecher, "gesamt": gesamt}
 
 
