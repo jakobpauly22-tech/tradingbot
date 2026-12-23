@@ -497,8 +497,8 @@ def vormerkungen_klaeren(journal, b: dict, heute: date, toleranz: float) -> Klae
             teile = " + ".join(f"{x['ticker']} {x['netto']:,.2f} (Beleg {', '.join(x['belege'])}, Gutschrift {x['gutschrift']})" for x in wahl)
             mehrdeutig = "" if len(loesungen) == 1 else \
                 f" – mehrdeutig, {len(loesungen)} passende Kombinationen; zugeordnet: die erste (Betrag in jedem Fall gleich)"
-            k.meldungen.append(mld.hinweis(f"Kassendifferenz vom {e['tag']} ({w} {betrag:+,.2f}) war Dividende laut Flex: {teile}; aus der "
-                                           f"Kassenbasis zurückgenommen, steht jetzt in den Büchern{mehrdeutig}"))
+            k.meldungen.append(mld.abweichung(mld.hinweis(f"Kassendifferenz vom {e['tag']} ({w} {betrag:+,.2f}) war Dividende laut Flex: {teile}; aus der "
+                                           f"Kassenbasis zurückgenommen, steht jetzt in den Büchern{mehrdeutig}")))
             journal.ereignis("kassenbasis", k.meldungen[-1])
     if basis:
         konto["kassenbasis"] = basis

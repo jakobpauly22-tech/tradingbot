@@ -2302,7 +2302,8 @@ Plan und spätere Schritte: `docs/OBERFLAECHE.md`.
   Info) wird dort festgelegt, wo die Meldung entsteht (`mld.fehler(…)`, `mld.hinweis(…)`, `mld.info(…)`). Texte ohne Art
   zählen als „unklar“, nie als in Ordnung; das betrifft noch die Meldungen beim Senden (Umstellung mit Schritt 3). „Neu“
   richtet sich nach Art der Meldung, Titeln und Tagen: Kommt ein Titel oder Tag dazu, ist der Hinweis neu. Ändert sich nur
-  eine laufende Zahl oder fällt ein Titel weg, steht er unter „unverändert, Wert geändert“ mit altem und neuem Wert. Kürzt
+  eine laufende Zahl oder fällt ein Titel weg, steht er unter „unverändert, Wert geändert“ mit altem und neuem Wert. Ausnahme:
+  Abweichungen beim Abgleich mit IBKR (Kasse, Bestände) sind bei jeder Änderung von Betrag oder Stückzahl neu. Kürzt
   ein Text seine Liste („…“), gibt die Meldung alle Titel über `betrifft` mit.
 - **Vergleich:** immer mit dem letzten abgelegten Stand, der Lauf steht dabei. Eine Probe auf der Journalkopie vergleicht
   mit dem letzten echten Lauf, solange es keinen gibt, mit der letzten Probe. Ohne Stand: „erster Lauf mit Vergleich“.

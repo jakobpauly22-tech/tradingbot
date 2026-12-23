@@ -177,6 +177,8 @@ def zusammenfassung(meldungen, aktionen, letzter: dict | None, sauber=lambda t: 
             continue
         stand, unterschied = vergleiche(text, getattr(m, "thema", ""), getattr(m, "betrifft", ()), frueher,
                                          je_thema.get(getattr(m, "thema", ""), ()))
+        if stand == "wert" and getattr(m, "abgleich", False):    # Abweichung zu IBKR: geänderter Betrag oder Bestand ist immer neu
+            stand = "neu"
         if art == mld.FEHLER:
             je[art].append(text + {"neu": "", "gleich": " (auch im letzten Lauf)"}.get(stand, f" (auch im letzten Lauf, Wert geändert: {unterschied})"))
         else:

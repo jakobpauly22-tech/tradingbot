@@ -122,8 +122,8 @@ def aktualisieren(journal, je_buch: dict[str, dict], jetzt: datetime, *, aufhebe
         if alt is None:
             journal.ereignis("buchstopp", f"Buch {b} gestoppt – {eintrag['kategorie']}: " + "; ".join(e["details"]), b)
             sofort.append(kurz(b, eintrag))
-        meldungen.append(mld.fehler(f"Buch {b} gestoppt ({eintrag['kategorie']}, seit {eintrag['seit'][:16].replace('T', ' ')}): "
-                                    + "; ".join(e["details"]) + " – keine Vorschläge, nicht freigebbar; die übrigen Bücher laufen weiter"))
+        meldungen.append(mld.abweichung(mld.fehler(f"Buch {b} gestoppt ({eintrag['kategorie']}, seit {eintrag['seit'][:16].replace('T', ' ')}): "
+                                    + "; ".join(e["details"]) + " – keine Vorschläge, nicht freigebbar; die übrigen Bücher laufen weiter")))
     if aufheben:
         for b in [b for b in st if b not in je_buch]:
             e = st[b]

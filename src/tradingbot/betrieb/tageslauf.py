@@ -493,7 +493,7 @@ def kassenabgleich(journal, buecher: list[str], broker, b: dict, heute=None, *, 
     if abnahmen and not dcfg["scharf"]:
         text += "; AccruedDividend gesunken (" + ", ".join(f"{a['waehrung']} {a['abnahme']:,.2f}, Kassenzugang {a['kassenzugang']:,.2f}"
                                                           for a in abnahmen) + ") – für die Prüfung brutto/netto festgehalten, Vormerkung nicht scharf"
-    return [], (mld.hinweis if uebernommen or erwartet_hinweise else mld.ok)(text)
+    return [], mld.abweichung(mld.hinweis(text)) if uebernommen or erwartet_hinweise else mld.ok(text)
 
 
 def verpasste_handelstage(boerse: str, seit, tag) -> list[pd.Timestamp]:
@@ -788,7 +788,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                 erg.gestoppt = stopp
                 erg.abgleich = "gestoppt"
                 journal.ereignis("abgleich", erg.gestoppt)
-                erg.meldungen.append(mld.fehler(erg.gestoppt))
+                erg.meldungen.append(mld.abweichung(mld.fehler(erg.gestoppt)))
                 _schnappschuss()                        # Prognose-Schnappschuss auch bei gestopptem Abgleich
                 return mit_dauer(erg)
             # Titelabgleich je Buch (A1, Jakob 12.11.2026): nicht zuordenbar → Stopp für alles, sonst nur die betroffenen Bücher
@@ -818,7 +818,7 @@ def tageslauf(jetzt: datetime, journal, *, broker=None, kurse_laden=None, fundam
                 erg.gestoppt = "Abgleich mit IBKR weicht ab – Tageslauf gestoppt: " + "; ".join(diff)
                 erg.abgleich = "gestoppt"
                 journal.ereignis("abgleich", erg.gestoppt)
-                erg.meldungen.append(mld.fehler(erg.gestoppt))
+                erg.meldungen.append(mld.abweichung(mld.fehler(erg.gestoppt)))
                 _schnappschuss()                        # Prognose-Schnappschuss auch bei gestopptem Abgleich
                 return mit_dauer(erg)
             stopp_zeilen, stopp_sofort = buchstopp.aktualisieren(journal, je_buch, jetzt)

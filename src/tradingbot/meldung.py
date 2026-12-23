@@ -18,6 +18,7 @@ class Meldung(str):
     art: str = UNKLAR
     thema: str = ""                                          # gleiches Thema trotz anderem Wortlaut (z. B. Kurslücke neu/weiter offen)
     betrifft: tuple[str, ...] = ()                           # Titel und Tage, die der Text gekürzt oder nicht einzeln nennt
+    abgleich: bool = False                                   # Abweichung zu IBKR (Kasse, Bestände): jede geänderte Zahl macht sie neu
 
 
 def _mit_art(text: str, art: str, thema: str = "", betrifft=()) -> Meldung:
@@ -44,10 +45,20 @@ def ok(text: str) -> Meldung:
     return _mit_art(text, OK)
 
 
+def abweichung(m: str) -> str:
+    """Kennzeichnet eine Meldung als Abweichung beim Abgleich mit IBKR (Jakob 23.12.2026): Ändert sich Betrag oder Stückzahl,
+    auch nach unten, gilt sie im Protokoll als neu und nie als „unverändert, Wert geändert“."""
+    m = _mit_art(m, art(m), getattr(m, "thema", ""), getattr(m, "betrifft", ()))
+    m.abgleich = True
+    return m
+
+
 def art(text: str) -> str:
     return getattr(text, "art", UNKLAR)
 
 
 def wie(alt: str, neu: str) -> str:
     """`neu` mit der Art von `alt` (Vorsilbe, Zeitangabe)."""
-    return _mit_art(neu, art(alt), getattr(alt, "thema", ""), getattr(alt, "betrifft", ()))
+    m = _mit_art(neu, art(alt), getattr(alt, "thema", ""), getattr(alt, "betrifft", ()))
+    m.abgleich = getattr(alt, "abgleich", False)
+    return m

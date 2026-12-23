@@ -103,6 +103,40 @@ def test_wert_geaendert_steht_unter_den_neuen_und_beim_fehler():
     assert z[z.index("Hinweise, unverändert, Wert geändert [alt → neu]: 1") + 1] == "  - noch 13 Tage [noch 14 → 13 Tage]"
 
 
+@pytest.mark.parametrize("alt, neu", [
+    ("Abgleich mit IBKR weicht ab: Kasse USD (Abweichung +25,00)", "Abgleich mit IBKR weicht ab: Kasse USD (Abweichung +40,00)"),
+    ("Abgleich mit IBKR weicht ab: Kasse USD (Abweichung +25,00)", "Abgleich mit IBKR weicht ab: Kasse USD (Abweichung +12,00)"),   # kleiner
+    ("SAP.DE: Bücher 3 Stück, IBKR 5 Stück", "SAP.DE: Bücher 3 Stück, IBKR 4 Stück"),
+    ("SAP.DE: Bücher 3 Stück, IBKR 5 Stück; BBB: Bücher 1 Stück, IBKR 2 Stück", "SAP.DE: Bücher 3 Stück, IBKR 5 Stück")])
+def test_abweichung_zu_ibkr_ist_bei_jeder_geaenderten_zahl_neu(alt, neu):
+    letzter = {"meldungen": [["hinweis", alt, "", []], ["fehler", alt, "", []]]}
+    z = lv.zusammenfassung([mld.abweichung(mld.hinweis(neu))], [], letzter)
+    assert z[z.index("Neue Hinweise: 1") + 1] == f"  - {neu}" and "Hinweise, unverändert, Wert geändert [alt → neu]: keine" in z
+    assert f"  - {neu}" in lv.zusammenfassung([mld.abweichung(mld.fehler(neu))], [], letzter)      # ohne „auch im letzten Lauf“
+    gleich = lv.zusammenfassung([mld.abweichung(mld.hinweis(alt)), mld.abweichung(mld.fehler(alt))], [], letzter)
+    assert "Neue Hinweise: keine" in gleich and f"  - {alt} (auch im letzten Lauf)" in gleich
+
+
+def test_abgleich_kennzeichnet_seine_abweichungen(journal):
+    from types import SimpleNamespace
+
+    from tradingbot.betrieb import buchstopp
+    from tradingbot.betrieb.tageslauf import kassenabgleich
+
+    kasse, b = {"EUR": 1000.0}, betrieb()
+    broker = SimpleNamespace(kasse_je_waehrung=lambda: dict(kasse))
+    kassenabgleich(journal, list(b["buecher"]), broker, b, heute="2026-12-21")
+    kasse["EUR"] += 4.0
+    _, text = kassenabgleich(journal, list(b["buecher"]), broker, b, heute="2026-12-22")
+    assert "übernommen: EUR +4.00" in text and text.abgleich and mld.art(text) == mld.HINWEIS and mld.wie(text, f"x {text}").abgleich
+    je_buch = {}
+    buchstopp.eintragen(je_buch, "crossover", "AAA.DE", [], "AAA.DE: Bücher 3 Stück, IBKR 5 Stück")
+    zeilen, _ = buchstopp.aktualisieren(journal, je_buch, datetime(2026, 12, 22, 22, 0))
+    assert zeilen[0].abgleich and mld.art(zeilen[0]) == mld.FEHLER
+    quelle = (QUELLE / "betrieb/tageslauf.py").read_text(encoding="utf-8")       # Stopp des ganzen Laufs: beide Stellen
+    assert quelle.count("mld.abweichung(mld.fehler(erg.gestoppt))") == 2 and "append(mld.fehler(erg.gestoppt))" not in quelle
+
+
 def test_alle_meldungen_mit_stopp_sofort_und_datenbefunden():
     e = erg_mit()
     e.gestoppt, e.sofort = "Abgleich weicht ab", ["Test", "Nur sofort"]
