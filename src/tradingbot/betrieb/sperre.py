@@ -14,6 +14,8 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from tradingbot import meldung as mld
+
 
 class LaufGesperrt(RuntimeError):
     """Ein anderer Tageslauf oder eine Freigabe läuft gerade auf demselben Journal."""
@@ -73,7 +75,7 @@ def laufsperre(datei: Path, *, zweck: str = "Tageslauf", max_alter_stunden: floa
             if pid == os.getpid():
                 raise LaufGesperrt(f"Dieser Prozess hält die Sperre schon ({inhalt})")
             if meldungen is not None:
-                meldungen.append(f"verwaiste Sperre übernommen ({inhalt}; Prozess beendet oder {alter_h:.1f} h alt)")
+                meldungen.append(mld.hinweis(f"verwaiste Sperre übernommen ({inhalt}; Prozess beendet oder {alter_h:.1f} h alt)"))
             datei.unlink(missing_ok=True)
     if fd is None:
         raise LaufGesperrt(f"Sperre konnte nicht angelegt werden: {datei}")

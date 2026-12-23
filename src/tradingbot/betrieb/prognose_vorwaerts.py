@@ -19,6 +19,7 @@ from typing import Callable
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb import prognose_schnappschuss as ps
 from tradingbot.prognose import vorwaerts as vw
 
@@ -144,7 +145,7 @@ def verarbeiten(nyse, jetzt: datetime, *, k: dict | None = None, eingaenge: Path
                 m = prognose_ablegen(name, lesepfad(eingaenge / name), schreibpfad(p_ordner), k=k, modell=modell, git=git,
                                      jetzt=jetzt, schreibschutz=schreibschutz)
                 z = m["zaehlung"]
-                meldungen.append(f"Prognose-Vorwärtsprotokoll {pd.Timestamp(name):%d.%m.%Y}: Prognose für {z['titel']} Titel abgelegt")
+                meldungen.append(mld.info(f"Prognose-Vorwärtsprotokoll {pd.Timestamp(name):%d.%m.%Y}: Prognose für {z['titel']} Titel abgelegt"))
             e, e2 = vw.label_termine(name, int(kv["horizont_monate"]))
             l_ordner = ablage / name / "label"
             if nyse >= e2 and not lesepfad(l_ordner).exists():
@@ -153,10 +154,10 @@ def verarbeiten(nyse, jetzt: datetime, *, k: dict | None = None, eingaenge: Path
                                   git=git, jetzt=jetzt, schreibschutz=schreibschutz, abspaltungen=abspaltungen_fuer_labels(kv.get("abspaltungen") or []))
                 z = m["zaehlung"]
                 ohne = {a: n for a, n in z["ende_art"].items() if a in vw.KEIN_LABEL}
-                meldungen.append(f"Prognose-Vorwärtsprotokoll {pd.Timestamp(name):%d.%m.%Y}: Labels für {z['mit_label']} von {z['titel']} "
-                                 f"Titeln" + (f", kein Label: {', '.join(f'{a} {n}' for a, n in ohne.items())}" if ohne else "")
-                                 + (f", Abspaltung im Horizont markiert {z['abspaltung_markiert']} (ergänzt {z['abspaltung_ergaenzt']})"
-                                    if z.get("abspaltung_markiert") else ""))
+                meldungen.append(mld.info(f"Prognose-Vorwärtsprotokoll {pd.Timestamp(name):%d.%m.%Y}: Labels für {z['mit_label']} von {z['titel']} "
+                                          f"Titeln" + (f", kein Label: {', '.join(f'{a} {n}' for a, n in ohne.items())}" if ohne else "")
+                                          + (f", Abspaltung im Horizont markiert {z['abspaltung_markiert']} (ergänzt {z['abspaltung_ergaenzt']})"
+                                             if z.get("abspaltung_markiert") else "")))
         except Exception as f:  # noqa: BLE001 – ein Stichtag darf die anderen nicht blockieren
             fehler.append(f"Prognose-Vorwärtsprotokoll {name}: {type(f).__name__}: {str(f)[:200]}")
             log.exception("Prognose-Vorwärtsprotokoll %s", name)
@@ -276,8 +277,8 @@ def abspaltungen_aus_flex(journal, *, datei: Path | None = None, schreibdatei: P
     for e in offene_ungepruefte(saetze):
         if any(_gleich(e, b) for b in bestaetigt):
             neu.append({"art": "übernommen", "ticker": e["ticker"], "datum": e["datum"], "erfasst": jetzt_text})
-            meldungen.append(f"Prognose-Abspaltungen: {e['ticker']} Ex-Tag {e['datum']} in {KONFIG_DATEI} übernommen – in der "
-                             "Datendatei als „übernommen“ vermerkt")
+            meldungen.append(mld.info(f"Prognose-Abspaltungen: {e['ticker']} Ex-Tag {e['datum']} in {KONFIG_DATEI} übernommen – in der "
+                                      "Datendatei als „übernommen“ vermerkt"))
     alle = [s for s in saetze if s.get("art") == "eintrag" and not _ist_sec(s)]
     aus_sec = [e for e in offene_ungepruefte(saetze) if _ist_sec(e)]
     for beleg, e in sorted((journal.zustand(km.ABSPALTUNGEN) or {}).items()):
@@ -290,18 +291,18 @@ def abspaltungen_aus_flex(journal, *, datei: Path | None = None, schreibdatei: P
         f = (c_m + r * c_t) / c_m
         firma = cik(e["mutter"])
         if firma is None or not f > 1:
-            meldungen.append(f"Prognose-Abspaltungen: {e['mutter']} ({beleg}) nicht erfasst – "
-                             + ("CIK unbekannt" if firma is None else f"Kursfaktor {f:.6f} nicht > 1") + "; bitte von Hand")
+            meldungen.append(mld.hinweis(f"Prognose-Abspaltungen: {e['mutter']} ({beleg}) nicht erfasst – "
+                                         + ("CIK unbekannt" if firma is None else f"Kursfaktor {f:.6f} nicht > 1") + "; bitte von Hand"))
             continue
         neu.append({"art": "eintrag", "quelle_art": "flex", "firma": int(firma), **kandidat, "kursfaktor": round(f, 6), "erfasst": jetzt_text,
                     "quelle": f"Flex {beleg}, gebucht {str(e.get('gebucht', ''))[:10]}, {e['mutter']} {c_m:.2f} + {r:g} × "
                               f"{e.get('tochter')} {c_t:.2f}"})
-        meldungen.append(f"Prognose-Abspaltungen: {e['mutter']} Ex-Tag {kandidat['datum']}, Kursfaktor {f:.6f} als ungeprüft "
-                         "erfasst (Labels nutzen ihn; Bestätigung im Quartals-Review)")
+        meldungen.append(mld.info(f"Prognose-Abspaltungen: {e['mutter']} Ex-Tag {kandidat['datum']}, Kursfaktor {f:.6f} als ungeprüft "
+                                  "erfasst (Labels nutzen ihn; Bestätigung im Quartals-Review)"))
         for s in (s for s in aus_sec if _gleich(s, kandidat)):
             neu.append({"art": "ersetzt", "ticker": s["ticker"], "datum": s["datum"], "erfasst": jetzt_text, "durch": f"Flex {beleg}"})
-            meldungen.append(f"Prognose-Abspaltungen: SEC-Eintrag {s['ticker']} Ex-Tag {s['datum']} (Kursfaktor {s['kursfaktor']:.6f}) "
-                             "durch den Flex-Beleg ersetzt, bleibt in der Datei stehen")
+            meldungen.append(mld.info(f"Prognose-Abspaltungen: SEC-Eintrag {s['ticker']} Ex-Tag {s['datum']} (Kursfaktor {s['kursfaktor']:.6f}) "
+                                      "durch den Flex-Beleg ersetzt, bleibt in der Datei stehen"))
     if neu:
         _ungeprueft_anhaengen(datei, schreibdatei, neu)
     return meldungen
@@ -356,7 +357,7 @@ def im_tageslauf(journal, erg, nyse, jetzt: datetime, **kw) -> None:
     for text in fehler:
         text = f"{text} – Lauf geht weiter, neuer Versuch im nächsten Tageslauf"
         erg.sofort.append(text)
-        erg.meldungen.append(text)
+        erg.meldungen.append(mld.fehler(text))
         erg.prognose.append(text)
     try:
         if meldungen or fehler:

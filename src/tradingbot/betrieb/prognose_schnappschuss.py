@@ -37,6 +37,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from tradingbot import meldung as mld
+
 ABLAGE = "prognose/eingaenge"
 MANIFEST = "manifest.json"
 DATEIEN = ("universum.parquet", "bewertung.parquet", "kurse.parquet")
@@ -357,7 +359,7 @@ def im_tageslauf(journal, erg, nyse, jetzt: datetime, *, betrieb: dict, bewertun
                 text = (f"Prognose-Schnappschuss {letzter:%d.%m.%Y} entfallen: kein Schnappschuss im Fenster bis zum NYSE-Schluss "
                         f"am Folgetag; wird nicht nachgebaut")
                 erg.sofort.append(text)
-                erg.meldungen.append(text)
+                erg.meldungen.append(mld.hinweis(text))
                 erg.prognose.append(text)
                 journal.ereignis(EREIGNIS_ENTFALLEN, f"{letzter.isoformat()}: {text}")
             return
@@ -372,7 +374,7 @@ def im_tageslauf(journal, erg, nyse, jetzt: datetime, *, betrieb: dict, bewertun
                 m = json.loads((vorhanden / MANIFEST).read_text(encoding="utf-8"))
                 text = (f"Prognose-Schnappschuss {stichtag:%d.%m.%Y}: liegt bereits vor (erstellt {m.get('erstellt', '?')[:16]}, "
                         f"Prüfsummen ok) – nichts geschrieben")
-            erg.meldungen.append(text)
+            erg.meldungen.append(mld.fehler(text) if befunde else mld.info(text))
             erg.prognose.append(text)
             return
         vermerk = "nachgeholt" if _frueher_im_fenster(journal, stichtag, jetzt) else "regulär"
@@ -400,7 +402,7 @@ def im_tageslauf(journal, erg, nyse, jetzt: datetime, *, betrieb: dict, bewertun
         text = (f"Prognose-Schnappschuss {stichtag:%d.%m.%Y} ({vermerk}): {z['bewertung']['zeilen']} Titel bewertet, "
                 f"{z['kurse']['reihen']} Kursreihen ({len(manifest['kurse_fehlliste'])} in der Fehlliste), "
                 f"{mb:.1f} MB, Prüfsummen abgelegt")
-        erg.meldungen.append(text)
+        erg.meldungen.append(mld.info(text))
         erg.prognose.append(text)
         journal.ereignis(EREIGNIS, f"{stichtag.isoformat()}: abgelegt ({vermerk})")
     except Exception as f:  # noqa: BLE001 – der Schritt darf den Tageslauf nie stoppen
@@ -408,7 +410,7 @@ def im_tageslauf(journal, erg, nyse, jetzt: datetime, *, betrieb: dict, bewertun
         text = (f"Prognose-Schnappschuss {wann} fehlgeschlagen ({type(f).__name__}: {str(f)[:200]}) – neuer Versuch mit einem "
                 f"weiteren Tageslauf bis zum nächsten NYSE-Schluss möglich")
         erg.sofort.append(text)
-        erg.meldungen.append(text)
+        erg.meldungen.append(mld.fehler(text))
         erg.prognose.append(text)
         try:
             if stichtag:

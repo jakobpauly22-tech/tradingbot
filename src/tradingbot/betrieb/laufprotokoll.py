@@ -4,7 +4,9 @@
 Berechnung, nach jeder Aktion im Fenster, vor und nach dem Senden und beim Schließen. Nur Anzeige: Es liest Ergebnis und
 Journal, ändert nichts daran und wirft nie. Der Kopierknopf nimmt denselben Text wie die Datei (`text()`).
 
-Neben jeder Protokolldatei liegt unter `stand/` ein Vergleichsstand (JSON) für „seit dem letzten Lauf“.
+Neben jeder Protokolldatei liegt unter `stand/` ein Vergleichsstand (JSON) für „seit dem letzten Lauf“, dazu unter
+`stand/einstellungen/` jeder Wortlaut der Einstellungen einmal. Aufbau des Textes: Zusammenfassung, Aktionen, Orderstatus,
+Einstellungen, Bücher, Datenstand (betrieb/laufvergleich.py), danach der vollständige bisherige Bericht.
 """
 from __future__ import annotations
 
@@ -16,12 +18,14 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
+from tradingbot import meldung as mld
+from tradingbot.betrieb import laufvergleich as lv
 from tradingbot.betrieb.protokolldatei import Schreiber, bereinigen, bereinigt
 
 LAEUFT, BEENDET, ABGEBROCHEN = "läuft noch", "sauber beendet", "abgebrochen"
 SENDEN_BEGONNEN = "Senden begonnen"
 WARTEN_S = 4.0                                             # höchstens beim Schließen, nie beim Senden
-STAND_VERSION = 1
+STAND_VERSION = 2                                          # 2: Meldungen mit Art, Einstellungen im Wortlaut (Schritt 2)
 
 
 # --- Bericht (bisher tools/tageslauf.py, Wortlaut unverändert) ---------------------------------------------------------------
@@ -87,10 +91,22 @@ def programmstand() -> dict:
         return {"commit": None, "geaendert": [], "fehler": type(f).__name__}
 
 
-def einstellungen_summen() -> dict[str, str]:
+def einstellungen_lesen() -> tuple[dict[str, str], dict[str, str]]:
+    """(Prüfsumme je Datei, Inhalt je Datei) aus config/; Zeilenenden vereinheitlicht, damit Git keine Änderung vortäuscht."""
     from tradingbot.konfiguration import PROJEKT_WURZEL
 
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((PROJEKT_WURZEL / "config").glob("*.yaml"))}
+    inhalte = {p.name: p.read_text(encoding="utf-8") for p in sorted((PROJEKT_WURZEL / "config").glob("*.yaml"))}
+    return {n: hashlib.sha256(t.encode("utf-8")).hexdigest() for n, t in inhalte.items()}, inhalte
+
+
+def commits_seit(alt: str | None, neu: str | None) -> list[str]:
+    """Betreffzeilen der Commits zwischen zwei Programmständen (nur Anzeige)."""
+    if not alt or not neu or alt == neu:
+        return []
+    try:
+        return _git("log", "--oneline", "--no-decorate", f"{alt}..{neu}").splitlines()
+    except Exception as f:  # noqa: BLE001
+        return [f"nicht lesbar ({type(f).__name__})"]
 
 
 def buch_stand(erg, journal, buch: str) -> dict:
@@ -156,7 +172,9 @@ def _nie_werfen(f):
 
 class Laufprotokoll:
     def __init__(self, ordner: Path | None, *, betrieb: dict, lauf: str = "echter Lauf", muster=(), jetzt_fn=datetime.now,
-                 git: dict | None = None, schreiber: Schreiber | None = None, problem: str | None = None):
+                 git: dict | None = None, schreiber: Schreiber | None = None, problem: str | None = None,
+                 vergleich=(), betriebsordner: Path | None = None, sicherungsziel: Path | None = None):
+        """`vergleich`: Protokollordner, deren Stände vor den eigenen gelten (Probe: die der echten Läufe)."""
         self._ordner, self._betrieb, self._lauf, self._muster, self._jetzt = ordner, betrieb, lauf, list(muster), jetzt_fn
         self._git, self._schreiber = git or {}, schreiber or Schreiber()
         self._probleme: list[str] = [problem] if problem else []
@@ -164,7 +182,12 @@ class Laufprotokoll:
         self.datei: Path | None = None
         self._berechnet = self._ende = None
         self._abschluss, self._schritt = LAEUFT, "gestartet"
-        self._aktionen: list[str] = []
+        self._vergleich = [Path(p) for p in vergleich] + ([Path(ordner)] if ordner is not None else [])
+        self._betriebsordner, self._sicherungsziel = betriebsordner, sicherungsziel
+        self._staende: list[dict] | None = None
+        self._teile: dict[str, list[str]] = {}             # Einstellungen, Bücher, Datenstand (nach der Berechnung)
+        self._meldungen: list[str] = []
+        self._aktionen: list[tuple[str, str]] = []
         self._fehler: list[str] = []                       # Abbruch: Meldungen bis dahin und Fundstellen
         self._luecken: list[str] = []                      # was im Protokoll fehlt
         self._erg = self._journal = None
@@ -194,8 +217,37 @@ class Laufprotokoll:
             self._berechnet = self._jetzt()
             self._schritt = "Berechnung fertig" + (" (gestoppt)" if erg.gestoppt else "")
         self._bericht = bericht(erg, journal, self._betrieb)
+        self._meldungen = lv.alle_meldungen(erg)
+        self._schreiben()                                  # zuerst das Bisherige, dann die Zusatzteile
+        self._zusatzteile()
         self._schreiben()
-        self._stand_ablegen()
+
+    @_nie_werfen
+    def _zusatzteile(self) -> None:
+        e, j = self._erg, self._journal
+        if self._staende is None:
+            self._staende = lv.staende([p / "stand" for p in self._vergleich], STAND_VERSION, self.datei.stem if self.datei else "")
+        letzter = self._staende[0] if self._staende else None
+        summen, inhalte = einstellungen_lesen()
+        buecher = {b: buch_stand(e, j, b) for b in self._betrieb["buecher"]}
+
+        def teil(name, f):                                 # ein Fehler in einem Teil verdeckt die anderen nicht
+            try:
+                self._teile[name] = f()
+            except Exception as ex:  # noqa: BLE001
+                self._teile[name] = [f"nicht berechenbar ({type(ex).__name__}: {str(ex)[:160]})"]
+                self._probleme.append(f"Protokoll: {name} nicht berechenbar ({type(ex).__name__})")
+
+        def frueherer_inhalt(summe):
+            p = Path(letzter["ordner"]) / "einstellungen" / f"{summe[:16]}.yaml"
+            return p.read_text(encoding="utf-8") if p.exists() else None
+        teil("EINSTELLUNGEN SEIT DEM LETZTEN LAUF", lambda: lv.einstellungen_geaendert(
+            letzter, summen, {n: bereinigen(t, self._muster) for n, t in inhalte.items()}, frueherer_inhalt)
+            + [f"Programm: {c}" for c in commits_seit(((letzter or {}).get("git") or {}).get("commit"), self._git.get("commit"))])
+        for b, bk in self._betrieb["buecher"].items():
+            teil(f"BUCH {b}", lambda b=b, bk=bk: lv.buch_zeilen(e, j, b, bk.get("rolle") == "satellite", buecher[b], self._staende))
+        teil("DATENSTAND", lambda: lv.datenstand(e, j, self._betrieb, self._betriebsordner, self._sicherungsziel, self.beginn.date()))
+        self._stand_ablegen(summen, inhalte, buecher)
 
     @_nie_werfen
     def abgebrochen(self, ausnahme: BaseException, meldungen=()) -> None:
@@ -211,7 +263,7 @@ class Laufprotokoll:
     @_nie_werfen
     def aktion(self, meldungen, schritt: str | None = None) -> None:
         zeit = f"{self._jetzt():%H:%M:%S}"
-        self._aktionen += [f"{zeit} {m}" for m in meldungen]
+        self._aktionen += [(zeit, m) for m in meldungen]
         if schritt:
             self._schritt = f"{schritt} {zeit}"
         self._schreiben()
@@ -220,13 +272,13 @@ class Laufprotokoll:
     def senden_beginnt(self, ids) -> None:
         """Direkt vor dem Senden: Auswahl festhalten. Das Schreiben selbst läuft im Hintergrund."""
         ids = list(ids)
-        zeilen = [f"Freigabe: {len(ids)} ausgewählt: {', '.join(ids)}"]
+        zeilen = [mld.info(f"Freigabe: {len(ids)} ausgewählt: {', '.join(ids)}")]
         try:
             uebrig = [(bv.vorschlag.id, u) for bv, u in self._erg.vorschlaege if bv.vorschlag.id not in set(ids)]
             nicht = ", ".join(i + ("" if u.frei else " (Veto)") for i, u in uebrig)
-            zeilen.append(f"Freigabe: {len(uebrig)} nicht ausgewählt: {nicht or '–'}")
+            zeilen.append(mld.info(f"Freigabe: {len(uebrig)} nicht ausgewählt: {nicht or '–'}"))
         except Exception as f:  # noqa: BLE001 – die Auswahl selbst muss in jedem Fall festgehalten werden
-            zeilen.append(f"Freigabe: nicht ausgewählte unbekannt ({type(f).__name__})")
+            zeilen.append(mld.hinweis(f"Freigabe: nicht ausgewählte unbekannt ({type(f).__name__})"))
         self.aktion(zeilen, SENDEN_BEGONNEN)
 
     @_nie_werfen
@@ -276,27 +328,50 @@ class Laufprotokoll:
                 z += ["", "ABBRUCH"] + self._fehler
             if self._luecken:
                 z += [""] + self._luecken
-            z += ["", "AKTIONEN"] + (self._aktionen or ["keine"])
+            if self._bericht:
+                z += [""] + self._zusammenfassung()
+            z += ["", "AKTIONEN"] + ([f"{zeit} {m}" for zeit, m in self._aktionen] or ["keine"])
             if self._status:
                 z += ["", "ORDERSTATUS (Journal)"] + self._status
+            buecher = [z_ for n, t in self._teile.items() if n.startswith("BUCH ") for z_ in [""] + t]
+            for name, zeilen in self._teile.items():
+                if name.startswith("BUCH "):
+                    if buecher:
+                        z += ["", "BÜCHER"] + buecher[1:]
+                        buecher = []
+                    continue
+                z += ["", name] + zeilen
             if self._bericht:
-                z += ["", "STAND NACH DER BERECHNUNG", self._bericht]
+                z += ["", "STAND NACH DER BERECHNUNG (vollständig)", self._bericht]
             return bereinigen("\n".join(z) + "\n", self._muster)
         except Exception as f:  # noqa: BLE001
             return f"PROTOKOLL TAGESLAUF: {self._lauf}\nProtokoll nicht lesbar ({type(f).__name__})\n"
+
+    def _zusammenfassung(self) -> list[str]:
+        letzter = self._staende[0] if self._staende else None
+        vs = self._erg.vorschlaege
+        frei = sum(bool(u.frei) for _, u in vs)
+        z = ["ZUSAMMENFASSUNG"] + ([f"GESTOPPT: {self._erg.gestoppt}"] if self._erg.gestoppt else [])
+        z.append(f"Vorschläge: {len(vs)} ({frei} frei, {len(vs) - frei} Veto)" if vs else "Vorschläge: keine")
+        z.append(f"Vergleich mit: {lv.bezeichnung(letzter)}" if letzter else
+                 "Erster Lauf mit Vergleich: Es gibt noch keinen früheren Stand, alle Hinweise gelten als neu.")
+        return z + lv.zusammenfassung(self._meldungen, self._aktionen, letzter, lambda t: bereinigen(t, self._muster))
 
     def _schreiben(self) -> None:
         if self.datei is not None:
             self._schreiber.auftrag(self.datei, self.text())
 
-    def _stand_ablegen(self) -> None:
+    def _stand_ablegen(self, summen: dict[str, str], inhalte: dict[str, str], buecher: dict[str, dict]) -> None:
         if self.datei is None:
             return
-        e, j = self._erg, self._journal
-        stand = {"version": STAND_VERSION, "beginn": self.beginn.isoformat(timespec="seconds"), "protokoll": self.datei.name,
-                 "gestoppt": bool(e.gestoppt), "git": self._git, "einstellungen": einstellungen_summen(),
+        e, ordner = self._erg, self._ordner / "stand"
+        for name, summe in summen.items():                 # jeder Inhalt einmal, Dateiname = Prüfsumme
+            ziel = ordner / "einstellungen" / f"{summe[:16]}.yaml"
+            if not ziel.exists():
+                self._schreiber.auftrag(ziel, bereinigen(inhalte[name], self._muster))
+        stand = {"version": STAND_VERSION, "lauf": self._lauf, "beginn": self.beginn.isoformat(timespec="seconds"), "protokoll": self.datei.name,
+                 "gestoppt": bool(e.gestoppt), "git": self._git, "einstellungen": summen,
                  "xetra": None if e.xetra is None else str(e.xetra)[:10], "nyse": None if e.nyse is None else str(e.nyse)[:10],
-                 "fx": dict(e.fx), "meldungen": [str(m) for m in e.meldungen],
-                 "buecher": {b: buch_stand(e, j, b) for b in self._betrieb["buecher"]}}
-        self._schreiber.auftrag(self._ordner / "stand" / f"{self.datei.stem}.json",
+                 "fx": dict(e.fx), "meldungen": [[mld.art(m), str(m).strip()] for m in self._meldungen], "buecher": buecher}
+        self._schreiber.auftrag(ordner / f"{self.datei.stem}.json",
                                 json.dumps(bereinigt(stand, self._muster), ensure_ascii=False, indent=1))

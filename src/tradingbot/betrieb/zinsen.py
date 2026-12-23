@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from tradingbot import meldung as mld
+
 ART = "Broker Interest Received"
 KAT_ABWEICHUNG = "Zinsgutschrift weicht von der Vormerkung ab"
 KAT_FRIST = "Zinsgutschrift ohne Flex-Beleg nach Frist"
@@ -47,20 +49,20 @@ def zinsen_klaeren(journal, b: dict, flex, heute: date, meldungen: list[str]) ->
     belege: list[dict] = []
     bargeld = getattr(flex, "bargeld", None) if flex is not None else None
     if bargeld is None:
-        meldungen.append("Zinsen: Flex-Abfrage nicht eingerichtet – Vormerkungen bleiben offen")
+        meldungen.append(mld.hinweis("Zinsen: Flex-Abfrage nicht eingerichtet – Vormerkungen bleiben offen"))
     else:
         try:
             belege = zinsen_aus_flex(bargeld()[0])
         except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: Frist läuft weiter
-            meldungen.append(f"Zinsen: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}) – Vormerkungen bleiben offen, Frist läuft")
+            meldungen.append(mld.fehler(f"Zinsen: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}) – Vormerkungen bleiben offen, Frist läuft"))
     offen, stopp = [], {}
     for v in vorm:
         im_fenster = [x for x in belege if x["waehrung"] == v["waehrung"] and x["tag"] and v["von"] < x["tag"] <= v["bis"]]
         if im_fenster:
             summe = round(sum(x["betrag"] for x in im_fenster), 2)
             if abs(summe - float(v["betrag"])) <= tol + 1e-9:
-                meldungen.append(f"Zinsgutschrift {v['waehrung']} {float(v['betrag']):,.2f} vom {v['bis']} durch Flex bestätigt "
-                                 f"({im_fenster[0]['text']}, {im_fenster[0]['tag']})")
+                meldungen.append(mld.info(f"Zinsgutschrift {v['waehrung']} {float(v['betrag']):,.2f} vom {v['bis']} durch Flex bestätigt "
+                                          f"({im_fenster[0]['text']}, {im_fenster[0]['tag']})"))
                 journal.ereignis("zinsen", meldungen[-1])
                 continue
             stopp.setdefault(KAT_ABWEICHUNG, []).append(

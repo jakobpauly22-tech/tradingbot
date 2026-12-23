@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from tradingbot import meldung as mld
+
 ORDNER = "datensicherung"
 ARTEN = ("taeglich", "gross", "kurse")
 OHNE_GEHEIMNIS = {"IB_HOST", "IB_PORT", "IB_CLIENT_ID", "TRADING_MODE", "JOURNAL_BACKUP_DIR"}   # Einstellungen, keine Schlüssel
@@ -356,7 +358,7 @@ def ueberfaellig(ziel: Path, konfig: dict, jetzt: datetime) -> list[str]:
     tage = int(konfig["monatlich_ueberfaellig_tage"])
     if v and jetzt.timestamp() - v[-1].stat().st_mtime <= tage * 86400:
         return []
-    return [f"Datensicherung: monatliche Sicherung der Kurse {'überfällig (über ' + str(tage) + ' Tage)' if v else 'noch nie gelaufen'}"]
+    return [mld.hinweis(f"Datensicherung: monatliche Sicherung der Kurse {'überfällig (über ' + str(tage) + ' Tage)' if v else 'noch nie gelaufen'}")]
 
 
 def im_tageslauf(erg, jetzt: datetime, konfig: dict, *, orte_=None, abfragen=_onedrive_abfragen) -> None:
@@ -375,14 +377,14 @@ def im_tageslauf(erg, jetzt: datetime, konfig: dict, *, orte_=None, abfragen=_on
     if t.is_alive():
         abbruch.set()
         aus["fehler"] = f"Datensicherung nach {grenze:.0f} s abgebrochen (Ziel antwortet nicht), nächster Lauf versucht erneut"
-    hinweise = [aus["fehler"]] if "fehler" in aus else []
+    hinweise = [mld.fehler(aus["fehler"])] if "fehler" in aus else []
     if "fehler" not in aus:
-        erg.meldungen.append(aus["erg"].zeile())
-        hinweise += aus["erg"].hinweise + ueberfaellig(ziel, konfig, jetzt)
+        erg.meldungen.append(mld.info(aus["erg"].zeile()))
+        hinweise += [mld.hinweis(x) for x in aus["erg"].hinweise] + ueberfaellig(ziel, konfig, jetzt)
         neu = unbekannte(daten, konfig)
         if neu:
-            erg.meldungen.append("Datensicherung: nicht eingeordnet (config/datensicherung.yaml): " + ", ".join(neu[:5]))
+            erg.meldungen.append(mld.hinweis("Datensicherung: nicht eingeordnet (config/datensicherung.yaml): " + ", ".join(neu[:5])))
     h = onedrive_hinweis(ordner, jetzt, konfig, abfragen=abfragen)
-    hinweise += [h] if h else []
+    hinweise += [mld.hinweis(h)] if h else []
     erg.datensicherung += hinweise
     erg.meldungen += hinweise

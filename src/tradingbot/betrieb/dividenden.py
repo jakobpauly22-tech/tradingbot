@@ -40,6 +40,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
+from tradingbot import meldung as mld
+
 ARTEN = {"Dividends": "dividende", "Payment In Lieu Of Dividends": "ersatzzahlung", "Withholding Tax": "quellensteuer"}
 STEUER = {
     "dividende": "zu prüfen: Kapitalertrag (§ 20 Abs. 1 Nr. 1 EStG)",
@@ -220,7 +222,7 @@ def verbuchen(journal, buecher: list[str], belege: list[Beleg], *, ticker_je_con
             text = f"{name} {ticker}: {buch} {anteil:+,.2f} {b.waehrung} ({gewichte[buch]:g} Stück × {satz:g} laut {herkunft}, " \
                    f"Ex-Tag {ex_tag}, Zahltag {b.zahltag}; {STEUER[b.art]}; Beleg {b.beleg_id}, {quelle})"
             journal.ereignis("dividende", text, buch)
-            erg.gebucht.append(text)
+            erg.gebucht.append(mld.info(text))
     return erg
 
 
@@ -351,7 +353,7 @@ def erwartete_dividenden(journal, buecher: list[str], heute: date, *, fenster_ta
             out.append({"ticker": ticker, "waehrung": waehrung or "EUR", "ex_tag": ex_tag, "satz": satz, "stueck": stueck,
                         "brutto": brutto, "netto": {q: round(brutto - round(brutto * q, 2), 2) for q in saetze}})
     if fehler and meldungen is not None:
-        meldungen.append("Erwartete Dividenden: Yahoo ohne Antwort für " + ", ".join(fehler[:10]) + (", …" if len(fehler) > 10 else ""))
+        meldungen.append(mld.hinweis("Erwartete Dividenden: Yahoo ohne Antwort für " + ", ".join(fehler[:10]) + (", …" if len(fehler) > 10 else "")))
     return sorted(out, key=lambda x: (x["ex_tag"], x["ticker"]))
 
 
@@ -417,8 +419,8 @@ def erwartet_klaeren(journal, konto: dict, heute: date, toleranz: float, frist: 
             verbraucht |= set(ids)
             konto["dividende_erwartet_belege"] = (konto.get("dividende_erwartet_belege", []) + ids)[-500:]
             teile = " + ".join(f"{x['ticker']} {x['netto']:,.2f}" for x in loesungen[0])
-            k.meldungen.append(f"Erwartete Dividende {w} {betrag:,.2f} vom {v['bis']} durch Flex bestätigt: {teile} "
-                               f"(Beleg {', '.join(ids)})")
+            k.meldungen.append(mld.info(f"Erwartete Dividende {w} {betrag:,.2f} vom {v['bis']} durch Flex bestätigt: {teile} "
+                                        f"(Beleg {', '.join(ids)})"))
             journal.ereignis("dividende", k.meldungen[-1])
             continue
         vorgemerkt = {t["ticker"] for t in v["titel"]}
@@ -456,7 +458,7 @@ def vormerkungen_klaeren(journal, b: dict, heute: date, toleranz: float) -> Klae
         netto, _, n = flex_im_fenster(journal, v["waehrung"], v["von"], v["bis"])
         if n:
             if abs(netto - float(v["betrag"])) <= toleranz + 1e-9:
-                k.meldungen.append(f"Dividenden-Vormerkung {v['waehrung']} {float(v['betrag']):,.2f} vom {v['bis']} durch Flex bestätigt")
+                k.meldungen.append(mld.info(f"Dividenden-Vormerkung {v['waehrung']} {float(v['betrag']):,.2f} vom {v['bis']} durch Flex bestätigt"))
                 journal.ereignis("dividende", k.meldungen[-1])
                 continue
             k.stopp.setdefault(KAT_ABWEICHUNG, []).append(
@@ -494,8 +496,8 @@ def vormerkungen_klaeren(journal, b: dict, heute: date, toleranz: float) -> Klae
             teile = " + ".join(f"{x['ticker']} {x['netto']:,.2f} (Beleg {', '.join(x['belege'])}, Gutschrift {x['gutschrift']})" for x in wahl)
             mehrdeutig = "" if len(loesungen) == 1 else \
                 f" – mehrdeutig, {len(loesungen)} passende Kombinationen; zugeordnet: die erste (Betrag in jedem Fall gleich)"
-            k.meldungen.append(f"Kassendifferenz vom {e['tag']} ({w} {betrag:+,.2f}) war Dividende laut Flex: {teile}; aus der "
-                               f"Kassenbasis zurückgenommen, steht jetzt in den Büchern{mehrdeutig}")
+            k.meldungen.append(mld.hinweis(f"Kassendifferenz vom {e['tag']} ({w} {betrag:+,.2f}) war Dividende laut Flex: {teile}; aus der "
+                                           f"Kassenbasis zurückgenommen, steht jetzt in den Büchern{mehrdeutig}"))
             journal.ereignis("kassenbasis", k.meldungen[-1])
     if basis:
         konto["kassenbasis"] = basis
@@ -514,7 +516,7 @@ def vormerkungen_klaeren(journal, b: dict, heute: date, toleranz: float) -> Klae
                 f"(Flex brutto {brutto:,.2f}, netto {netto:,.2f}; Kassenzugang {float(a['kassenzugang']):,.2f}). "
                 + ("Vormerkung erst nach Jakobs Entscheidung scharf schalten (config/betrieb.yaml: dividenden)." if not cfg["scharf"]
                    else f"Eingestellt: {cfg['ausweis']}" + (" – PASST NICHT, bitte prüfen" if befund != cfg["ausweis"] else "")))
-        k.meldungen.append(text)
+        k.meldungen.append(mld.hinweis(text))
         journal.ereignis("dividende", text)
     journal.zustand_speichern("_konto", konto)
     return k
@@ -598,12 +600,12 @@ def dividenden_klaeren(journal, b: dict, flex, fx: dict[str, float], heute: date
     if bargeld is None:
         konto_v = journal.zustand("_konto")
         if konto_v.get("dividende_vormerkungen") or konto_v.get("dividende_erwartet"):
-            meldungen.append("Dividenden: Flex-Abfrage nicht eingerichtet – Vormerkungen bleiben offen")
+            meldungen.append(mld.hinweis("Dividenden: Flex-Abfrage nicht eingerichtet – Vormerkungen bleiben offen"))
     else:
         try:
             zeilen, quelle = bargeld()
         except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: nichts buchen, Frist läuft weiter
-            meldungen.append(f"Dividenden: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}) – nichts gebucht, Frist der Vormerkungen läuft")
+            meldungen.append(mld.fehler(f"Dividenden: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}) – nichts gebucht, Frist der Vormerkungen läuft"))
             flex_ausfall_zaehlen(journal, b, heute, f, sofort)
         else:
             flex_ausfall_zaehlen(journal, b, heute, None, sofort)

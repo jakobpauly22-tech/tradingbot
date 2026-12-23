@@ -33,6 +33,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.daten.kursstatus import UniversumVerschoben, lies_kursstatus, schluessel, tag_text
 from tradingbot.daten.universum import ticker_bereinigen
 
@@ -124,7 +125,7 @@ def aktualisieren(erzwingen: bool = False) -> dict:
     uebernommen = [m.split(": ", 1)[1].split(" ", 1)[0] for m in meldungen if m.startswith("Kursstatus übernommen")]
     meldungen = [m for m in meldungen if not m.startswith("Kursstatus übernommen")]
     if uebernommen:                                        # täglich gleich, deshalb eine Zeile statt fünf
-        meldungen.insert(0, f"Kursstatus über Ticker und CIK übernommen (Schlüssel im Betriebsstand anders): {', '.join(uebernommen)}")
+        meldungen.insert(0, mld.info(f"Kursstatus über Ticker und CIK übernommen (Schlüssel im Betriebsstand anders): {', '.join(uebernommen)}"))
     meldungen = list(meta.get("meldungen", [])) + meldungen + pruefe_betriebsstand(t, status, pd.Timestamp.today().normalize())
     letzte = max(d for d in (t["von"].max(), t["bis"].max()) if pd.notna(d))
     zugang = ", ".join(t.loc[t["von"] == letzte, "ticker"].astype(str))
@@ -168,8 +169,8 @@ def ordne_basis_zu(universum: pd.DataFrame, basis: pd.DataFrame, cik_je_basiszei
         zuordnung[i] = nr
         belegt.add(nr)
         neuer_ticker = f"{s_uni[nr][0]} " if s_uni[nr][0] != k[0] else ""
-        meldungen.append(f"Kursstatus übernommen über Ticker und CIK: {k[0]} {k[1] or '–'}…{k[2] or 'heute'} → "
-                         f"{neuer_ticker}{s_uni[nr][1] or '–'}…{s_uni[nr][2] or 'heute'}")
+        meldungen.append(mld.info(f"Kursstatus übernommen über Ticker und CIK: {k[0]} {k[1] or '–'}…{k[2] or 'heute'} → "
+                                  f"{neuer_ticker}{s_uni[nr][1] or '–'}…{s_uni[nr][2] or 'heute'}"))
     aus = basis.rename(columns={"index": "index_csv"}).copy()
     aus["herkunft"] = ["basis" if i in exakt else "uebernommen" for i in aus.index]
     for spalte in ("von", "bis"):                          # Schlüssel des Betriebsstands, damit der Wächter passt
@@ -263,8 +264,9 @@ def kursstatus_betrieb(universum: pd.DataFrame, *, pruefen: bool = True, heute=N
         zeilen.append({"index": nr, "ticker": k[0], "name": e.get("name"), "von": k[1] or float("nan"), "bis": k[2] or float("nan"),
                        "quelle": e.get("quelle") or None, "symbol": e.get("symbol") or None, "gueltig": gueltig,
                        "grund": e.get("grund") or None, "herkunft": "neu"})
-        meldungen.append(f"Neues Mitglied {k[0]} ({neu.at[nr, 'name']}, ab {k[1] or '–'}): "
-                         + ("Kursreihe geprüft, gültig" if gueltig else f"ohne gültige Kursreihe ({e.get('grund') or 'unbekannt'}) – außen vor"))
+        meldungen.append((mld.info if gueltig else mld.hinweis)(
+                         f"Neues Mitglied {k[0]} ({neu.at[nr, 'name']}, ab {k[1] or '–'}): "
+                         + ("Kursreihe geprüft, gültig" if gueltig else f"ohne gültige Kursreihe ({e.get('grund') or 'unbekannt'}) – außen vor")))
     if zeilen:
         status = pd.concat([status, pd.DataFrame(zeilen).set_index("index")])
         status.index = status.index.astype(universum.index.dtype)
@@ -304,5 +306,5 @@ def pruefe_betriebsstand(universum: pd.DataFrame, status: pd.DataFrame, tag, gat
     if doppelt:
         raise UniversumVerschoben(f"Betriebsstand: CIK am {pd.Timestamp(tag).date()} doppelt Mitglied: " + "; ".join(doppelt))
     gueltig = set(status.index[status["gueltig"].astype(bool)])
-    return [f"Heutiges Mitglied {z['ticker']} ({z['name']}) ohne gültige Kursreihe – keine Bewertung, keine Vorschläge"
+    return [mld.hinweis(f"Heutiges Mitglied {z['ticker']} ({z['name']}) ohne gültige Kursreihe – keine Bewertung, keine Vorschläge")
             for nr, z in aktiv.iterrows() if nr not in gueltig]

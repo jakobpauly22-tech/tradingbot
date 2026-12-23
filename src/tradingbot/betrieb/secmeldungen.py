@@ -26,6 +26,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from tradingbot import meldung as mld
+
 STAND_DATEI = "STAND.json"
 
 
@@ -56,10 +58,10 @@ def stand_meldungen(lesen, jetzt: datetime, konfig: dict) -> tuple[list[str], li
             raise ValueError("kein JSON-Objekt")
     except FileNotFoundError:
         text = f"SEC-Stand unbekannt: {STAND_DATEI} fehlt (noch kein Lauf von tools/sec_aktualisieren.py) – {weiter}"
-        return [text], [text]
+        return [mld.fehler(text)], [text]
     except (OSError, ValueError) as f:
         text = f"SEC-Stand unbekannt: {STAND_DATEI} unlesbar ({type(f).__name__}) – {weiter}"
-        return [text], [text]
+        return [mld.fehler(text)], [text]
     zeilen, sofort = [], []
     erfolg = _zeit(stand.get("letzter_erfolg"))
     zeile = (f"SEC-Stand vom {erfolg:%d.%m.%Y %H:%M} (letzter erfolgreicher Lauf)" if erfolg
@@ -69,7 +71,8 @@ def stand_meldungen(lesen, jetzt: datetime, konfig: dict) -> tuple[list[str], li
         fehler = (stand.get("zusammenfassung") or {}).get("Fehler", 0)
         zeile += (f"; letzter Lauf {ende:%d.%m.%Y %H:%M} nicht erfolgreich" if ende else "; letzter Lauf nicht erfolgreich")
         zeile += f", {fehler} Fehler" + (f" ({stand['abbruch']})" if stand.get("abbruch") else "")
-    zeilen.append(zeile)
+    alt = erfolg is None or _alter_tage(jetzt, erfolg) > grenze
+    zeilen.append((mld.hinweis if alt or not stand.get("erfolgreich") else mld.info)(zeile))
     if erfolg is None:
         sofort.append(f"SEC-Stand: kein erfolgreicher Lauf in {STAND_DATEI} – {weiter}")
     else:
@@ -84,12 +87,12 @@ def ergaenzung_zeilen(stand: dict | None) -> list[str]:
     block = (stand or {}).get("ergaenzung")
     if not isinstance(block, dict):
         return []
-    zeilen = [str(block.get("zeile") or "SEC-Ergänzung: ohne Zusammenfassung")]
+    zeilen = [mld.info(str(block["zeile"])) if block.get("zeile") else mld.hinweis("SEC-Ergänzung: ohne Zusammenfassung")]
     offen = block.get("sofort") or []
     if offen:
         ende = _zeit(stand.get("lauf_ende"))
-        zeilen.append(f"SEC-Ergänzung: {len(offen)} Meldung(en) im SEC-Lauf" + (f" vom {ende:%d.%m.%Y}" if ende else "")
-                      + f" – {str(offen[0])[:160]}")
+        zeilen.append(mld.hinweis(f"SEC-Ergänzung: {len(offen)} Meldung(en) im SEC-Lauf" + (f" vom {ende:%d.%m.%Y}" if ende else "")
+                                  + f" – {str(offen[0])[:160]}"))
     return zeilen
 
 
@@ -140,13 +143,13 @@ def firmen_meldungen(sec: dict | None, tag, konfig: dict) -> list[str]:
         (alt_bekannt if bekannt & {int(c) for c in f.get("ciks", [])} else alt).append(eintrag)
     zeilen = []
     if alt:
-        zeilen.append(f"SEC: {len(alt)} Firma(en) mit neuester Meldung älter als {grenze} Tage (Bewertungstag {tag:%d.%m.%Y}): "
-                      + ", ".join(f"{s} {a}" for _, s, a in sorted(alt)))
+        zeilen.append(mld.hinweis(f"SEC: {len(alt)} Firma(en) mit neuester Meldung älter als {grenze} Tage (Bewertungstag {tag:%d.%m.%Y}): "
+                                  + ", ".join(f"{s} {a}" for _, s, a in sorted(alt))))
     if alt_bekannt:
-        zeilen.append(f"{konfig.get('bekannt_text') or 'SEC bekannt (unvollständige SEC-Daten, Befund A2 vom 23.11.2026)'}: "
-                      f"{len(alt_bekannt)} Firma(en) älter als "
-                      f"{grenze} Tage: " + ", ".join(f"{s} {a}" for _, s, a in sorted(alt_bekannt)))
+        zeilen.append(mld.info(f"{konfig.get('bekannt_text') or 'SEC bekannt (unvollständige SEC-Daten, Befund A2 vom 23.11.2026)'}: "
+                               f"{len(alt_bekannt)} Firma(en) älter als "
+                               f"{grenze} Tage: " + ", ".join(f"{s} {a}" for _, s, a in sorted(alt_bekannt))))
     veraltet = sorted(str(s) for s in sec.get("veraltet", []))
-    zeilen.append(f"SEC: {len(veraltet)} Firma(en) wegen veraltetem Abschluss nicht bewertet"
-                  + (f" ({', '.join(veraltet)})" if veraltet else ""))
+    zeilen.append((mld.hinweis if veraltet else mld.info)(f"SEC: {len(veraltet)} Firma(en) wegen veraltetem Abschluss nicht bewertet"
+                                                          + (f" ({', '.join(veraltet)})" if veraltet else "")))
     return zeilen

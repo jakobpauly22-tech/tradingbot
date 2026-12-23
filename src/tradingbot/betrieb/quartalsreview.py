@@ -38,6 +38,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb.kalender import ist_handelstag
 from tradingbot.kennzahlen.performance import HANDELSTAGE, max_drawdown, zeitgewichtete_rendite
 
@@ -1697,10 +1698,10 @@ def im_tageslauf(journal, erg, jetzt: datetime, *, simulieren_bis: date | None =
                 return
         r, pfad = erstellen(q, journal.datei, jetzt, ordner=(Path(ordner) / q.kurz) if ordner is not None else None,
                             quellen=quellen, konfig=konfig, git=git)
-        zeile = kurzzeile(r, _anzeigepfad(pfad))
+        zeile = mld.info(kurzzeile(r, _anzeigepfad(pfad)))
     except Exception as f:  # noqa: BLE001 – das Review darf den Lauf nie stoppen
         name = q.name if q is not None else "(Quartal unbestimmt)"
-        zeile = f"Quartals-Review {name} nicht erstellt: {type(f).__name__}: {f}; nächster echter Lauf versucht erneut"
+        zeile = mld.fehler(f"Quartals-Review {name} nicht erstellt: {type(f).__name__}: {f}; nächster echter Lauf versucht erneut")
     erg.meldungen.append(zeile)
     erg.quartalsreview.append(zeile)
 

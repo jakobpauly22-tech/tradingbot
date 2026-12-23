@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb import kapitalmassnahmen
 
 SCHLUESSEL = "_buchstopps"
@@ -121,29 +122,29 @@ def aktualisieren(journal, je_buch: dict[str, dict], jetzt: datetime, *, aufhebe
         if alt is None:
             journal.ereignis("buchstopp", f"Buch {b} gestoppt – {eintrag['kategorie']}: " + "; ".join(e["details"]), b)
             sofort.append(kurz(b, eintrag))
-        meldungen.append(f"Buch {b} gestoppt ({eintrag['kategorie']}, seit {eintrag['seit'][:16].replace('T', ' ')}): "
-                         + "; ".join(e["details"]) + " – keine Vorschläge, nicht freigebbar; die übrigen Bücher laufen weiter")
+        meldungen.append(mld.fehler(f"Buch {b} gestoppt ({eintrag['kategorie']}, seit {eintrag['seit'][:16].replace('T', ' ')}): "
+                                    + "; ".join(e["details"]) + " – keine Vorschläge, nicht freigebbar; die übrigen Bücher laufen weiter"))
     if aufheben:
         for b in [b for b in st if b not in je_buch]:
             e = st[b]
             offen = sorted({z["ticker"] for z in journal.unterwegs(b)} & set(e.get("titel") or []))
             if offen and not e.get("quittung_noetig"):           # Order über den Stichtag unterwegs: warten, bis sie abgeschlossen ist
-                meldungen.append(f"Buch {b} bleibt gestoppt: Order unterwegs für {', '.join(offen)} – Aufhebung erst, wenn sie abgeschlossen ist")
+                meldungen.append(mld.fehler(f"Buch {b} bleibt gestoppt: Order unterwegs für {', '.join(offen)} – Aufhebung erst, wenn sie abgeschlossen ist"))
                 continue
             erklaert = not e.get("quittung_noetig") and _gedeckt(journal, b, e)
             if erklaert:
                 del st[b]
                 text = f"Stopp aufgehoben: Buch {b} (Abweichung durch gebuchten Beleg erklärt, Abgleich sauber)"
                 journal.ereignis("stopp_aufgehoben", text + ": " + ", ".join(e["belege"]), b)
-                meldungen.append(text)
+                meldungen.append(mld.hinweis(text))
                 sofort.append(text)
             else:
                 if not e.get("abweichung_weg"):
                     e["abweichung_weg"] = zeit
                     journal.ereignis("buchstopp", f"Buch {b}: Abweichung ohne gebuchten Beleg verschwunden – Stopp bleibt bis zur Quittung", b)
                     sofort.append(kurz(b, e))
-                meldungen.append(f"Buch {b} bleibt gestoppt: Abweichung ohne gebuchten Beleg verschwunden – bitte in der Oberfläche "
-                                 "prüfen und quittieren")
+                meldungen.append(mld.fehler(f"Buch {b} bleibt gestoppt: Abweichung ohne gebuchten Beleg verschwunden – bitte in der Oberfläche "
+                                            "prüfen und quittieren"))
     journal.zustand_speichern(SCHLUESSEL, st)
     return meldungen, sofort
 
@@ -172,5 +173,5 @@ def stop_warnungen(buch: str, vorschlaege, eintrag: dict) -> list[str]:
         v = bv.vorschlag
         if v.richtung < 0 and (bv.daten or {}).get("ausstieg") == "stop":
             zusatz = f" – {FEHLALARM}" if v.ticker in eintrag.get("titel", ()) else ""
-            aus.append(f"Stop gerissen in gestopptem Buch: {v.ticker} ({buch}){zusatz}")
+            aus.append(mld.fehler(f"Stop gerissen in gestopptem Buch: {v.ticker} ({buch}){zusatz}"))
     return aus

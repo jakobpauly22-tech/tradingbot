@@ -15,6 +15,7 @@ from functools import lru_cache
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb.tageslauf import FREIGABE_VON, buch_freigeschaltet, verpasste_handelstage, zeitfenster_hinweis
 
 GRUEN, GELB, ROT, GRAU, ORANGE = "#2e7d32", "#f9a825", "#c62828", "#757575", "#ef6c00"
@@ -560,7 +561,10 @@ _OK = ("stimmen", "stimmt", "angenommen", "gesichert", "verbunden", "geprüft", 
 
 
 def meldungsart(text: str) -> str:
-    """ok | hinweis | fehler | info – für die farbige Darstellung im Protokoll."""
+    """ok | hinweis | fehler | info – für die farbige Darstellung im Protokoll. Es gilt die Art, die an der Entstehung
+    festgelegt wurde (tradingbot/meldung.py, 23.12.2026); die Wortsuche färbt nur noch Texte ohne Art (Sendeweg)."""
+    if mld.art(text) != mld.UNKLAR:
+        return mld.art(text)
     if text.startswith("(kein Abbruch)"):
         return "hinweis"
     if any(m in text for m in _FEHLER):

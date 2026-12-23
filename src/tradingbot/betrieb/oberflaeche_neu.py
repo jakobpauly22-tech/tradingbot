@@ -22,6 +22,7 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox, ttk
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb import ansicht
 
 FARBEN_MELDUNG = {"ok": "#2e7d32", "hinweis": "#b26a00", "fehler": "#c62828", "info": "#333333"}
@@ -182,9 +183,10 @@ class Tagesfenster:
             self.gateway = {"verbunden": False, "schreiben": None, "grund": f"Statusprüfung fehlgeschlagen ({type(f).__name__})"}
         self._lampen_zeichnen()
         self._knopf_aktualisieren()
-        self._protokoll_schreiben([f"Status geprüft: Gateway {'verbunden' if self.gateway.get('verbunden') else 'nicht verbunden'}, "
-                                   f"Schreibzugriff {({True: 'frei', False: 'gesperrt', None: 'nicht geprüft'})[self.gateway.get('schreiben')]}"
-                                   + (f" – {self.gateway['grund']}" if self.gateway.get("grund") else "")])
+        art = mld.info if self.gateway.get("verbunden") else mld.hinweis
+        self._protokoll_schreiben([art(f"Status geprüft: Gateway {'verbunden' if self.gateway.get('verbunden') else 'nicht verbunden'}, "
+                                       f"Schreibzugriff {({True: 'frei', False: 'gesperrt', None: 'nicht geprüft'})[self.gateway.get('schreiben')]}"
+                                       + (f" – {self.gateway['grund']}" if self.gateway.get("grund") else ""))])
 
     def _knopf_aktualisieren(self):
         ok, grund = ansicht.senden_erlaubt(self.gateway, self.probe, self.erg.gestoppt)
@@ -369,9 +371,9 @@ class Tagesfenster:
     def form8937_speichern(self, beleg: str, anteil: str, quelle: str) -> str:
         from tradingbot.betrieb import kapitalmassnahmen
         try:
-            text = kapitalmassnahmen.form8937_eintragen(self.journal, beleg, anteil, quelle, self.jetzt_fn())
+            text = mld.info(kapitalmassnahmen.form8937_eintragen(self.journal, beleg, anteil, quelle, self.jetzt_fn()))
         except ValueError as f:
-            text = str(f)
+            text = mld.hinweis(str(f))
         self._protokoll_schreiben([text])
         self._uebersicht_bauen()
         return text
@@ -380,9 +382,9 @@ class Tagesfenster:
         """A3/A4: Übernahme/Delisting/Abspaltung bestätigen (Buchung im nächsten Tageslauf) oder ablehnen (Buch bleibt gestoppt bis zur Quittung)."""
         from tradingbot.betrieb import kapitalmassnahmen
         try:
-            text = (kapitalmassnahmen.bestaetigen if bestaetigt else kapitalmassnahmen.ablehnen)(self.journal, beleg, self.jetzt_fn())
+            text = mld.info((kapitalmassnahmen.bestaetigen if bestaetigt else kapitalmassnahmen.ablehnen)(self.journal, beleg, self.jetzt_fn()))
         except ValueError as f:
-            text = str(f)
+            text = mld.hinweis(str(f))
         self._protokoll_schreiben([text])
         self._uebersicht_bauen()
         self._lampen_zeichnen()
@@ -393,9 +395,9 @@ class Tagesfenster:
         Zeitstempel im Journal; danach Übersicht und Ampel neu."""
         from tradingbot.betrieb import kapitalmassnahmen
         try:
-            text = kapitalmassnahmen.flex_split_quittieren(self.journal, beleg, self.jetzt_fn())
+            text = mld.info(kapitalmassnahmen.flex_split_quittieren(self.journal, beleg, self.jetzt_fn()))
         except ValueError as f:
-            text = str(f)
+            text = mld.hinweis(str(f))
         self._protokoll_schreiben([text])
         self._uebersicht_bauen()
         self._lampen_zeichnen()
@@ -405,9 +407,9 @@ class Tagesfenster:
         """Quittung mit Zeitstempel im Journal (Ereignis „stopp_quittiert“); danach Übersicht und Ampel neu."""
         from tradingbot.betrieb import buchstopp
         try:
-            text = buchstopp.quittieren(self.journal, buch, self.jetzt_fn())
+            text = mld.info(buchstopp.quittieren(self.journal, buch, self.jetzt_fn()))
         except ValueError as f:
-            text = str(f)
+            text = mld.hinweis(str(f))
         self._protokoll_schreiben([text])
         self._uebersicht_bauen()
         self._lampen_zeichnen()
@@ -652,7 +654,7 @@ class Tagesfenster:
             self._einsprueche = self.einspruch.stand()
         except Exception as f:  # noqa: BLE001 – das Protokoll darf das Fenster nie aufhalten
             self.einspruch = None
-            self._einspruch_fehler = f"Einspruch-Protokoll nicht lesbar ({type(f).__name__}: {f}) – Freigabe unberührt"
+            self._einspruch_fehler = mld.fehler(f"Einspruch-Protokoll nicht lesbar ({type(f).__name__}: {f}) – Freigabe unberührt")
 
     def _einspruch_zeile(self, z):
         self.einspruch_felder = {}
@@ -685,9 +687,10 @@ class Tagesfenster:
 
     def _einspruch_ausfuehren(self, tun) -> str:
         try:
-            meldung = tun()
+            meldung = mld.info(tun())
         except Exception as f:  # noqa: BLE001 – Fehler nur melden, Freigabe bleibt bedienbar
-            meldung = str(f) if isinstance(f, ValueError) else f"Einspruch nicht gespeichert ({type(f).__name__}: {f}) – Freigabe unberührt"
+            meldung = (mld.hinweis(str(f)) if isinstance(f, ValueError) else
+                       mld.fehler(f"Einspruch nicht gespeichert ({type(f).__name__}: {f}) – Freigabe unberührt"))
             messagebox.showwarning("Einspruch (nur Protokoll)", meldung)
             self._protokoll_schreiben([meldung])
             return meldung

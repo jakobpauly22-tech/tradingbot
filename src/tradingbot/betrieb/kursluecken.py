@@ -21,6 +21,7 @@ from datetime import date
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb.kalender import boerse_von, fehlende_handelstage, ist_handelstag, letzte_handelstage
 
 ZUSTAND = "_kursluecken"                                     # Journal-Zustand: schon gemeldete Lücken
@@ -45,13 +46,14 @@ class Lader:
     """Kurslader des Laufs: liefert nur gültige Schlüsse und merkt sich je Titel die geladene Reihe (für die Meldung)."""
 
     def __init__(self, laden):
-        self._laden, self.reihen, self.nachgetragen = laden, {}, {}
+        self._laden, self.reihen, self.nachgetragen, self.letzte = laden, {}, {}, {}      # letzte: letzter gültiger Schluss
 
     def __call__(self, ticker, bis, art):
         k = nur_gueltige(self._laden(ticker, bis, art))
         alt = self.reihen.get(ticker)
         if k is not None and len(k) and (alt is None or pd.Timestamp(bis) >= alt[1]):
             self.reihen[ticker] = (k.index, pd.Timestamp(bis))
+            self.letzte[ticker] = float(k["close"].iloc[-1])
             self.nachgetragen[ticker] = dict(k.attrs.get("nachgetragen") or {})
         return k
 
@@ -122,8 +124,8 @@ def stops_nach_kauf(zustand: dict, bestand: dict[str, float], kurse: dict[str, p
             if o is not None:
                 alt, p["stop"] = p["stop"], o - abstand
                 del vorlaeufig[t]
-                meldungen.append(f"{buch} {t}: Eröffnung vom {kauf_tag:%d.%m.%Y} nachgeliefert ({o:.2f} €) – Stop endgültig "
-                                 f"{p['stop']:.2f} € (vorläufig war {alt:.2f} €)")
+                meldungen.append(mld.info(f"{buch} {t}: Eröffnung vom {kauf_tag:%d.%m.%Y} nachgeliefert ({o:.2f} €) – Stop endgültig "
+                                          f"{p['stop']:.2f} € (vorläufig war {alt:.2f} €)"))
             continue
         if p.get("kauf_tag"):
             continue
@@ -141,12 +143,12 @@ def stops_nach_kauf(zustand: dict, bestand: dict[str, float], kurse: dict[str, p
         if o is not None and kauf_tag in k.index:
             continue                                         # nur mit `immer`: gewöhnliche Rechnung, nichts zu melden
         if o is not None:
-            meldungen.append(f"{buch} {t}: Kauf am {kauf_tag:%d.%m.%Y}, dieser Tag hat keinen Schlusskurs – Stop {p['stop']:.2f} € aus der "
-                             f"echten Eröffnung {o:.2f} €")
+            meldungen.append(mld.hinweis(f"{buch} {t}: Kauf am {kauf_tag:%d.%m.%Y}, dieser Tag hat keinen Schlusskurs – Stop {p['stop']:.2f} € aus der "
+                                         f"echten Eröffnung {o:.2f} €"))
         else:
             vorlaeufig[t] = {"kauf_tag": str(kauf_tag.date()), "preis": preis}
-            meldungen.append(f"{buch} {t}: Eröffnung vom {kauf_tag:%d.%m.%Y} fehlt – Stop VORLÄUFIG {p['stop']:.2f} € aus dem "
-                             f"Ausführungskurs {preis:.2f} €; wird umgestellt, sobald die Eröffnung da ist")
+            meldungen.append(mld.hinweis(f"{buch} {t}: Eröffnung vom {kauf_tag:%d.%m.%Y} fehlt – Stop VORLÄUFIG {p['stop']:.2f} € aus dem "
+                                         f"Ausführungskurs {preis:.2f} €; wird umgestellt, sobald die Eröffnung da ist"))
     if not immer and not meldungen and vorlaeufig == (zustand.get("stops_vorlaeufig") or {}):
         return zustand, meldungen, ohne
     neu = {**zustand, "positionen": positionen}
@@ -216,19 +218,19 @@ def lueckenmeldungen(journal, reihen: dict[str, tuple], luecken_ab, nachgetragen
     zeilen, sofort = [], []
     if neu:
         text = f"Kurslücke: kein Schlusskurs von Yahoo am {_gruppiert(neu)} – nichts geschätzt, wird bei jedem Lauf neu abgerufen"
-        zeilen.append(text)
+        zeilen.append(mld.hinweis(text))
         sofort.append(text)
         journal.ereignis("kursluecke", text)
     fremd = {(t, d) for t, tage in (nachgetragen or {}).items() for d in tage}
     if fremd:
         quellen = sorted({v["quelle"] for tage in nachgetragen.values() for v in tage.values()})
-        zeilen.append(f"Schlusskurse aus fremder Quelle ({', '.join(quellen)}, mit Freigabe eingetragen, Yahoo fehlt weiter): {_gruppiert(fremd)}")
+        zeilen.append(mld.hinweis(f"Schlusskurse aus fremder Quelle ({', '.join(quellen)}, mit Freigabe eingetragen, Yahoo fehlt weiter): {_gruppiert(fremd)}"))
     if von_yahoo := geschlossen - fremd:
         text = f"Kurslücke geschlossen, Schlusskurs nachgeliefert am {_gruppiert(von_yahoo)}"
-        zeilen.append(text)
+        zeilen.append(mld.info(text))
         journal.ereignis("kursluecke", text)
     if offen & bekannt:
-        zeilen.append(f"Kurslücken weiter offen (schon gemeldet): {_gruppiert(offen & bekannt)}")
+        zeilen.append(mld.hinweis(f"Kurslücken weiter offen (schon gemeldet): {_gruppiert(offen & bekannt)}"))
     if neu or geschlossen:
         journal.zustand_speichern(ZUSTAND, {"offen": sorted((bekannt | neu) - geschlossen)})
     return zeilen, sofort

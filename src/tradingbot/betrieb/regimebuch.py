@@ -31,6 +31,7 @@ from datetime import timedelta
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb.buecher import BuchVorschlag, _kauf, _z, details_text, limit_preis, stueck_fuer, vorschlag_id
 from tradingbot.betrieb.kalender import ist_handelstag
 from tradingbot.engines.regime import signale
@@ -327,9 +328,9 @@ def bewerten(tag, schlusskurse: pd.Series, makro_laden, zustand: dict, luecken_a
             ursache = ("Ursache: Datenstand (ohne den Vortageswert, den FRED am Bewertungsabend noch nicht hatte, stimmt die "
                        "Neuberechnung mit dem Protokoll überein)" if (monat, f) in nur_datenstand
                        else "Ursache prüfen (geänderte Kurshistorie?)")
-            stand.laut.append(f"regime: Neuberechnung weicht vom Protokoll ab ({monat}, {SIGNALNAMEN.get(f, 'Rohzustand')}: "
-                              f"protokolliert {'aus' if protokoll[monat][f] else 'an'}, neu gerechnet "
-                              f"{'aus' if neu_gerechnet[monat][1][f] else 'an'}) – das Protokoll gilt, nichts übernommen; {ursache}")
+            stand.laut.append(mld.hinweis(f"regime: Neuberechnung weicht vom Protokoll ab ({monat}, {SIGNALNAMEN.get(f, 'Rohzustand')}: "
+                                          f"protokolliert {'aus' if protokoll[monat][f] else 'an'}, neu gerechnet "
+                                          f"{'aus' if neu_gerechnet[monat][1][f] else 'an'}) – das Protokoll gilt, nichts übernommen; {ursache}"))
         fehlend = [m for m in faellig if m not in neu_gerechnet]
         if stand.start:
             fehlend = [m for m in fehlend if neu_gerechnet and m > min(neu_gerechnet)]    # Vorlauf ohne Zustand ist in Ordnung
@@ -358,15 +359,15 @@ def bewerten(tag, schlusskurse: pd.Series, makro_laden, zustand: dict, luecken_a
         stand.eintrag = protokoll[stand.monat]
         stand.risiko_aus = bool(stand.eintrag["risiko_aus"])
     if stand.start and protokoll:
-        stand.meldungen.append(f"regime: Start – Vorgeschichte {min(protokoll)} bis {max(protokoll)} protokolliert ({len(protokoll)} Monate); "
-                               f"aktueller Zustand {zustand_text(stand.risiko_aus)} ({signale_text(stand.eintrag)}){_luecke_text(stand.eintrag)}")
+        stand.meldungen.append(mld.info(f"regime: Start – Vorgeschichte {min(protokoll)} bis {max(protokoll)} protokolliert ({len(protokoll)} Monate); "
+                                        f"aktueller Zustand {zustand_text(stand.risiko_aus)} ({signale_text(stand.eintrag)}){_luecke_text(stand.eintrag)}"))
     for monat in stand.neu:
         e = protokoll[monat]
         nach = "" if e["art"] == "bewertung" else f", nachgeholt am {tag:%d.%m.%Y} mit dem Wissensstand vom {pd.Timestamp(e['monatsende']):%d.%m.%Y}"
-        stand.meldungen.append(f"regime: Monatsbewertung {monat}{nach}: {zustand_text(e['risiko_aus'])} ({signale_text(e)}; "
-                               f"Rohzustand {'aus' if e['roh_aus'] else 'an'}){_luecke_text(e)}")
+        stand.meldungen.append(mld.info(f"regime: Monatsbewertung {monat}{nach}: {zustand_text(e['risiko_aus'])} ({signale_text(e)}; "
+                                        f"Rohzustand {'aus' if e['roh_aus'] else 'an'}){_luecke_text(e)}"))
     if stand.wechsel:
-        stand.laut.append(f"regime: Wechsel auf {zustand_text(stand.risiko_aus)} ({signale_text(stand.eintrag)}) – Vorschlag im Tageslauf. {HINWEIS}")
+        stand.laut.append(mld.hinweis(f"regime: Wechsel auf {zustand_text(stand.risiko_aus)} ({signale_text(stand.eintrag)}) – Vorschlag im Tageslauf. {HINWEIS}"))
     neu = {**zustand, "protokoll": protokoll, "variante": VARIANTE, "festlegung": FESTLEGUNG, "abweichungen_gemeldet": gemeldet}
     return neu, stand
 

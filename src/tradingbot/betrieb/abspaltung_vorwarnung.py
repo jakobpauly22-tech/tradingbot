@@ -33,6 +33,7 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.daten.abruf import DatenFehler, VoruebergehenderFehler
 from tradingbot.daten.sec import SecGesperrt
 
@@ -463,11 +464,11 @@ def relevant(stand: dict | None, ziele: dict | None, heute: date, abgesagt_liste
 def meldungen(stand: dict | None, ziele: dict | None, heute: date, quittiert: list[dict],
               abgesagt_liste: list[dict] | None = None) -> list[str]:
     if not stand:
-        return ["Vorwarnung Abspaltung: noch kein Abruf im SEC-Lauf"]
+        return [mld.hinweis("Vorwarnung Abspaltung: noch kein Abruf im SEC-Lauf")]
     aus = []
     alter = (heute - pd.Timestamp(stand.get("letzter_erfolg") or stand["stand"]).date()).days
     if alter > VERALTET_TAGE:
-        aus.append(f"Vorwarnung Abspaltung veraltet: letzter Abruf {pd.Timestamp(stand.get('letzter_erfolg') or stand['stand']):%d.%m.%Y} ({alter} Tage)")
+        aus.append(mld.hinweis(f"Vorwarnung Abspaltung veraltet: letzter Abruf {pd.Timestamp(stand.get('letzter_erfolg') or stand['stand']):%d.%m.%Y} ({alter} Tage)"))
     q = {x["schluessel"] for x in quittiert or []}
     gruende = (ziele or {}).get("titel") or {}
     je = {}
@@ -477,8 +478,8 @@ def meldungen(stand: dict | None, ziele: dict | None, heute: date, quittiert: li
         mit_termin = [e for e in liste if e.get("termin")]
         e = max(mit_termin, key=lambda x: (x["filed"], x["termin"])) if mit_termin else max(liste, key=lambda x: x["filed"])
         weitere = f" (+{len(liste) - 1} weitere Einreichungen)" if len(liste) > 1 else ""
-        aus.append(f"Vorwarnung Abspaltung: {text_eintrag(e)}{weitere}; {', '.join(gruende.get(symbol, {}).get('gruende', []))}"
-                   + (" – quittiert" if e["schluessel"] in q else ""))
+        aus.append(mld.hinweis(f"Vorwarnung Abspaltung: {text_eintrag(e)}{weitere}; {', '.join(gruende.get(symbol, {}).get('gruende', []))}"
+                               + (" – quittiert" if e["schluessel"] in q else "")))
     return aus
 
 
@@ -524,12 +525,12 @@ def kursreihe_mutter_pruefen(journal, kurse_laden, heute: date, toleranz: float,
         r = km.abspaltung_verhaeltnis(k["beschreibung"])
         kopf = f"Kursreihe der Mutter {mutter or '?'} (Abspaltung {k['beleg_id']} am {pd.Timestamp(k['tag']):%d.%m.%Y})"
         if not mutter:
-            aus.append(f"{kopf}: Mutter nicht lesbar – nicht geprüft")
+            aus.append(mld.hinweis(f"{kopf}: Mutter nicht lesbar – nicht geprüft"))
             continue
         try:
             km_kurse = kurse_laden(mutter, bis or heute, "aktie_usd")
         except Exception as f:  # noqa: BLE001
-            aus.append(f"{kopf}: Kurse nicht ladbar ({type(f).__name__}) – nicht geprüft")
+            aus.append(mld.hinweis(f"{kopf}: Kurse nicht ladbar ({type(f).__name__}) – nicht geprüft"))
             continue
         split = km_kurse["split"].fillna(0) if "split" in km_kurse.columns else pd.Series(0.0, index=km_kurse.index)
         tag = ereignistag_nahe(km_kurse, split, k["tag"])
@@ -537,20 +538,20 @@ def kursreihe_mutter_pruefen(journal, kurse_laden, heute: date, toleranz: float,
             if int(km_kurse.index.searchsorted(pd.Timestamp(k["tag"]))) >= len(km_kurse.index):
                 continue                                                  # Ex-Tag noch nicht in der Reihe
             rf = ex_tag_aus_vorwarnung(vorwarnungen, mutter, k["tag"]) if vorwarnungen else None
-            aus.append(f"{kopf}: ohne Yahoo-Ereignis bis 3 Handelstage um den Stichtag (APTV-Muster) – Buchwert, Marktwert und "
-                       "VaR mit Scheinverlust am Ex-Tag" + (f" {rf[0]:%d.%m.%Y} ({rf[1]})" if rf else "")
-                       + "; keine Bereinigung (Festlegung 6)")
+            aus.append(mld.hinweis(f"{kopf}: ohne Yahoo-Ereignis bis 3 Handelstage um den Stichtag (APTV-Muster) – Buchwert, Marktwert und "
+                                   "VaR mit Scheinverlust am Ex-Tag" + (f" {rf[0]:%d.%m.%Y} ({rf[1]})" if rf else "")
+                                   + "; keine Bereinigung (Festlegung 6)"))
             continue
         f = float(split.loc[tag])
         if r is None or not tochter:
-            aus.append(f"{kopf}: Yahoo-Ereignis am {tag:%d.%m.%Y} Faktor {f:g}; Verhältnis oder Tochter nicht lesbar – nicht prüfbar")
+            aus.append(mld.hinweis(f"{kopf}: Yahoo-Ereignis am {tag:%d.%m.%Y} Faktor {f:g}; Verhältnis oder Tochter nicht lesbar – nicht prüfbar"))
             continue
         try:
             gemeinsam, grund = km.ex_tag_kurse(km_kurse, kurse_laden(tochter, bis or heute, "aktie_usd"), k["tag"])
         except Exception as fe:  # noqa: BLE001
             gemeinsam, grund = None, type(fe).__name__
         if gemeinsam is None:
-            aus.append(f"{kopf}: Yahoo-Ereignis am {tag:%d.%m.%Y} Faktor {f:g}; keine Schlusskurse am Ex-Tag ({grund}) – nicht prüfbar")
+            aus.append(mld.hinweis(f"{kopf}: Yahoo-Ereignis am {tag:%d.%m.%Y} Faktor {f:g}; keine Schlusskurse am Ex-Tag ({grund}) – nicht prüfbar"))
             continue
         d, c_m, c_t, _ = gemeinsam
         s = 1.0

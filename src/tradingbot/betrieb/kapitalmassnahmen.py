@@ -24,6 +24,8 @@ from datetime import datetime
 
 import pandas as pd
 
+from tradingbot import meldung as mld
+
 # Typ-Kürzel laut IBKR-Referenz (Auszug) → Art im Journal; alles andere: „sonstige“ (erkannt, nicht zuordenbar)
 ARTEN = {"FS": "split", "FI": "split", "RS": "reverse_split", "IC": "tickerwechsel", "TC": "uebernahme", "SO": "abspaltung",
          "DW": "delisting"}
@@ -131,7 +133,7 @@ def erkennen(journal, buecher: list[str], flex, meldungen: list[str], *, ticker_
     try:
         zeilen, quelle = laden()
     except Exception as f:  # noqa: BLE001 – Flex nicht erreichbar: nichts erkannt, Abgleich entscheidet
-        meldungen.append(f"Kapitalmaßnahmen: Flex nicht abrufbar ({flex_fehlertext(f)}) – nicht geprüft")
+        meldungen.append(mld.fehler(f"Kapitalmaßnahmen: Flex nicht abrufbar ({flex_fehlertext(f)}) – nicht geprüft"))
         return []
     tabelle = ticker_je_conid if ticker_je_conid is not None else _ticker_je_conid()
     neu = []
@@ -160,13 +162,13 @@ def erkennen(journal, buecher: list[str], flex, meldungen: list[str], *, ticker_
                    "; unbekannte Art – wird nie automatisch gebucht, nach Prüfung in der Oberfläche ablehnen und quittieren"
                    if m.art == "sonstige" else ""))
         journal.ereignis("kapitalmassnahme", text)
-        meldungen.append(text)
+        meldungen.append(mld.hinweis(text))
         for p in m.posten:                                                # neue Conids nur als Vorschlag
             if p["conid"] and p["stueck"] > 0 and p["conid"] not in tabelle:
                 if journal.conid_vorschlag(p["conid"], symbol=p["symbol"], isin=p["isin"], waehrung=p["waehrung"],
                                            ticker_vorschlag=p["ticker"], beleg_id=m.beleg_id):
-                    meldungen.append(f"Neue Conid aus Beleg {m.beleg_id}: IBKR-Symbol {p['symbol']}, ISIN {p['isin'] or '–'} → Vorschlag "
-                                     f"Yahoo-Ticker {p['ticker']}; config/kontrakte.yaml bitte selbst ergänzen (nicht automatisch)")
+                    meldungen.append(mld.hinweis(f"Neue Conid aus Beleg {m.beleg_id}: IBKR-Symbol {p['symbol']}, ISIN {p['isin'] or '–'} → Vorschlag "
+                                                 f"Yahoo-Ticker {p['ticker']}; config/kontrakte.yaml bitte selbst ergänzen (nicht automatisch)"))
     return neu
 
 
@@ -398,8 +400,8 @@ def kurse_mit_massnahmen(kurse_laden, journal, meldungen: list[str]):
             k, d = selbst_bereinigen(k, m["r"], m["tag"])
             if d is not None and ticker not in gemeldet:
                 gemeldet.add(ticker)
-                meldungen.append(f"Kursreihe {ticker} selbst bereinigt ({NAMEN[m['art']]} {m['r']:g} am {pd.Timestamp(d):%d.%m.%Y}, "
-                                 f"Beleg {m['beleg_id']}; Yahoo noch nicht nachgezogen) – nur für diesen Lauf, Kurs-Cache unverändert")
+                meldungen.append(mld.hinweis(f"Kursreihe {ticker} selbst bereinigt ({NAMEN[m['art']]} {m['r']:g} am {pd.Timestamp(d):%d.%m.%Y}, "
+                                             f"Beleg {m['beleg_id']}; Yahoo noch nicht nachgezogen) – nur für diesen Lauf, Kurs-Cache unverändert"))
         return k
     laden.roh = kurse_laden
     return laden
@@ -564,7 +566,7 @@ def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx:
     for k in journal.massnahmen(f"buch=? AND art IN ({', '.join('?' * len(arten))}) AND status IN (?, ?)", (KONTO, *arten, *OFFEN)):
         if k["art"] in BESTAETIGUNG:                               # A3: erst nach Jakobs Bestätigung, im nächsten Tageslauf
             if k["status"] != "bestaetigt":
-                meldungen.append(f"{NAMEN[k['art']]} {k['beleg_id']}: wartet auf Bestätigung in der Oberfläche – Buch bleibt gestoppt")
+                meldungen.append(mld.hinweis(f"{NAMEN[k['art']]} {k['beleg_id']}: wartet auf Bestätigung in der Oberfläche – Buch bleibt gestoppt"))
                 continue
             bu = (_buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen, schlusskurse, _bargeld, vorwarnungen)
                   if k["art"] == "abspaltung" else _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldungen))
@@ -580,7 +582,7 @@ def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx:
 
         def nicht(text, titel=frozenset()):
             ergebnisse.append(Buchung(beleg, art, False, f"{kopf}: nicht gebucht – {text}", titel=set(titel)))
-            meldungen.append(ergebnisse[-1].text)
+            meldungen.append(mld.fehler(ergebnisse[-1].text))
 
         stueck_je: dict[str, float] = {}
         bar: dict[str, float] = {}
@@ -597,7 +599,7 @@ def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx:
         gehalten = {t for t in titel_beleg if any(vorher_je[b].get(t, 0) for b in buecher)}
         if not gehalten:
             journal.massnahme_status(beleg, KONTO, "ohne_buch")
-            meldungen.append(f"{kopf}: kein Buch hielt {', '.join(sorted(titel_beleg)) or '–'} vor dem Stichtag – nichts zu buchen")
+            meldungen.append(mld.info(f"{kopf}: kein Buch hielt {', '.join(sorted(titel_beleg)) or '–'} vor dem Stichtag – nichts zu buchen"))
             continue
         if len(gehalten) != 1:
             nicht(f"mehrere gehaltene Titel im Beleg ({', '.join(sorted(gehalten))})", titel_beleg)
@@ -713,7 +715,7 @@ def buchen(journal, buecher: list[str], positionen, meldungen: list[str], *, fx:
                     + (f", Spitze {f:+.4f} Stück nach größtem Rest, Barausgleich {bar_je.get(b, 0.0):+,.2f} {bar_w}" if abs(f) > 1e-9 else "")
                     + f", angeschafft {angeschafft or '–'}; Steuer {STEUER[art]}")
             ereignisse.append(("kapitalmassnahme_gebucht", text, b))
-            zeilen.append(text)
+            zeilen.append(mld.info(text))
 
         zustaende = {}
         for b in buecher:
@@ -776,12 +778,12 @@ def kennzahlen_pruefen(journal, buecher: list[str], kurse_roh, je_buch: dict, ta
                                 f"nicht – Verhältnis aus Flex-Beleg {m['beleg_id']} für die Aktienzahl übernehmen (Quelle: Flex); gilt erst "
                                 "nach Quittung in der Oberfläche")
                         journal.ereignis("flex_split_vorschlag", text)
-                        zeilen.append(text)
+                        zeilen.append(mld.hinweis(text))
                 if fe and fe.get("status") == "vorgeschlagen":
                     grund += "; Vorschlag „Quelle: Flex“ wartet auf Quittung in der Oberfläche"
             if ok:
                 neu_passend.append(m["beleg_id"])
-                zeilen.append(f"{t}: Kurs und Kennzahlen je Aktie passen zum Split {m['r']:g} ({grund})")
+                zeilen.append(mld.info(f"{t}: Kurs und Kennzahlen je Aktie passen zum Split {m['r']:g} ({grund})"))
                 continue
             for b in halter:
                 buchstopp.eintragen(je_buch, b, t, [m["beleg_id"]],
@@ -940,7 +942,7 @@ def _abschliessen(journal, k, alt: str, neu: str | None, r: float, vorher: dict[
                                 "('vorgeschlagen','freigegeben','gesendet','unbestaetigt','ausgefuehrt')", (alt, tag)).fetchall():
         if mutter_bleibt:                                          # Abspaltung (A4): die Mutter bleibt, Vorschläge bleiben
             if z["status"] in ("vorgeschlagen", "freigegeben", "gesendet", "unbestaetigt"):
-                meldungen.append(f"{kopf}: Vorschlag {z['id']} ({alt}, {z['status']}) stammt von vor der Abspaltung – Limit prüfen")
+                meldungen.append(mld.hinweis(f"{kopf}: Vorschlag {z['id']} ({alt}, {z['status']}) stammt von vor der Abspaltung – Limit prüfen"))
             continue
         if z["status"] == "ausgefuehrt":                           # Order über den Stichtag ausgeführt?
             spaet = journal.db.execute("SELECT COALESCE(SUM(stueck), 0) FROM ausfuehrungen WHERE order_ref=? AND substr(zeit, 1, 10) >= ?",
@@ -953,7 +955,7 @@ def _abschliessen(journal, k, alt: str, neu: str | None, r: float, vorher: dict[
                         + (f" statt {erwartet:g} nach Umrechnung – von IBKR nicht angepasst?" if erwartet is not None else " – Titel ging am Stichtag unter")
                         + " Bitte im Client Portal prüfen und quittieren")
                 else:
-                    meldungen.append(f"Order {z['id']} ({alt}) über den Stichtag von IBKR angepasst ausgeführt ({float(spaet):g} Stück)")
+                    meldungen.append(mld.info(f"Order {z['id']} ({alt}) über den Stichtag von IBKR angepasst ausgeführt ({float(spaet):g} Stück)"))
             continue
         if (neu != alt or not umrechnen) and z["status"] in ("vorgeschlagen", "freigegeben"):
             vorschlaege.append((z["id"], {"status": "ersetzt"}))
@@ -1009,7 +1011,7 @@ def _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
             p["ticker"] = tabelle[p["conid"]]
 
     def nicht(text):
-        meldungen.append(f"{kopf}: nicht gebucht – {text}")
+        meldungen.append(mld.fehler(f"{kopf}: nicht gebucht – {text}"))
         return Buchung(beleg, art, False, meldungen[-1], titel={p["ticker"] for p in roh if p["ticker"]})
 
     if not tag:
@@ -1025,7 +1027,7 @@ def _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
     gehalten = {t for t in stueck_je if stueck_je[t] < 0 and any(vorher_je[b].get(t, 0) for b in buecher)}
     if not gehalten:
         journal.massnahme_status(beleg, KONTO, "ohne_buch")
-        meldungen.append(f"{kopf}: kein Buch hielt den Titel vor dem Stichtag – nichts zu buchen")
+        meldungen.append(mld.info(f"{kopf}: kein Buch hielt den Titel vor dem Stichtag – nichts zu buchen"))
         return None
     if len(gehalten) != 1:
         return nicht(f"mehrere gehaltene Titel im Beleg ({', '.join(sorted(gehalten))})")
@@ -1137,7 +1139,7 @@ def _buchen_uebernahme(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
                 + (f", Spitze {f:+.4f} Stück nach größtem Rest, {POSTEN_ARTEN['spitzenausgleich']} {spitze_je[b]:+,.2f} {bar_w}" if b in spitze_je else "")
                 + (", Einstand ausgebucht (Verlust)" if art == "delisting" else "") + f"; Steuer {STEUER[art]}")
         ereignisse.append(("kapitalmassnahme_gebucht", text, b))
-        zeilen.append(text)
+        zeilen.append(mld.info(text))
     zustaende = {}
     for b in buecher:
         z = journal.zustand(b)
@@ -1309,7 +1311,7 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
             p["ticker"] = tabelle[p["conid"]]
 
     def nicht(text):
-        meldungen.append(f"{kopf}: nicht gebucht – {text}")
+        meldungen.append(mld.fehler(f"{kopf}: nicht gebucht – {text}"))
         return Buchung(beleg, art, False, meldungen[-1], titel={p["ticker"] for p in roh if p["ticker"]})
 
     if not tag:
@@ -1329,7 +1331,7 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
     vorher = {b: vorher_je[b].get(mutter, 0.0) for b in buecher if abs(vorher_je[b].get(mutter, 0.0)) > 1e-9}
     if not vorher:
         journal.massnahme_status(beleg, KONTO, "ohne_buch")
-        meldungen.append(f"{kopf}: kein Buch hielt {mutter} vor dem Stichtag – nichts zu buchen")
+        meldungen.append(mld.info(f"{kopf}: kein Buch hielt {mutter} vor dem Stichtag – nichts zu buchen"))
         return None
     if any(s < 0 or abs(s - round(s)) > 1e-9 for s in vorher.values()):
         return nicht(f"Bestand vor dem Stichtag nicht ganzzahlig positiv ({mutter})")
@@ -1464,10 +1466,10 @@ def _buchen_abspaltung(journal, k, buecher, ist, tabelle, fx, jetzt_text, meldun
                 + (f"; Barausgleich aus Flex-Bargeld {barbuchung['id']} vom {barbuchung['tag']} („{barbuchung['text'][:80]}“)" if barbuchung else "")
                 + f"; Steuer {STEUER[art]}; Wert der Tochter am {tag_kurs.date()}: {ganz * c_tochter:,.2f} {p_t.get('waehrung') or w_ein}")
         ereignisse.append(("kapitalmassnahme_gebucht", text, b))
-        zeilen.append(text)
+        zeilen.append(mld.info(text))
     if neu_konto and (not p_t.get("conid") or p_t.get("conid") not in tabelle):
-        zeilen.append(f"{kopf}: Tochter {tochter} (Conid {p_t.get('conid') or '?'}) steht noch nicht in config/kontrakte.yaml – Buch läuft "
-                      "weiter; ein Verkauf der Tochter bleibt gesperrt, bis Jakob die Conid übernommen hat")
+        zeilen.append(mld.hinweis(f"{kopf}: Tochter {tochter} (Conid {p_t.get('conid') or '?'}) steht noch nicht in config/kontrakte.yaml – Buch läuft "
+                                  "weiter; ein Verkauf der Tochter bleibt gesperrt, bis Jakob die Conid übernommen hat"))
     eintrag.update({"mutter": mutter, "tochter": tochter, "r": r, "kurstag": str(tag_kurs.date()), "c_mutter": c_mutter, "c_tochter": c_tochter,
                     "anteil_tochter": anteil, "ex_quelle": ex_quelle, "gebucht": jetzt_text, **({"barbuchung": barbuchung["id"]} if barbuchung else {})})
     zustand_abs[beleg] = eintrag

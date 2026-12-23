@@ -35,6 +35,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 
+from tradingbot import meldung as mld
+
 KONTO_MUSTER = (re.compile(r"\bDU[A-Z]?\d\w*…?"), re.compile(r"\bU\d{5,}\b"))   # Paper „DU…“/„DUR3…“, Live „U1234567“
 GEHEIME_VARIABLEN = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "HEALTHCHECKS_PING_URL", "FLEX_TOKEN", "FLEX_QUERY_ID",
                      "TIINGO_API_KEY", "FRED_API_KEY", "SEC_USER_AGENT")
@@ -292,16 +294,17 @@ class Melder:
 
     def melden(self, text: str) -> str:
         if not self.kanaele:
-            return "Benachrichtigung: kein Kanal eingerichtet (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID in .env)"
+            return mld.hinweis("Benachrichtigung: kein Kanal eingerichtet (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID in .env)")
         text = bereinigen(text)
-        ergebnis = []
+        ergebnis, art = [], mld.info
         for k in self.kanaele:
             try:
                 k.senden(text)
                 ergebnis.append(f"{type(k).__name__} gesendet")
             except Exception as f:  # noqa: BLE001 – Benachrichtigung bricht nie den Lauf ab; keine Wiederholung
                 ergebnis.append(f"{type(k).__name__} {versandfehler(f)}")
-        return "Benachrichtigung: " + ", ".join(ergebnis)
+                art = mld.fehler
+        return art("Benachrichtigung: " + ", ".join(ergebnis))
 
     def lebenszeichen(self, fehler: bool = False, *, nur_protokoll: bool = False) -> str:
         """Ping an Healthchecks.io (ohne Inhalt); `fehler` meldet den Lauf als fehlgeschlagen (…/fail).
@@ -310,15 +313,15 @@ class Melder:
         Testping am Abend keinen ausgefallenen Tageslauf überdeckt.
         """
         if not self.lebenszeichen_url:
-            return "Lebenszeichen: nicht eingerichtet (HEALTHCHECKS_PING_URL in .env)"
+            return mld.hinweis("Lebenszeichen: nicht eingerichtet (HEALTHCHECKS_PING_URL in .env)")
         url = self.lebenszeichen_url.rstrip("/") + ("/fail" if fehler else "/log" if nur_protokoll else "")
         try:
             with self.oeffnen(urllib.request.Request(url, data=b"", method="POST"), timeout=self.zeitlimit):
                 pass
             zusatz = " (Fehler)" if fehler else " (nur Protokoll)" if nur_protokoll else ""
-            return "Lebenszeichen an Healthchecks gesendet" + zusatz
+            return mld.info("Lebenszeichen an Healthchecks gesendet" + zusatz)
         except Exception as f:  # noqa: BLE001
-            return f"Lebenszeichen{' (Fehler)' if fehler else ''} {versandfehler(f)}"
+            return mld.fehler(f"Lebenszeichen{' (Fehler)' if fehler else ''} {versandfehler(f)}")
 
 
 def melder_aus_env(betrieb: dict, umgebung: dict | None = None) -> Melder:
@@ -367,7 +370,7 @@ def nach_tageslauf(erg, journal, betrieb: dict, melder: Melder) -> list[str]:
         text = kurzfassung(erg, journal, betrieb, eurobetraege=melder.eurobetraege, seit=vorheriger_lauf(journal, erg.jetzt))
         zeilen = [melder.melden(text)]
     except Exception as f:  # noqa: BLE001
-        zeilen = [f"Benachrichtigung: Kurzfassung nicht erstellt ({type(f).__name__})"]
+        zeilen = [mld.fehler(f"Benachrichtigung: Kurzfassung nicht erstellt ({type(f).__name__})")]
     sofort = getattr(erg, "sofort", None) or []
     if sofort:                                       # A1: Buchstopp, Stop gerissen im gestoppten Buch, Aufhebung
         zeilen.append(melder.melden("⛔ Sofortmeldung\n" + "\n".join(sofort[:15])))

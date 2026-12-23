@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.daten.fehlerschwelle import Fehlerschwelle
 from tradingbot.daten.index_nachbau import aktien_splitbereinigt
 from tradingbot.daten.kurse import lade_kurse
@@ -137,7 +138,7 @@ def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list
     if aktualisieren:
         symbole = sorted({status.loc[nr, "symbol"] for nr in aktiv.index if nr in status.index and bool(status.loc[nr, "gueltig"])
                           and status.loc[nr, "quelle"] == "yfinance"})
-        meldungen += [f"Kurs nicht aktualisiert: {m}" for m in kurse_aktualisieren(symbole, tag.date())]
+        meldungen += [mld.hinweis(f"Kurs nicht aktualisiert: {m}") for m in kurse_aktualisieren(symbole, tag.date())]
     daten = lade_firmendaten(universum, status, lade_sic_historien(universum), mitglied_ab=tag, bis=tag)
     cache = sec_cache()                          # SEC-Tabellen: im Betrieb der eigene SEC-Cache (23.11.2026)
     mitglieder = mitglieder_am(daten.relevant, tag)
@@ -190,8 +191,8 @@ def bewertung_am(tag, *, aktualisieren: bool = True, splits_flex: dict[str, list
                                       max_alter_monate=max_alter, automatisch_einordnen=True)
             mw = mk["marktwert"] if mw_korrektur else mw_alt
             for u in mk["ungeklaert"]:
-                meldungen.append(f"Marktwert mit ungeklärter Kapitalmaßnahme: {symbol_je_firma.get(firma) or firma} {u['datum']} "
-                                 f"Faktor {u['faktor_kursreihe']:g} ({u['art']}), Kursfaktor bleibt")
+                meldungen.append(mld.hinweis(f"Marktwert mit ungeklärter Kapitalmaßnahme: {symbol_je_firma.get(firma) or firma} {u['datum']} "
+                                             f"Faktor {u['faktor_kursreihe']:g} ({u['art']}), Kursfaktor bleibt"))
             industrie = industrie_von <= sic <= industrie_bis
             # EQ_OFFER: beide Wege immer rechnen (Anzeige, Prüfung), angewendet erst ab dem Stichtag der Korrektur
             # Weg B mit Π s_e statt Π f_e (Befund 13, Jakob 16.11.2026): dieselben Ereignisse wie beim Marktwert

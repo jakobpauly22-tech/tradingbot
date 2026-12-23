@@ -2288,12 +2288,26 @@ erzeugen lassen. Code `betrieb/datensicherung.py`, Werkzeug `tools/datensicherun
 ## Protokolldatei je Lauf (Jakob 23.12.2026)
 
 Für die Abendprüfung durch die Beratung. Nur Anzeige: Vorschläge, Risk-Manager, Freigabe und Senden sind unverändert.
-Code: `betrieb/laufprotokoll.py` (Inhalt), `betrieb/protokolldatei.py` (Schreiben, Geheimnisse), `betrieb/zwischenablage.py`.
+Code: `betrieb/laufprotokoll.py` (Inhalt), `betrieb/laufvergleich.py` (Vergleich, Bücher, Datenstand), `tradingbot/meldung.py`
+(Art der Meldung), `betrieb/protokolldatei.py` (Schreiben, Geheimnisse), `betrieb/zwischenablage.py`.
 Plan und spätere Schritte: `docs/OBERFLAECHE.md`.
 
 - **Ablage:** `daten/betrieb/protokolle/JJJJ-MM-TT_HHMMSS.txt`, Proben unter `daten/betrieb/probe/protokolle/`. Daneben liegt
-  unter `stand/` je Lauf ein Vergleichsstand (JSON) für „seit dem letzten Lauf“. Die alten `bericht_*.txt` bleiben liegen,
+  unter `stand/` je Lauf ein Vergleichsstand (JSON) für „seit dem letzten Lauf“, unter `stand/einstellungen/` jeder Wortlaut
+  der Dateien in `config/` einmal. Die alten `bericht_*.txt` bleiben liegen,
   neue entstehen nicht mehr.
+- **Aufbau (Schritt 2):** Kopf, Zusammenfassung, Aktionen, Orderstatus, geänderte Einstellungen, Bücher, Datenstand, danach
+  der vollständige bisherige Bericht.
+- **Zusammenfassung:** Fehler, neue Hinweise und „Unklar“ oben, unveränderte Hinweise darunter. Die Art (Fehler, Hinweis,
+  Info) wird dort festgelegt, wo die Meldung entsteht (`mld.fehler(…)`, `mld.hinweis(…)`, `mld.info(…)`). Texte ohne Art
+  zählen als „unklar“, nie als in Ordnung; das betrifft noch die Meldungen beim Senden (Umstellung mit Schritt 3). „Neu“
+  heißt: Der Wortlaut stand nicht im letzten Lauf. Ändert sich eine Zahl oder ein Datum darin, gilt der Hinweis als neu.
+- **Vergleich:** immer mit dem letzten abgelegten Stand, der Lauf steht dabei. Eine Probe auf der Journalkopie vergleicht
+  mit dem letzten echten Lauf, solange es keinen gibt, mit der letzten Probe. Ohne Stand: „erster Lauf mit Vergleich“.
+- **Bücher:** Kasse je Währung, Positionen mit Kurs und Kursdatum, Einstand, Stop und Abstand, Summe gegen Buchwert. Die
+  Änderung gilt seit dem letzten Lauf mit Buchwert, aufgeteilt in Kurs, Handel (Ausführungspreis gegen Schluss), Gebühren,
+  Dividenden und Währung (Formel in `laufvergleich.aenderung`). Nicht Trennbares steht als Rest mit Grund da, z. B. bei
+  Kapitalmaßnahmen. Fehlt ein Schluss, steht der letzte bekannte Kurs mit Datum da, bewertet wird er nicht.
 - **Zeitpunkte:** beim Start („läuft noch“), nach der Berechnung (vor und nach Telegram), nach jeder Aktion im Fenster,
   direkt vor und nach dem Senden, beim Schließen.
 - **Abbruch:** Die Meldungen bis dahin und die Fundstelle stehen in der Datei. Blieb der letzte Lauf ohne Abschluss, meldet

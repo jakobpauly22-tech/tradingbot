@@ -34,6 +34,7 @@ from datetime import date, time, timedelta
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb.kalender import boerse_von, ist_handelstag
 
 QUELLE_FLEX = "IBKR Flex-Abfrage"
@@ -449,7 +450,7 @@ def nachtragen(journal, buecher: list[str], k: Klaerung, positionen, fx, *, kost
     for z, text in k.verfallen_flex:
         journal.status_setzen(z["id"], "verfallen")
         journal.ereignis("verfallen", f"Order {z['id']} {text} (Befund 17)", z["buch"])
-        k.gebucht.append(f"Nachtrag: {text}")
+        k.gebucht.append(mld.info(f"Nachtrag: {text}"))
     for r, (ausf, quelle) in belege.items():
         zeilen: list[str] = []
         einlesen(journal, _Liste(ausf), fx, kosten=kosten, protokoll=zeilen, eroeffnung=eroeffnung)
@@ -458,8 +459,8 @@ def nachtragen(journal, buecher: list[str], k: Klaerung, positionen, fx, *, kost
         buch = r.split(":")[0]
         text = f"Nachtrag {r} (Ausführung außerhalb des API-Zeitfensters), Quelle: {quelle}"
         journal.ereignis("nachtrag", text + (" | " + " | ".join(zeilen) if zeilen else ""), buch)
-        k.gebucht.append(text)
-        k.gebucht += [f"  {x}" for x in zeilen]
+        k.gebucht.append(mld.info(text))
+        k.gebucht += [mld.info(f"  {x}") for x in zeilen]
     return k
 
 
@@ -480,7 +481,7 @@ def angenommene_abgleichen(journal, flex, fx, *, kosten, eroeffnung=None) -> tup
     try:
         zeilen, quelle = flex()
     except Exception as f:  # noqa: BLE001
-        return [f"Abgleich angenommener Gebühren: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}), bleibt angenommen"], []
+        return [mld.fehler(f"Abgleich angenommener Gebühren: Flex-Abfrage fehlgeschlagen ({flex_fehlertext(f)}), bleibt angenommen")], []
     refs = {z["order_ref"] for z in zeilen_j}
     flex_je_ref: dict[str, list[dict]] = {}
     for a in flex_ausfuehrungen(zeilen, refs, _ticker_je_conid()):
@@ -489,7 +490,7 @@ def angenommene_abgleichen(journal, flex, fx, *, kosten, eroeffnung=None) -> tup
         alt = [z for z in zeilen_j if z["order_ref"] == r]
         neu = flex_je_ref.get(r)
         if not neu:
-            meldungen.append(f"Abgleich angenommener Gebühren: {r} nicht in der Flex-Abfrage ({quelle}) – bleibt angenommen")
+            meldungen.append(mld.hinweis(f"Abgleich angenommener Gebühren: {r} nicht in der Flex-Abfrage ({quelle}) – bleibt angenommen"))
             continue
         s_alt, s_neu = sum(z["stueck"] for z in alt), sum(a["stueck"] for a in neu)
         if abs(s_alt - s_neu) > 1e-9:
@@ -504,5 +505,5 @@ def angenommene_abgleichen(journal, flex, fx, *, kosten, eroeffnung=None) -> tup
         text_neu = "; ".join(f"{a['stueck']:g} × {a['preis']:.4f}, Gebühr {a['gebuehr']:.2f} {a['gebuehr_waehrung']}" for a in neu)
         text = f"Abgleich {r} mit {quelle}: vorher {text_alt} → jetzt {text_neu}"
         journal.ereignis("nachtrag_abgleich", text, r.split(":")[0])
-        meldungen.append(text)
+        meldungen.append(mld.info(text))
     return meldungen, stopp

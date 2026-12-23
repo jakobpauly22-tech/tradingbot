@@ -13,6 +13,8 @@ import importlib.util
 from datetime import date
 from pathlib import Path
 
+from tradingbot import meldung as mld
+
 
 def _pruefer(wurzel: Path):
     spec = importlib.util.spec_from_file_location("pruefe_bot_anhang_betrieb", wurzel / "tools" / "pruefe_bot_anhang.py")
@@ -29,7 +31,7 @@ def briefing_zeilen(heute: date, konfig: dict, ablage: Path, *, wurzel: Path | N
     quittiert = {str(e["datei"]) for e in konfig.get("quittiert") or []}
     dateien = sorted(Path(ablage).glob("*.json")) if Path(ablage).is_dir() else []
     if not dateien:
-        return ["Briefing-Archiv: keine Datei in daten/briefings"]
+        return [mld.hinweis("Briefing-Archiv: keine Datei in daten/briefings")]
     pruefer = _pruefer(wurzel or PROJEKT_WURZEL)
     zeilen = []
     tage = []
@@ -42,9 +44,9 @@ def briefing_zeilen(heute: date, konfig: dict, ablage: Path, *, wurzel: Path | N
         neueste = max(tage)
         alter = (heute - neueste).days
         if alter > grenze:
-            zeilen.append(f"Briefing-Archiv: neuestes Briefing vom {neueste:%d.%m.%Y} ist {alter} Tage alt (Grenze {grenze} Tage)")
+            zeilen.append(mld.hinweis(f"Briefing-Archiv: neuestes Briefing vom {neueste:%d.%m.%Y} ist {alter} Tage alt (Grenze {grenze} Tage)"))
     else:
-        zeilen.append("Briefing-Archiv: keine Datei mit Datum im Namen in daten/briefings")
+        zeilen.append(mld.hinweis("Briefing-Archiv: keine Datei mit Datum im Namen in daten/briefings"))
     for pfad in dateien:
         if pfad.name in quittiert:
             continue
@@ -53,5 +55,5 @@ def briefing_zeilen(heute: date, konfig: dict, ablage: Path, *, wurzel: Path | N
         except Exception:  # noqa: BLE001 – Meldung, nie Stopp
             status = "ungültig"
         if status == "ungültig":
-            zeilen.append(f"Briefing-Archiv: {pfad.name} ungültig")
+            zeilen.append(mld.hinweis(f"Briefing-Archiv: {pfad.name} ungültig"))
     return zeilen

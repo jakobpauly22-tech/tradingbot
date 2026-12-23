@@ -26,6 +26,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+from tradingbot import meldung as mld
 from tradingbot.daten.abruf import DatenFehler
 
 log = logging.getLogger(__name__)
@@ -346,8 +347,8 @@ def betriebskorrekturen_anwenden(intervalle: pd.DataFrame, korrekturen: list[dic
         if maske.sum() > 1:
             raise ValueError(f"Betriebskorrektur beenden {k['ticker']}/{k['name']}: {int(maske.sum())} Treffer statt 1")
         if maske.sum() == 0:
-            meldungen.append(f"Betriebskorrektur {k['ticker']} ({k['name']}) greift nicht mehr – Wikipedia prüfen, Eintrag ggf. "
-                             "entfernen (config/universum_korrekturen.yaml, betrieb_korrekturen)")
+            meldungen.append(mld.hinweis(f"Betriebskorrektur {k['ticker']} ({k['name']}) greift nicht mehr – Wikipedia prüfen, Eintrag ggf. "
+                                         "entfernen (config/universum_korrekturen.yaml, betrieb_korrekturen)"))
             continue
         t.loc[maske, ["bis", "hinweis"]] = [pd.Timestamp(str(k["bis"])), f"Betriebskorrektur: {k['quelle']}"]
     return t, meldungen

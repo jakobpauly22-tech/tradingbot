@@ -27,13 +27,16 @@ Jeder Lauf schreibt sein Protokoll nach daten/betrieb/protokolle/, eine Probe na
 """
 import argparse
 import logging
+import os
 import sys
 import traceback
 from datetime import date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
+from tradingbot import meldung as mld
 from tradingbot.backtest.tresor import betriebsmodus
 from tradingbot.betrieb import benachrichtigung
 from tradingbot.betrieb.journal import Journal, konto_kurz
@@ -52,10 +55,10 @@ def broker_oder_none(meldungen: list[str], nur_lesen: bool = False):
     try:
         b = IbkrBroker(lade_konfiguration("betrieb"), PROJEKT_WURZEL, nur_lesen=nur_lesen, client_id=94 if nur_lesen else None)
         b.verbinden()
-        meldungen.append(f"Gateway verbunden, Konto {konto_kurz(b.konto_id())} (Paper: {b.konto_id().startswith('DU')})")
+        meldungen.append(mld.ok(f"Gateway verbunden, Konto {konto_kurz(b.konto_id())} (Paper: {b.konto_id().startswith('DU')})"))
         return b
     except Exception as f:  # noqa: BLE001
-        meldungen.append(f"Gateway nicht verbunden ({type(f).__name__}) – Vorschläge aus dem Journal, Abgleich vor dem Senden")
+        meldungen.append(mld.fehler(f"Gateway nicht verbunden ({type(f).__name__}) – Vorschläge aus dem Journal, Abgleich vor dem Senden"))
         return None
 
 
@@ -98,20 +101,24 @@ def senden_melden(journal, ids, start: datetime, meldungen: list[str], betrieb: 
 def protokoll_beginnen(probe: bool, kopie: bool, betrieb: dict) -> tuple[Laufprotokoll, list[str]]:
     """Protokolldatei des Laufs anlegen („läuft noch“); dazu die Meldung, wenn der letzte Lauf ohne Abschluss blieb.
     Wirft nie: Ohne Ordner oder .env läuft der Tageslauf weiter, das Problem steht in den Meldungen."""
-    ordner, muster, problem = None, [], None
+    ordner, muster, problem, vergleich, daten = None, [], None, [], None
     try:
         from tradingbot.betrieb.protokolldatei import muster_aus_env
 
         muster = muster_aus_env(PROJEKT_WURZEL / ".env")   # ohne Muster keine Datei: lieber kein Protokoll als ein Schlüssel darin
         with betriebsmodus("Protokoll des Laufs"):
             ordner = betriebspfad("probe/protokolle" if probe else "protokolle")
+            vergleich = [betriebspfad("protokolle")] if kopie else []      # Kopie des echten Journals: gegen den letzten echten Lauf
+            daten = betriebspfad("journal.sqlite").parent
     except Exception as f:  # noqa: BLE001
         problem = f"Protokoll dieses Laufs wird nicht gespeichert ({type(f).__name__})"
     lauf = "PROBE auf einer Kopie des Journals, sendet nie" if kopie else "PROBE, sendet nie" if probe else "echter Lauf, Paper-Konto"
-    lp = Laufprotokoll(ordner, betrieb=betrieb, lauf=lauf, muster=muster, git=programmstand(), problem=problem)
+    ziel = os.environ.get("JOURNAL_BACKUP_DIR", "").strip()
+    lp = Laufprotokoll(ordner, betrieb=betrieb, lauf=lauf, muster=muster, git=programmstand(), problem=problem, vergleich=vergleich,
+                       betriebsordner=daten, sicherungsziel=Path(ziel) if ziel else None)
     offen = lp.vorlauf_meldung()
     lp.beginnen()
-    return lp, [offen] if offen else []
+    return lp, [mld.fehler(offen)] if offen else []
 
 
 def rechnen(probe: bool, kopie: bool = False, schnappschuss_simulieren: bool = False, quartalsende_simulieren=None, lp=None):
@@ -131,23 +138,23 @@ def _rechnen(probe: bool, kopie: bool, schnappschuss_simulieren: bool, quartalse
             ziel = betriebspfad(f"probe/kopie_{datetime.now():%Y-%m-%d_%H%M%S}.sqlite")
             ziel.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(betriebspfad("journal.sqlite"), ziel)
-            meldungen.append(f"Probelauf auf Kopie des echten Journals ({ziel.name}); Gateway nur lesend, nichts gesendet")
+            meldungen.append(mld.info(f"Probelauf auf Kopie des echten Journals ({ziel.name}); Gateway nur lesend, nichts gesendet"))
             journal = Journal(ziel)
         else:
             journal = Journal(betriebspfad("probe/journal.sqlite" if probe else "journal.sqlite"))
         # eigener Kurs-Cache des Betriebs (Befund 5): einmalige Übernahme, auch im Probelauf (Jakob 17.11.2026)
         from tradingbot.betrieb import kurscache
-        meldungen.append(kurscache.protokollzeile(kurscache.sicherstellen()))
+        meldungen.append(mld.info(kurscache.protokollzeile(kurscache.sicherstellen())))
         # eigener SEC-Cache des Betriebs (SEC-Aktualisierung Schritt 1, Jakob 23.11.2026): einmalige Übernahme, auch in der Probe
         from tradingbot.betrieb import seccache
-        meldungen.append(seccache.protokollzeile(seccache.sicherstellen()))
+        meldungen.append(mld.info(seccache.protokollzeile(seccache.sicherstellen())))
         broker = broker_oder_none(meldungen, nur_lesen=probe or kopie)
         erg.jetzt = datetime.now(BERLIN)
         erg = tageslauf(erg.jetzt, journal, broker=broker, sichern=not probe, erg=erg,
                         prognose_schnappschuss="simulieren" if schnappschuss_simulieren else "auto",
                         quartalsreview=quartalsende_simulieren or "auto")
         gateway = getattr(broker, "gateway_meldungen", [])
-        erg.meldungen = meldungen + erg.meldungen + [f"(kein Abbruch) {m}" for m in gateway]
+        erg.meldungen = meldungen + erg.meldungen + [mld.hinweis(f"(kein Abbruch) {m}") for m in gateway]
         return erg, journal, broker
 
 
@@ -175,7 +182,7 @@ def _ohne_fenster(probe: bool, kopie: bool = False, schnappschuss_simulieren: bo
     lp.berechnet(erg, journal)
     if broker:
         broker.trennen()
-        lp.aktion(["Verbindung zum Gateway getrennt"])
+        lp.aktion([mld.info("Verbindung zum Gateway getrennt")])
     lp.schliessen()
     journal.schliessen()
     print(lp.text())
@@ -251,7 +258,7 @@ def _fenster_neu(tk, messagebox, betrieb, wurzel, probe, kopie, hinweise) -> int
     if zustand["broker"]:
         try:
             zustand["broker"].trennen()
-            lp.aktion(["Verbindung zum Gateway getrennt"])
+            lp.aktion([mld.info("Verbindung zum Gateway getrennt")])
         except Exception:  # noqa: BLE001
             pass
     journal.schliessen()

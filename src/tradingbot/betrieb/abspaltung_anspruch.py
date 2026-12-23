@@ -30,6 +30,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
+from tradingbot import meldung as mld
 from tradingbot.betrieb.abspaltung_vorwarnung import AUFBEWAHREN_TAGE, FLEX_FENSTER_TAGE, abgesagt, ex_tag
 
 ZAHLWORT = {"one": 1.0, "a": 1.0, "an": 1.0, "two": 2.0, "three": 3.0, "four": 4.0, "five": 5.0, "six": 6.0, "seven": 7.0,
@@ -158,8 +159,8 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
                 continue
             r_flex = km.abspaltung_verhaeltnis(k["beschreibung"])
             if r_flex is not None and a["verhaeltnis"] and abs(r_flex - a["verhaeltnis"]["wert"]) > 1e-6 * max(1.0, r_flex):
-                meldungen.append(f"{b}: Abspaltung {mutter} laut Flex {k['beleg_id']} im Verhältnis {r_flex:.6g}, Vorwarnung "
-                                 f"{a['verhaeltnis']['wert']:.6g} – die Flex-Buchung gilt, vorläufiger Anspruch beendet")
+                meldungen.append(mld.hinweis(f"{b}: Abspaltung {mutter} laut Flex {k['beleg_id']} im Verhältnis {r_flex:.6g}, Vorwarnung "
+                                             f"{a['verhaeltnis']['wert']:.6g} – die Flex-Buchung gilt, vorläufiger Anspruch beendet"))
         if not offen:
             continue
         kopf = f"Abspaltung {mutter} (Ex-Tag {ex:%d.%m.%Y}, {ex_quelle})"
@@ -172,8 +173,8 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
                 grund.append(at.einheit_text(v, a["kurs_einheit"]))
             if len(a["symbole"]) != 1:
                 grund.append("Tochtersymbol " + ("nicht lesbar" if not a["symbole"] else f"uneinheitlich {sorted(a['symbole'])}"))
-            meldungen.append(f"{kopf}: kein vorläufiger Anspruch ({', '.join(grund)}); Buchwert {', '.join(b for b, _ in offen)} "
-                             "zeigt bis zur Flex-Buchung einen Scheinverlust")
+            meldungen.append(mld.hinweis(f"{kopf}: kein vorläufiger Anspruch ({', '.join(grund)}); Buchwert {', '.join(b for b, _ in offen)} "
+                                         "zeigt bis zur Flex-Buchung einen Scheinverlust"))
             continue
         r, tochter = v["wert"], next(iter(a["symbole"]))
         waehrung = "USD"
@@ -184,12 +185,12 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
         except Exception:  # noqa: BLE001
             k_t = pd.Series(dtype=float)
         if waehrung != "USD":
-            meldungen.append(f"{kopf}: kein vorläufiger Anspruch (Kurs von {tochter} in {waehrung} statt USD); Buchwert "
-                             f"{', '.join(b for b, _ in offen)} zeigt bis zur Flex-Buchung einen Scheinverlust")
+            meldungen.append(mld.hinweis(f"{kopf}: kein vorläufiger Anspruch (Kurs von {tochter} in {waehrung} statt USD); Buchwert "
+                                         f"{', '.join(b for b, _ in offen)} zeigt bis zur Flex-Buchung einen Scheinverlust"))
             continue
         if k_t.empty:
-            meldungen.append(f"{kopf}: kein vorläufiger Anspruch (kein Schlusskurs von {tochter} ab dem Ex-Tag); Buchwert "
-                             f"{', '.join(b for b, _ in offen)} zeigt bis zur Flex-Buchung einen Scheinverlust")
+            meldungen.append(mld.hinweis(f"{kopf}: kein vorläufiger Anspruch (kein Schlusskurs von {tochter} ab dem Ex-Tag); Buchwert "
+                                         f"{', '.join(b for b, _ in offen)} zeigt bis zur Flex-Buchung einen Scheinverlust"))
             continue
         kurs, kurstag = float(k_t.iloc[-1]), k_t.index[-1].date()
         for b, s in offen:
@@ -200,7 +201,7 @@ def ansprueche(journal, buecher: list[str], stand: dict | None, tag, bewertungst
             journal.db.execute(f"INSERT OR REPLACE INTO {TABELLE} VALUES (?,?,?,?,?,?,?,?,?,?)",
                                (b, tag_s, mutter, tochter, r, stueck, kurs, "USD", wert, quelle))
             nach_frist = " – noch kein Flex-Beleg" if (pd.Timestamp(tag).date() - ex).days > 7 else ""
-            meldungen.append(f"{b}: vorläufiger Anspruch {kopf}: {s:g} × {r:.6g} = {stueck:.4f} {tochter} × {kurs:.2f} USD = "
-                             f"{wert:,.2f} € im Buchwert (vorläufig, bis zur Flex-Buchung){nach_frist}")
+            meldungen.append(mld.hinweis(f"{b}: vorläufiger Anspruch {kopf}: {s:g} × {r:.6g} = {stueck:.4f} {tochter} × {kurs:.2f} USD = "
+                                         f"{wert:,.2f} € im Buchwert (vorläufig, bis zur Flex-Buchung){nach_frist}"))
     journal.db.commit()
     return werte, meldungen
