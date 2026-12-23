@@ -8,6 +8,7 @@ Arten: `start` (einmal), `datei` (eine je Datei und Fassung, auch ungültige), `
 - `eingang_utc` ist die eigene Uhr nach dem Lesen, nie das `erstellt_um` aus der Datei.
 - `wertung`: `ja` nur für die erste gültige Fassung ab `gewertet_ab`, höchstens einen Kalendertag nach dem Datum eingegangen; sonst
   `probe`, `fassung` oder `verspätet`. Auswertungen lesen nur über `gewertete`.
+- Ab Format 1.2 tragen `datei` und `meldung` zusätzlich `schema_version`; fehlt das Feld, ist es 1.1 (oder die Datei ungültig). Zeilen zu 1.1 bleiben, wie sie waren.
 """
 from __future__ import annotations
 
@@ -193,6 +194,8 @@ def mitschreiben(quelle: Path, ordner: Path, *, mitschrift_ab: date, gewertet_ab
         w = wertung(tag, eingang, fassung, gewertet_ab, probe) if gueltig else "ungültig"
         kopf = {"datum": tag.isoformat(), "datei": name, "datei_sha256": summe, "erstellt_um": d.get("erstellt_um"), "fassung": fassung, "wertung": w}
         herkunft = {"modell": d.get("modell") or UNBEKANNT, "prompt_version": d.get("prompt_version") or UNBEKANNT}
+        if gueltig and d.get("schema_version") != "1.1":
+            herkunft["schema_version"] = d["schema_version"]
         meldungen = d.get("nachrichten", [])
         anhaengen("datei", {**kopf, "status": status, "gruende": gruende, "anzahl": len(meldungen), **herkunft})
         for m in meldungen:

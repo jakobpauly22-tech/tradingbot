@@ -151,7 +151,7 @@ Der Test rechnet genauso. Sonst zeigt er Gewinne, die Jakob nicht erreichen kann
 - Es füllt nur feste Felder: Firma, Art, Richtung, Stärke, Wirkungsdauer. Keine Kursprognose, keine Empfehlung.
 - **Alte Texte bewertet es nicht.** Es kann die spätere Entwicklung aus seinem Training kennen. Ob und wie stark das Ergebnisse verzerrt, wird in der Forschung diskutiert [8, 9]; vorwärts gesammelte
   Einschätzungen haben das Problem nicht.
-- `modell` und `prompt_version` bleiben „unbekannt“, bis die Export-Aufgabe sie liefert. Bekannte Wechsel stehen mit Datum in einer Liste.
+- `modell` und `prompt_version` bleiben „unbekannt“, bis die Export-Aufgabe sie liefert (Format 1.2, siehe 2.11). Bekannte Wechsel stehen mit Datum in einer Liste.
 - Texte aus Newslettern sind Daten, nie Anweisungen.
 
 ### 2.9 Newsletter mitschreiben (gebaut 23.12.2026)
@@ -193,6 +193,48 @@ Der Test rechnet genauso. Sonst zeigt er Gewinne, die Jakob nicht erreichen kann
 | Januar bis Februar 2027 | Hinweise und Warnungen: Achtung-Liste im Tageslauf, „Was dagegen spricht“ im Vorschlag, Umschichtung. Eigene Freigabe, weil das den Tageslauf ändert |
 | später | Kaufsperren im Risk-Manager, jede mit eigener Freigabe |
 | ab Version 3 | Nachrichten als Merkmal der Prognose. Version 2 bleibt geschlossen |
+
+### 2.11 Briefing-Datei im Format 1.2 (Freigabe Jakob 23.12.2026)
+
+**Zweck:** Ereignis, Firma und Neuigkeit stehen in eigenen Feldern. Bisher mussten sie aus dem Text erraten werden. Die Angaben zählen nicht für Score, Auswahl, Risk-Manager oder Orders.
+
+**Stand:** Prüfung, Übernahme, Mitschrift und Anzeige nehmen 1.1 und 1.2 nebeneinander an. Die Export-Aufgabe liefert noch 1.1, Jakob stellt sie danach um. Dateien mit 1.1 bleiben gültig und
+werden nie umgeschrieben. Eine unbekannte Version ist ungültig. Gültiges Beispiel mit erfundenen Meldungen: `tests/beispiele/briefing_1_2/2027-01-04.json`.
+
+**Neu oben in der Datei**, beide Pflicht:
+
+| Feld | Inhalt |
+| --- | --- |
+| `modell` | Name des Modells, das die Datei geschrieben hat |
+| `prompt_version` | Kennung der Anweisung, wechselt bei jeder Änderung |
+
+**Neu je Meldung.** Jedes Feld muss vorhanden sein, `null` ist nur erlaubt, wo es dasteht:
+
+| Feld | Werte |
+| --- | --- |
+| `art` | Ereignis, Kursbewegung, Meinung |
+| `firma` | Name oder `null` |
+| `boerse` | US, DE, UK, FR, CH, NL, IT, ES, JP, HK, CN, KR, TW, IN, CA, AU, Andere oder `null` |
+| `neuheit` | neu, Fortsetzung |
+| `zuerst_block` | Block-ID (`JJJJ-MM-TT_HHMM`), in der das konkrete Ereignis zuerst stand |
+| `ueberraschung` | besser, schlechter, wie erwartet oder `null` |
+| `erwartung` | kurzer Text wie „erwartet X, gemeldet Y“, höchstens 120 Zeichen, oder `null` |
+| `ereignistyp` (erweitert) | Earnings, Prognoseänderung, M&A, Analystenurteil, Rating, Führung, Rechtsstreit, Kapitalmaßnahme, Produkt, Zinsentscheid, Konjunkturdaten, Regulierung, Politik, Rohstoffe, Sonstiges |
+
+**Regeln.** Ein Verstoß macht die ganze Datei ungültig:
+- Ist `ticker` gesetzt, sind `firma` und `boerse` Pflicht. Ist `firma` `null`, sind auch `ticker` und `boerse` `null`. Eine Firma ohne Ticker ist erlaubt.
+- Bei „neu“ steht `zuerst_block` in `bloecke`. Bei „Fortsetzung“ liegt er an einem der sieben Tage vor `datum`.
+- `ueberraschung` und `erwartung` sind entweder beide gesetzt oder beide `null`.
+- Alle übrigen Regeln aus 1.1 gelten weiter (`docs/BOT_ANHANG.md`).
+
+**Wirkung:**
+- **Übernahme:** unverändert, auch doppelte Schlüssel werden wie bisher eindeutig gemacht.
+- **Mitschrift:** `modell` und `prompt_version` kommen aus der Datei. Zeilen zu 1.2 tragen zusätzlich `schema_version`; fehlt das Feld bei einer gültigen Datei, ist sie 1.1.
+- **Anzeige:** Bei 1.2 fallen Kursbewegungen weg, auch bei ETFs. Bei Firmen muss zusätzlich `boerse` US sein, weil alle Einzelaktien des Bots dort notiert sind. Die Prüfung über den Namen bleibt.
+
+**Ab 04.01.2027 bleibt das Format unverändert.** Jede Änderung an Format, Modell oder Prompt wird als Wechsel mit Datum in `config/nachrichten_mitschrift.yaml` (`bekannter_stand`) notiert, auch die Umstellung auf 1.2 selbst.
+
+**Prüfung am 23.12.2026:** Alle 49 vorhandenen Dateien liefern vor und nach dem Umbau bytegleich dasselbe Ergebnis in Prüfung, Übernahme, Mitschrift und Anzeige.
 
 ## 3. Testregeln
 

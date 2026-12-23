@@ -1,0 +1,45 @@
+{
+ "schema_version": "1.2",
+ "datum": "2027-01-04",
+ "erstellt_um": "2027-01-04T21:43:00+01:00",
+ "modell": "beispiel-modell",
+ "prompt_version": "beispiel-1",
+ "bloecke": ["2027-01-04_0700", "2027-01-04_1500", "2027-01-04_2100"],
+ "nachrichten": [
+  {
+   "titel": "Erfundenes Beispiel: Muster Software verdient mehr als erwartet",
+   "art": "Ereignis", "anlage": "Aktie Muster Software", "firma": "Muster Software", "ticker": "MUSW", "boerse": "US",
+   "region": "USA", "ereignistyp": "Earnings", "richtung": "positiv", "staerke": 2, "wirkungsdauer": "Wochen",
+   "neuheit": "neu", "zuerst_block": "2027-01-04_1500", "ueberraschung": "besser", "erwartung": "erwartet 1,20 $, gemeldet 1,35 $ je Aktie",
+   "quelle": "https://example.org/muster-software", "quellen": ["Beispiel-Newsletter"],
+   "block_id": "2027-01-04_1500", "item_key": "e0", "story_id": null
+  },
+  {
+   "titel": "Erfundenes Beispiel: Übernahme der Muster Optik wird weiter geprüft",
+   "art": "Ereignis", "anlage": "Aktie Muster Optik", "firma": "Muster Optik", "ticker": "MOP", "boerse": "FR",
+   "region": "Eurozone", "ereignistyp": "M&A", "richtung": "neutral", "staerke": 1, "wirkungsdauer": "Monate",
+   "neuheit": "Fortsetzung", "zuerst_block": "2026-12-30_0700", "ueberraschung": null, "erwartung": null,
+   "quelle": null, "quellen": ["Beispiel-Newsletter"],
+   "block_id": "2027-01-04_0700", "item_key": "s1-i0", "story_id": "muster-optik"
+  },
+  {
+   "titel": "Erfundenes Beispiel: Aktie der Muster Software steigt um vier Prozent",
+   "art": "Kursbewegung", "anlage": "Aktie Muster Software", "firma": "Muster Software", "ticker": "MUSW", "boerse": "US",
+   "region": "USA", "ereignistyp": "Sonstiges", "richtung": "positiv", "staerke": 1, "wirkungsdauer": "Tage",
+   "neuheit": "neu", "zuerst_block": "2027-01-04_2100", "ueberraschung": null, "erwartung": null,
+   "quelle": null, "quellen": ["Beispiel-Newsletter"],
+   "block_id": "2027-01-04_2100", "item_key": "s0-i0", "story_id": null
+  },
+  {
+   "titel": "Erfundenes Beispiel: Kommentar hält US-Aktien für hoch bewertet",
+   "art": "Meinung", "anlage": "S&P 500", "firma": null, "ticker": null, "boerse": null,
+   "region": "USA", "ereignistyp": "Sonstiges", "richtung": "negativ", "staerke": 1, "wirkungsdauer": "Monate",
+   "neuheit": "neu", "zuerst_block": "2027-01-04_0700", "ueberraschung": null, "erwartung": null,
+   "quelle": null, "quellen": ["Beispiel-Newsletter"],
+   "block_id": "2027-01-04_2100", "item_key": "s2-i1-b0", "story_id": null
+  }
+ ],
+ "makro_kalender": [
+  {"datum": "2027-01-08", "ereignis": "US-Arbeitsmarktbericht Dezember", "region": "USA", "bedeutung": 3}
+ ]
+}

@@ -3,7 +3,7 @@
 
 quelle: 'G:\Meine Ablage\TradingBot\Briefing-Archiv'   # Google Drive für Desktop (Streaming), nur lesen
 ablage: daten/briefings                                 # relativ zum Projektordner, nicht in Git
-schema_version: "1.1"
+schema_version: "1.1"                                   # heute geliefert; angenommen werden 1.1 und 1.2 (docs/NEWS.md, 2.11)
 
 # Die Aufgabe „Briefing-Export Bot-Anhang“ läuft täglich zu dieser Uhrzeit; erst danach gilt die Datei von heute als fällig.
 export_uhrzeit: "21:41"

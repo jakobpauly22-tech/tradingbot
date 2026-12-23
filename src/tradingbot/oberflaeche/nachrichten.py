@@ -2,7 +2,8 @@
 
 Die Texte stammen aus Newslettern, also von außen: Sie werden nur gekürzt und angezeigt, nie ausgewertet oder ausgeführt. Links bleiben
 weg, die Quelle ist der Name des Newsletters. Ungültige Dateien (tools/pruefe_bot_anhang.py) zählen nicht, eine Meldung gilt erst ab
-`erstellt_um`. Fehlt etwas, steht dort ein kurzer Satz; die Seite bleibt voll nutzbar."""
+`erstellt_um`. Fehlt etwas, steht dort ein kurzer Satz; die Seite bleibt voll nutzbar.
+Bei Format 1.2 fallen Kursbewegungen weg, und die Firma muss zusätzlich an der Börse US notiert sein (docs/NEWS.md, 2.11)."""
 from __future__ import annotations
 
 import json
@@ -38,11 +39,12 @@ def laden(ordner: Path, pruefe_datei=None) -> list[dict] | None:
             if pruefe_datei(pfad)[0] == "ungültig":
                 continue
             d = json.loads(pfad.read_text(encoding="utf-8"))
-            kopf = {"datum": date.fromisoformat(d["datum"]), "bekannt": _ortszeit(d["erstellt_um"])}
+            kopf = {"datum": date.fromisoformat(d["datum"]), "bekannt": _ortszeit(d["erstellt_um"]), "schema_version": d["schema_version"]}
+            meldungen = [{**n, **kopf} for n in d["nachrichten"] if not (kopf["schema_version"] == "1.2" and n["art"] == "Kursbewegung")]
         except Exception:  # noqa: BLE001 – eine kaputte Datei darf die Seite nie stören
             continue
         dateien += 1
-        aus += [{**n, **kopf} for n in d["nachrichten"]] or [{**kopf, "titel": None}]
+        aus += meldungen or [{**kopf, "titel": None}]
     return aus if dateien else None
 
 
@@ -54,7 +56,10 @@ def _worte(text: str) -> set[str]:
 
 def passt_zur_firma(n: dict, ticker: str, name: str | None, mehrdeutig=()) -> bool:
     """Kürzel gleich und `anlage` „Aktie <Name>“, dessen Wörter alle im Firmennamen vorkommen (oder genau das Kürzel). Kürzel gibt
-    es an mehreren Börsen doppelt; im Titel wird nicht gesucht („Williams“ ist meist der Fed-Präsident)."""
+    es an mehreren Börsen doppelt; im Titel wird nicht gesucht („Williams“ ist meist der Fed-Präsident). Ab 1.2 zusätzlich `boerse` US: Alle Firmen
+    des Bots sind dort notiert (EL = Estée Lauder in den USA, EssilorLuxottica in Paris)."""
+    if n.get("schema_version") == "1.2" and n.get("boerse") != "US":
+        return False
     if str(n.get("ticker") or "").replace(".", "-") != ticker or not str(n.get("anlage", "")).startswith("Aktie "):
         return False
     kurz = n["anlage"].removeprefix("Aktie ").strip()

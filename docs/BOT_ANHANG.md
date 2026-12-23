@@ -7,6 +7,8 @@ Das Tagesbriefing läuft als geplante Aufgaben in Claude und speichert jeden Lau
 - **Übernahme:** `python tools/briefing_uebernehmen.py` (Ablauf siehe unten).
 - **Prüfung:** `python tools/pruefe_bot_anhang.py daten/briefings` prüft alle Dateien gegen das Schema (die Übernahme ruft dieselbe Prüfung auf).
 
+**Zwei Formate (seit 23.12.2026):** Angenommen werden 1.1 und 1.2. Heute geliefert wird 1.1, wie hier beschrieben. Die zusätzlichen Felder und Regeln von 1.2 stehen in `docs/NEWS.md`, Abschnitt 2.11.
+
 ## Schema 1.1
 
 ```json
@@ -58,7 +60,7 @@ Das Tagesbriefing läuft als geplante Aufgaben in Claude und speichert jeden Lau
 
 1. **Kopieren:** Neue Dateien werden nach `daten/briefings/` kopiert. Eine vorhandene Datei wird nur überschrieben, wenn sich die SHA-256-Prüfsumme geändert hat; das wird mit altem und neuem `erstellt_um` gemeldet. Drive wird nur gelesen, nie beschrieben oder gelöscht. `--ohne-kopie` prüft nur die Ablage.
 2. **Prüfen** (`pruefe_datei` in `tools/pruefe_bot_anhang.py`), Ergebnis je Datei:
-   - **ungültig:** nicht lesbares JSON, Pflichtfeld fehlt, Wert außerhalb der Aufzählungen (`region`, `ereignistyp`, `richtung`, `wirkungsdauer`), `staerke`/`bedeutung` nicht 1–3, `schema_version` ≠ 1.1, Termin außerhalb der 7 Folgetage, Dateiname ≠ `JJJJ-MM-TT.json` oder ≠ `datum` im Inhalt, `erstellt_um` vor dem Datum. Ungültige Dateien werden trotzdem kopiert, aber in der Übersicht markiert; sie dürfen nicht in die News-Engine.
+   - **ungültig:** nicht lesbares JSON, Pflichtfeld fehlt, Wert außerhalb der Aufzählungen (`region`, `ereignistyp`, `richtung`, `wirkungsdauer`), `staerke`/`bedeutung` nicht 1–3, `schema_version` weder 1.1 noch 1.2, Regel aus 1.2 verletzt, Termin außerhalb der 7 Folgetage, Dateiname ≠ `JJJJ-MM-TT.json` oder ≠ `datum` im Inhalt, `erstellt_um` vor dem Datum. Ungültige Dateien werden trotzdem kopiert, aber in der Übersicht markiert; sie dürfen nicht in die News-Engine.
    - **Warnung:** Datei nutzbar, aber auffällig: `erstellt_um` mehr als 1 Tag nach dem Datum (nachgeholt), keine Nachrichten, kein Makro-Kalender, doppelter `item_key` im selben Block, bekannte `quelle`-Einschränkung (Dateien bis 30.10.2026).
    - **gültig:** sonst.
 3. **Lücken:** Tage ohne Datei von der ersten Datei bis gestern (Wochenende zählt mit); der heutige Tag gilt erst ab 21:41 als fällig. Die Aufgabe holt bis zu 3 Tage nach, ältere Lücken bleiben und werden nur gemeldet.

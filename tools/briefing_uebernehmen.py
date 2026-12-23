@@ -12,6 +12,7 @@ Aufruf: python tools/briefing_uebernehmen.py [--ohne-kopie]
 - Bekannte ungültige Dateien stehen in config/briefing.yaml unter `quittiert`: Anzeige QUITTIERT, kein Code 1.
 - Korrekturfassungen `<datum>.v2.json`, `.v3.json` (15.12.2026): je Datum zählt die höchste gültige Version, abgelegt
   als `<datum>.json`; ungültige niedrigere Versionen sind nur ein Hinweis (ERSETZT), die Herkunft steht im Protokoll.
+- Formate 1.1 und 1.2 stehen nebeneinander (docs/NEWS.md, 2.11); eine unbekannte schema_version ist ungültig.
 - `--ohne-kopie` prüft nur, was schon in der Ablage liegt (kein Zugriff auf Drive).
 - `--protokoll` hängt die Ausgabe an daten/betrieb/briefing_uebernahme.log an (Windows-Aufgabe, pythonw; docs/BETRIEB.md).
 Ist die Quelle nicht erreichbar, wird einmal nach 5 s erneut versucht, danach Code 2.
