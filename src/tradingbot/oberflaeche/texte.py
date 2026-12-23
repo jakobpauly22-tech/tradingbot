@@ -120,6 +120,7 @@ ERKLAERUNGEN: dict[str, str] = {
     "Stop": "Fällt der Schlusskurs darunter, schlägt der Bot den Verkauf vor.",
     "Limit": "Mehr als diesen Preis zahlt der Bot beim Kauf nicht.",
     "Seit Start": "Rendite seit dem ersten Tag des Buchs. Einzahlungen verfälschen sie nicht.",
+    "Seit Kauf": "Gewinn oder Verlust in Euro gegenüber dem Kauf, einschließlich gebuchter Gebühren. Dividenden zählen hier nicht mit.",
     "Größter Rückgang": "Der größte Verlust vom letzten Höchststand bis zum folgenden Tief, seit Start des Buchs.",
     "Unterschied zum Welt-ETF": "Rendite des Buchs minus Rendite des Welt-ETFs im selben Zeitraum, in Prozentpunkten. Der Welt-ETF ist ohne Kosten gerechnet.",
     "Freie Kasse": "Geld im Buch, das nicht angelegt ist. Dollar sind umgerechnet.",

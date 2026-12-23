@@ -278,7 +278,7 @@ class Steuerung:
         waehlbar = {z.id: z for z in ansicht.vorschlagszeilen(self.erg, self.betrieb, probe=self.probe)
                     if z.waehlbar and z.buch not in gestoppt and self._freigebbar(status.get(z.id), jetzt)}
         gewaehlt = set(ids)
-        schon = {i for i, z in status.items() if z["status"] == "freigegeben"}
+        schon = {i for i, z in status.items() if z["status"] == "freigegeben" and z["buch"] not in gestoppt}   # gestoppte Bücher überspringt der Sendeweg
         if gewaehlt - set(waehlbar) - schon:
             raise ValueError("Die Auswahl passt nicht mehr zu den Vorschlägen. Bitte neu auswählen.")
         for b in {waehlbar[i].buch for i in gewaehlt & set(waehlbar) if waehlbar[i].freigabe == "sammel"}:
@@ -297,13 +297,10 @@ class Steuerung:
         self._rueckfrage = None
         self._sperre_pruefen()
         zeilen = self._auswahl_pruefen(inhalt.get("ids"))
-        wert = {z["id"]: z for z in vs.vorschlaege(self.erg, self.journal, self.betrieb, probe=self.probe, heute=self.jetzt_fn().date(), einsprueche={})}
-        orders = [{**vs.orderzeile(z), "wert": wert[z["id"]]["wert"] if z["id"] in wert else "–", "schon_freigegeben": z["status"] == "freigegeben"} for z in zeilen]
-        summen = {a: sum(wert[o["id"]]["wert_zahl"] for o in orders if o["art"] == a and o["id"] in wert) for a in ("KAUF", "VERKAUF", "TAUSCH")}
+        werte = {bv.vorschlag.id: float(bv.vorschlag.orderwert) for bv, _ in self.erg.vorschlaege}
         kennung = secrets.token_urlsafe(24)
         self._rueckfrage = (kennung, tuple(z["id"] for z in zeilen), self.uhr())
-        return {"ok": True, "kennung": kennung, "orders": orders, "gesamt": daten.euro(summen["KAUF"] + summen["VERKAUF"], 2),
-                "teile": [[n, daten.euro(summen[a], 2)] for a, n in (("KAUF", "Käufe"), ("VERKAUF", "Verkäufe"), ("TAUSCH", "Tausch in Dollar")) if summen[a]],
+        return {"ok": True, "kennung": kennung, **vs.rueckfrage(zeilen, werte, getattr(self.erg, "fx", None) or {}),
                 "hinweise": [str(h).removeprefix("HINWEIS Zeitpunkt: ") for h in zeitfenster_hinweis(self.jetzt_fn(), zeilen)]}
 
     def _senden(self, inhalt: dict) -> dict:

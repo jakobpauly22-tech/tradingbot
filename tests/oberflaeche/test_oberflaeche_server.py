@@ -65,6 +65,12 @@ def test_fremde_herkunft_wird_abgewiesen(s, c, kopf):
     assert c.roh("POST", "/auftrag", kopf, b'{"auftrag": "senden"}')[0] == 403 and s.gerufen == []
 
 
+def test_ablehnung_kommt_immer_an(s, c):
+    """Ohne Lesen der Anfrage brach Windows die Verbindung gelegentlich ab (23.12.2026)."""
+    gross = b"x" * (sv.MAX_BYTES - 1)
+    assert {c.roh("POST", "/auftrag", {"X-Siegel": "falsch"}, gross)[0] for _ in range(60)} == {403} and s.gerufen == []
+
+
 def test_auftrag_nur_per_post_mit_siegel_herkunft_und_json(s, c):
     gut = b'{"auftrag": "senden", "inhalt": {}}'
     assert c.roh("GET", "/auftrag")[0] == 404 and c.roh("GET", "/auftrag?auftrag=senden")[0] == 404

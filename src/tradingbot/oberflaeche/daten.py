@@ -231,6 +231,21 @@ def umschichtung(erg, journal, betrieb: dict, jetzt: datetime) -> dict[str, dict
     return aus
 
 
+def namen_verbinden(namen: list[str]) -> str:
+    """„Fundamental A und B“, sonst „X, Y und Z“."""
+    if len(namen) > 1 and all(" " in n for n in namen) and len({n.rsplit(" ", 1)[0] for n in namen}) == 1:
+        namen = [namen[0], *[n.rsplit(" ", 1)[1] for n in namen[1:]]]
+    return namen[0] if len(namen) == 1 else f"{', '.join(namen[:-1])} und {namen[-1]}"
+
+
+def zusammenfassen(paare: list[tuple[str, dict]]) -> list[dict]:
+    """Gleicher Hinweis für mehrere Bücher: ein Kasten, Einzelheiten je Buch darunter. `paare`: (Buchname, {text, art, genauer})."""
+    gruppen: dict[tuple, list] = {}
+    for name, h in paare:
+        gruppen.setdefault((h["text"], h["art"]), []).append((name, h.get("genauer") or ""))
+    return [{"text": f"{namen_verbinden([n for n, _ in g])}: {text}", "art": art, "einzeln": [[n, x] for n, x in g if x]} for (text, art), g in gruppen.items()]
+
+
 # --- Kästen unter der Tabelle -------------------------------------------------------------------------------------------------
 def seit_letztem_lauf(erg, journal, betrieb: dict, letzter: dict | None) -> dict:
     """Käufe, Verkäufe und Dividenden, die im Stand des letzten Laufs noch fehlten, dazu die Datenlücken von heute.
@@ -345,8 +360,13 @@ def buecherseite(erg, journal, betrieb: dict, *, letzter: dict | None, jetzt: da
     buecher = [b for k in karten if (b := teil(f"Buch {buchtext(k.buch).name}", lambda k=k: buch(k, erg, journal, betrieb["buecher"][k.buch]), None))]
     hinweise = teil("Stand der Umschichtung", lambda: umschichtung(erg, journal, betrieb, jetzt), {})
     for b in buecher:
-        b["umschichtung"] = hinweise.get(b["id"])
+        b["umschichtung"] = h = hinweise.get(b["id"])
+        if h and b["grund"].startswith("kein Quartalsstichtag"):   # sonst stünde hier erst der Termin im nächsten Quartal
+            b["grund"] = h["text"]
     return {"lage": lage(erg, buecher), "buecher": buecher, "fehler": fehler,
+            "buchhinweise": zusammenfassen([(b["name"], b["umschichtung"]) for b in buecher if b["umschichtung"]]),
+            "alte_werte": [h["text"] for h in zusammenfassen([(b["name"], {"text": f"Wert vom {b['wert_tag']}, für den Tag des Laufs fehlen Kurse.", "art": ""})
+                                                             for b in buecher if b["wert_alt"]])],
             "seit": teil("Seit dem letzten Lauf", lambda: seit_letztem_lauf(erg, journal, betrieb, letzter), {"kopf": "", "zeilen": [], "luecken": [], "leer": "Nicht verfügbar."}),
             "stops": teil("Abstand zu den Stops", lambda: naechste_stops(karten), []), "termine": teil("Termine", lambda: termine(jetzt, betrieb), []),
             "risiko": teil("Risiko-Übersicht", lambda: risiko(erg), None), "erklaerungen": ERKLAERUNGEN,

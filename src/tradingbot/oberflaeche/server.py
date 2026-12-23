@@ -117,6 +117,7 @@ def _handler(server: Server):
             self._antwort(code if code in TEXTE else 405 if code == 501 else 400)
 
         def _antwort(self, code: int, inhalt: bytes | None = None, art: str = "text/plain; charset=utf-8", **kopf):
+            self._rest_lesen()
             inhalt = TEXTE.get(code, "").encode("utf-8") if inhalt is None else inhalt
             self.send_response(code)
             for n, w in {**KOPF, "Content-Type": art, "Content-Length": str(len(inhalt)), **{k.replace("_", "-"): w for k, w in kopf.items()}}.items():
@@ -125,6 +126,15 @@ def _handler(server: Server):
             if self.command != "HEAD":
                 self.wfile.write(inhalt)
             self.close_connection = True
+
+        def _rest_lesen(self) -> bytes:
+            """Inhalt der Anfrage, höchstens einmal und höchstens MAX_BYTES. Auch vor einer Ablehnung: Ungelesene Daten ließen Windows
+            die Verbindung hart abbrechen, und die Ablehnung käme nicht an."""
+            laenge = str((getattr(self, "headers", None) or {}).get("Content-Length") or "")
+            if getattr(self, "_gelesen", False) or not (laenge.isascii() and laenge.isdigit()) or int(laenge) > MAX_BYTES:
+                return b""
+            self._gelesen = True
+            return self.rfile.read(int(laenge))
 
         def _kopf(self, name: str) -> str:
             return str(self.headers.get(name) or "").encode("ascii", "replace").decode()
@@ -195,7 +205,7 @@ def _handler(server: Server):
             if int(laenge) > MAX_BYTES:
                 return self._antwort(413)
             try:
-                x = json.loads(self.rfile.read(int(laenge)).decode("utf-8"))
+                x = json.loads(self._rest_lesen().decode("utf-8"))
                 name, inhalt = x["auftrag"], x.get("inhalt") or {}
                 if not isinstance(name, str) or not isinstance(inhalt, dict):
                     raise ValueError

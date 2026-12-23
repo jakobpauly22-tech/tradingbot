@@ -126,7 +126,8 @@ function zeichnen() {
   zeichnen.ort = location.hash;
 }
 function klapp(name, ...kinder) { const d = el("details", {}, el("summary", {}, name), ...kinder); d.dataset.name = name; return d; }
-function kasten(h) { return h ? el("div", {klasse: h.art === "fehler" ? "fehler" : h.art === "info" ? "gut" : "hinweis"}, el("b", {}, h.text), h.genauer ? klapp("Genauer", el("p", {}, h.genauer)) : null) : null; }
+function kasten(h) { return h ? el("div", {klasse: h.art === "fehler" ? "fehler" : h.art === "info" ? "gut" : "hinweis"}, el("b", {}, h.text), h.genauer ? klapp("Genauer", el("p", {}, h.genauer)) : null,
+  h.einzeln && h.einzeln.length ? klapp("Genauer", ...h.einzeln.map(([n, t]) => el("p", {}, el("b", {}, n + ": "), t))) : null) : null; }
 
 function vorschauWahl() {                                    // nur in der Vorschau (tools/oberflaeche_vorschau.py)
   const s = el("select", {"aria-label": "Zustand der Vorschau"}, D.vorschau.zustaende.map(([k, t]) => el("option", {value: k, selected: k === D.vorschau.zustand}, t)));
@@ -182,7 +183,7 @@ function seiteBuecher() {
   const b = D.buecher.find(x => x.id === gewaehltesBuch) || D.buecher.find(x => !x.echt) || D.buecher[0];
   const kopf = el("div", {klasse: "reihe"}, el("div", {}, el("h1", {}, "So laufen deine Bücher"), D.lage.art === "ok" ? lagezeile() : null), D.vorschlaege.length ? el("a", {href: "#vorschlaege", klasse: "knopf haupt"}, D.vorschlaege.length === 1 ? "Einen Vorschlag ansehen" : D.vorschlaege.length + " Vorschläge ansehen") : null);
   const teile = [kopf, D.lage.art === "ok" ? null : lagezeile(), ...D.fehler.map(f => el("div", {klasse: "hinweis"}, f)),
-    ...D.buecher.filter(x => x.umschichtung).map(x => kasten({...x.umschichtung, text: x.name + ": " + x.umschichtung.text}))];
+    ...D.buchhinweise.map(kasten)];
   if (b) teile.push(karte(el("div", {klasse: "reihe"},
     el("div", {klasse: "legende"}, el("span", {klasse: "strich"}), el("span", {klasse: "gross"}, b.name), el("span", {klasse: "gross " + b.rendite_richtung}, b.rendite)),
     el("div", {klasse: "legende leise"}, el("span", {klasse: "strich welt"}), "Welt-ETF seit Start des Buchs, ohne Kosten", el("b", {}, b.welt))), diagramm(b)));
@@ -195,7 +196,7 @@ function seiteBuecher() {
       el("td", {}, x.wert, x.wert_alt ? el("div", {klasse: "klein"}, "vom " + x.wert_tag) : null),
       el("td", {klasse: "fett " + x.rendite_richtung}, x.rendite), el("td", {klasse: x.unterschied_richtung}, x.unterschied),
       el("td", {}, x.rueckgang), el("td", {}, x.kasse), el("td", {}, el("a", {href: "#buch/" + x.id, "aria-label": x.name + " ansehen"}, "Ansehen"))))))));
-  teile.push(el("p", {klasse: "klein"}, "Klick auf ein Buch zeigt seinen Verlauf. ", ...D.buecher.filter(x => x.wert_alt).map(x => `${x.name}: Wert vom ${x.wert_tag}, für den Tag des Laufs fehlen Kurse. `)));
+  teile.push(el("p", {klasse: "klein"}, "Klick auf ein Buch zeigt seinen Verlauf. ", D.alte_werte.join(" ")));
   const s = D.seit;
   teile.push(el("div", {klasse: "drei"},
     karte(el("h2", {}, "Seit dem letzten Lauf"), ...s.zeilen.map(z => el("p", {}, z)), ...s.luecken.map(z => el("p", {klasse: "minus"}, z)), s.leer ? el("p", {}, s.leer) : null, s.kopf ? el("p", {klasse: "klein"}, s.kopf) : null),
@@ -225,7 +226,7 @@ function seiteBuch(id) {
     b.positionen.forEach((p, i) => { if (p.anteil_zahl) stueck(p.anteil_zahl, ton(i)); });
     if (b.kasse_anteil) stueck(b.kasse_anteil, "#DDE4E7");
     const spalten = ["Position", "Stück", "Kaufkurs", "Kurs", "Wert", "Anteil", "Seit Kauf", ...(b.technik ? ["Stop", "Luft bis Stop"] : [])];
-    teile.push(karte(kopf, balken, el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, spalten.map(t => el("th", {scope: "col"}, begriff(t))))),
+    teile.push(karte(kopf, b.positionen.some(p => p.anteil_zahl) ? balken : null, el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, spalten.map(t => el("th", {scope: "col"}, begriff(t))))),
       el("tbody", {}, b.positionen.map((p, i) => { const feld = el("span", {klasse: "farbfeld", "aria-hidden": "true"}); feld.style.background = ton(i); return el("tr", {},
         el("th", {scope: "row"}, el("span", {klasse: "mitfeld"}, feld, el("span", {}, el("b", {}, p.titel), el("span", {klasse: "klein"}, p.zusatz + ", gekauft " + p.gekauft)))),
         el("td", {}, p.stueck), el("td", {}, p.kaufkurs), el("td", {klasse: p.kurs === "fehlt" ? "minus" : null}, p.kurs), el("td", {}, p.wert), el("td", {}, p.anteil), el("td", {klasse: p.richtung}, el("b", {}, p.gewinn), el("div", {klasse: "klein"}, p.gewinn_eur)),
@@ -378,13 +379,16 @@ async function rueckfrage() {
   const x = await auftrag("pruefen", {ids: [...auswahl]});
   if (!x.ok) return;
   if (!x.kennung) { notiz("Der Bot arbeitet noch. Bitte gleich noch einmal.", false); return; }
-  const extra = x.orders.some(o => o.schon_freigegeben);
+  const neu = x.orders.filter(o => !o.schon_freigegeben), schon = x.orders.filter(o => o.schon_freigegeben);
+  const zeile = o => el("tr", {}, el("th", {scope: "row"}, el("b", {}, o.text), el("div", {klasse: "klein"}, "Buch " + o.buch)), el("td", {}, o.limit), el("td", {klasse: o.wert === "unbekannt" ? "minus" : null}, o.wert));
+  const tafel = l => el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, ["Order", "Limit", "Betrag"].map(t => el("th", {scope: "col"}, t)))), el("tbody", {}, l.map(zeile))));
   frage(`${orders(x.orders.length)} freigeben${D.kopf.band ? "" : " und senden"}?`, [
     D.kopf.band ? el("div", {klasse: "hinweis"}, el("b", {}, D.kopf.band)) : null,
-    ...x.hinweise.map(h => el("div", {klasse: "hinweis abstand"}, h)), extra ? el("p", {}, "Schon freigegebene Orders von vorhin gehen mit.") : null,
-    el("div", {klasse: "rollen"}, el("table", {}, el("thead", {}, el("tr", {}, ["Order", "Limit", "Betrag"].map(t => el("th", {scope: "col"}, t)))),
-      el("tbody", {}, x.orders.map(o => el("tr", {}, el("th", {scope: "row"}, el("b", {}, o.text), el("div", {klasse: "klein"}, "Buch " + o.buch + (o.schon_freigegeben ? ", schon freigegeben" : ""))), el("td", {}, o.limit), el("td", {}, o.wert)))))),
+    ...x.hinweise.map(h => el("div", {klasse: "hinweis abstand"}, h)),
+    neu.length ? tafel(neu) : null,
+    schon.length ? el("div", {klasse: "hinweis abstand"}, el("b", {}, schon.length === 1 ? "Schon freigegeben, noch nicht gesendet: Diese Order wird mitgesendet." : "Schon freigegeben, noch nicht gesendet: Diese Orders werden mitgesendet."), tafel(schon)) : null,
     ...x.teile.map(([a, w]) => el("div", {klasse: "zeile"}, el("span", {}, a), el("span", {}, w))), el("div", {klasse: "zeile gross"}, el("span", {}, "Gesamtbetrag der Orders"), el("span", {}, x.gesamt)),
+    x.ohne_betrag ? el("p", {klasse: "minus fett"}, x.ohne_betrag.charAt(0).toUpperCase() + x.ohne_betrag.slice(1) + ".") : null,
     el("p", {klasse: "klein"}, "Unmittelbar vor dem Senden prüft der Bot noch einmal.")].filter(Boolean), D.kopf.band ? "Freigeben" : "Freigeben und senden", () => auftrag("senden", {kennung: x.kennung}));
 }
 

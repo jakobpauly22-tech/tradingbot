@@ -280,6 +280,40 @@ def orderzeile(z) -> dict:
             "limit": geld(z["limit_preis"], z["waehrung"]) if z["limit_preis"] else "keins"}
 
 
+def betrag_aus_journal(z, fx: dict) -> float | None:
+    """Ungefährer Betrag in EUR für eine Order, die nicht im heutigen Lauf steht (schon früher freigegeben): Stück × Limit, sonst
+    Stück × letzter Kurs. None, wenn beides fehlt. Beim Tausch ist die Stückzahl schon der Betrag in EUR."""
+    stueck = float(z["stueck"])
+    if z["art"] == "fx":
+        return stueck
+    satz = 1.0 if z["waehrung"] == "EUR" else (fx or {}).get(z["waehrung"])
+    for preis, teiler in ((z["limit_preis"], satz), (z["letzter_kurs_eur"], 1.0)):
+        if preis and pd.notna(preis) and preis > 0 and teiler:
+            return stueck * float(preis) / float(teiler)
+    return None
+
+
+def rueckfrage(zeilen, werte: dict[str, float], fx: dict) -> dict:
+    """Orders, Teilsummen und Gesamtbetrag der Rückfrage. `werte`: Beträge des heutigen Laufs je ID. Die Summe ist nie still zu
+    niedrig: Beträge aus dem Journal heißen „etwa“, Orders ohne Betrag werden neben der Summe genannt."""
+    orders, summen, etwa, fehlt = [], {}, {}, 0
+    for z in zeilen:
+        o = orderzeile(z)
+        w = werte.get(z["id"])
+        geschaetzt = w is None or pd.isna(w)
+        w = betrag_aus_journal(z, fx) if geschaetzt else float(w)
+        orders.append({**o, "wert": "unbekannt" if w is None else f"{'etwa ' if geschaetzt else ''}{euro(w)}", "schon_freigegeben": z["status"] == "freigegeben"})
+        if w is None:
+            fehlt += 1
+        else:
+            summen[o["art"]] = summen.get(o["art"], 0.0) + w
+            etwa[o["art"]] = etwa.get(o["art"], False) or geschaetzt
+    text = lambda arten: ("etwa " if any(etwa.get(a) for a in arten) else "") + euro(sum(summen.get(a, 0.0) for a in arten), 2)  # noqa: E731
+    return {"orders": orders, "gesamt": text(("KAUF", "VERKAUF")) if len(orders) > fehlt else "unbekannt",
+            "ohne_betrag": f"ohne {fehlt} {'Order' if fehlt == 1 else 'Orders'} mit unbekanntem Betrag" if fehlt else "",
+            "teile": [[n, text((a,))] for a, n in (("KAUF", "Käufe"), ("VERKAUF", "Verkäufe"), ("TAUSCH", "Tausch in Dollar, nicht im Gesamtbetrag")) if a in summen]}
+
+
 def ergebnis(journal, ids, meldungen: list[str], *, probe: bool, abbruch: bool) -> dict:
     """Ergebnis je Order aus dem Journal. Was sich nicht sicher sagen lässt, heißt „unklar“, nie „gesendet“."""
     status = {z["id"]: z for z in journal.vorschlaege()}

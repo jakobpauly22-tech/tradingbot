@@ -174,3 +174,20 @@ def test_seitendaten_aendern_das_journal_nicht(journal):
     vorher = "\n".join(journal.db.iterdump())
     seite(e, journal)
     assert "\n".join(journal.db.iterdump()) == vorher
+
+
+def test_gleicher_hinweis_fuer_mehrere_buecher_ist_ein_kasten():
+    h = {"text": "Umschichtung steht aus.", "art": "fehler"}
+    x = daten.zusammenfassen([("Fundamental A", {**h, "genauer": "a"}), ("Fundamental B", {**h, "genauer": "b"}), ("Regime", {**h, "text": "Anderes."})])
+    assert [k["text"] for k in x] == ["Fundamental A und B: Umschichtung steht aus.", "Regime: Anderes."]
+    assert x[0]["einzeln"] == [["Fundamental A", "a"], ["Fundamental B", "b"]] and x[1]["einzeln"] == []
+    assert daten.namen_verbinden(["Crossover", "Momentum", "Regime"]) == "Crossover, Momentum und Regime"
+
+
+def test_ausstehende_umschichtung_nennt_nicht_erst_das_naechste_quartal(journal):
+    e = erg_mit()
+    e.xetra = e.nyse = date(2027, 1, 5)
+    s = daten.buecherseite(e, journal, betrieb(), letzter=None, jetzt=datetime(2027, 1, 6, 21, 0))
+    a = next(b for b in s["buecher"] if b["id"] == "fundamental_a")
+    assert a["grund"] == a["umschichtung"]["text"] and "04.2027" not in a["grund"]
+    assert len(s["buchhinweise"]) == 1 and s["buchhinweise"][0]["text"].startswith("Fundamental A und B: Umschichtung steht aus")
