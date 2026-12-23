@@ -124,6 +124,9 @@ def test_stundengrenze_laesst_den_rest_offen_und_derselbe_aufruf_setzt_fort(betr
     c = Client()
     v = _vorschlaege(tmp_path, c, ("ABBV", "KO", "PEP"))
     assert c.titel == ["ko", "pep"] and all(not x["gruende"] for x in v)
+    _laden("AAA")                                            # neuer Titel vorn, Grenze erreicht: Abgelegtes bleibt nutzbar
+    v = _vorschlaege(tmp_path, Client(limit=0), ("AAA", "ABBV", "KO"))
+    assert [bool(x.get("offen")) for x in v] == [True, False, False]
 
 
 def test_monatsgrenze_und_fehler_eines_titels(betrieb, tmp_path):  # noqa: F811

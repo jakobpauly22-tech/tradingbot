@@ -84,6 +84,12 @@ eines gesperrten Buchs nicht feststehen. Am 22.12. sind das 51 Titel.
   früheren Titel-Tagen (34 Titel, 60 Handelstage) weichen Eröffnung, Hoch und Tief höchstens 0,024 % ab. Die Grenze ist nicht zu eng und bleibt.
 - **Folge:** Ein einziger abgelehnter Titel sperrt weiter sein ganzes Buch, wenn er gehalten oder vorgeschlagen ist.
 
+**Simulierter Umschichtungstag** (22.12. gilt in der Probe als Quartalsstichtag, alle US-Schlüsse fehlen):
+- Ohne Nachtrag: 22 und 20 Befunde, keine Vorschläge. Mit Nachtrag: keine Befunde, 3 Vorschläge für A und 2 für B.
+- Der erste Lauf stellt die Top 40 neu auf, danach sind es 66 statt 51 Titel. Das sind zwei Stundenfenster bei Tiingo.
+- Nötig waren die 34 gehaltenen und ein neuer Titel (TEL). Fehlt genau so ein neuer Titel, bleibt das Buch gesperrt, deshalb alle 66 nachtragen.
+- Die übrige Rangliste rechnet mit dem Schluss vom Vortag; der Tagesbericht nennt das.
+
 **Befund: Yahoo beschriftet Werte des laufenden Tages mit dem Vortag.**
 - Fehlt der Schluss des Vortags, liefert ein Abruf „bis zum Vortag“ ab der nächsten Börseneröffnung Eröffnung, Hoch, Tief und Umsatz von **heute**,
   beschriftet mit **gestern**. Gezeigt am 23.12. um 17:03 Uhr: Die Zeile „22.12.“ war gleich der Zeile „23.12.“ aus einem Abruf bis heute.
@@ -110,7 +116,7 @@ vorsichtig 31 Tage rückwärts und steht nach dem Abruf für Version 2 bei etwa 
 
 | Umfang | Titel | Dauer bei 50 je Stunde |
 | --- | --- | --- |
-| Bestand und Top 40 | 51 | gut 1 Stunde |
+| Bestand und Top 40 | 51 bis 66 | gut 1 Stunde |
 | Rangliste ohne Finanzwerte | rund 397 | rund 8 Stunden |
 | ganzer S&P 500 | rund 503 | rund 10 Stunden, über der Monatsgrenze |
 

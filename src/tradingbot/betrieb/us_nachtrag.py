@@ -107,16 +107,26 @@ def pruefen(ticker: str, tag: date, reihe: pd.DataFrame | None, abgerufen: datet
     return v
 
 
-def _antwort(ticker: str, tag: date, client, zaehler, jetzt: datetime, tage_davor: int) -> tuple[pd.DataFrame, datetime]:
-    """Kerzen rund um den Tag aus der Ablage, sonst ein Abruf (wird abgelegt)."""
-    from tradingbot.daten.schicht import lesepfad, schreibpfad
+def _datei(ticker: str, tag: date):
+    return ablage() / "antworten" / str(tag) / f"{ticker}.json"
 
-    datei = ablage() / "antworten" / str(tag) / f"{ticker}.json"
-    if lesepfad(datei).exists():
-        a = json.loads(lesepfad(datei).read_text(encoding="utf-8"))
-        um = datetime.fromisoformat(a["abgerufen_um"])
-        if um >= endgueltig_ab(tag):
-            return normalisieren(a["kerzen"]), um
+
+def _abgelegt(ticker: str, tag: date) -> tuple[pd.DataFrame, datetime] | None:
+    """Schon geholte, endgültige Kerzen aus der Ablage."""
+    from tradingbot.daten.schicht import lesepfad
+
+    datei = lesepfad(_datei(ticker, tag))
+    if not datei.exists():
+        return None
+    a = json.loads(datei.read_text(encoding="utf-8"))
+    um = datetime.fromisoformat(a["abgerufen_um"])
+    return (normalisieren(a["kerzen"]), um) if um >= endgueltig_ab(tag) else None
+
+
+def _abrufen(ticker: str, tag: date, client, zaehler, jetzt: datetime, tage_davor: int) -> tuple[pd.DataFrame, datetime]:
+    """Ein Abruf der Kerzen rund um den Tag; die Antwort wird abgelegt."""
+    from tradingbot.daten.schicht import schreibpfad
+
     zaehler.pruefen(ticker)
     try:
         roh = client._holen(f"{TIINGO_API}/{ticker.lower()}/prices", {"startDate": str(tag - timedelta(days=tage_davor)),
@@ -127,7 +137,7 @@ def _antwort(ticker: str, tag: date, client, zaehler, jetzt: datetime, tage_davo
         zaehler.eintragen(ticker)
         raise
     zaehler.eintragen(ticker)
-    ziel = schreibpfad(datei)
+    ziel = schreibpfad(_datei(ticker, tag))
     ziel.parent.mkdir(parents=True, exist_ok=True)
     teil = ziel.with_suffix(".teil")
     teil.write_text(json.dumps({"abgerufen_um": jetzt.isoformat(timespec="seconds"), "kerzen": roh}), encoding="utf-8")
@@ -147,14 +157,15 @@ def vorschlaege(tag: date, titel_: list[str], client, zaehler, konfig: dict, jet
         if kurse is not None and pd.Timestamp(tag) in kurse.index:
             continue
         leer = {"ticker": t, "zeile": None, "vermerk": {}, "hinweise": []}
-        if halt:
-            aus.append({**leer, "gruende": [halt], "offen": True})
-            continue
         if kurse is None:
             aus.append({**leer, "gruende": ["keine Kursreihe im Betrieb"]})
             continue
+        antwort = _abgelegt(t, tag)                          # gilt auch nach der Stundengrenze
+        if halt and antwort is None:
+            aus.append({**leer, "gruende": [halt], "offen": True})
+            continue
         try:
-            reihe, um = _antwort(t, tag, client, zaehler, jetzt, int(konfig["tage_davor"]))
+            reihe, um = antwort or _abrufen(t, tag, client, zaehler, jetzt, int(konfig["tage_davor"]))
         except (TiingoLimitErreicht, GrenzeErreicht) as f:
             halt = f"noch nicht abgefragt ({f})"
             aus.append({**leer, "gruende": [halt], "offen": True})
