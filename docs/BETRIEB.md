@@ -2301,10 +2301,14 @@ Plan und spätere Schritte: `docs/OBERFLAECHE.md`.
 - **Zusammenfassung:** Fehler, neue Hinweise und „Unklar“ oben, unveränderte Hinweise darunter. Die Art (Fehler, Hinweis,
   Info) wird dort festgelegt, wo die Meldung entsteht (`mld.fehler(…)`, `mld.hinweis(…)`, `mld.info(…)`). Texte ohne Art
   zählen als „unklar“, nie als in Ordnung; das betrifft noch die Meldungen beim Senden (Umstellung mit Schritt 3). „Neu“
-  heißt: Der Wortlaut stand nicht im letzten Lauf. Ändert sich eine Zahl oder ein Datum darin, gilt der Hinweis als neu.
+  richtet sich nach Art der Meldung, Titeln und Tagen: Kommt ein Titel oder Tag dazu, ist der Hinweis neu. Ändert sich nur
+  eine laufende Zahl oder fällt ein Titel weg, steht er unter „unverändert, Wert geändert“ mit altem und neuem Wert. Kürzt
+  ein Text seine Liste („…“), gibt die Meldung alle Titel über `betrifft` mit.
 - **Vergleich:** immer mit dem letzten abgelegten Stand, der Lauf steht dabei. Eine Probe auf der Journalkopie vergleicht
   mit dem letzten echten Lauf, solange es keinen gibt, mit der letzten Probe. Ohne Stand: „erster Lauf mit Vergleich“.
-- **Bücher:** Kasse je Währung, Positionen mit Kurs und Kursdatum, Einstand, Stop und Abstand, Summe gegen Buchwert. Die
+- **Bücher:** Kasse je Währung, Positionen mit Kurs und Kursdatum, Einstand gesamt, Gewinn/Verlust, Stop und Abstand, Summe
+  gegen Buchwert. Kurse und EURUSD haben so viele Stellen, dass Stück × Kurs den Wert auf den Cent ergibt. Ohne Vorschlag
+  steht der Grund dabei, ohne aktuellen Buchwert der letzte vollständige („ALT, nicht aktuell“) mit Datum. Die
   Änderung gilt seit dem letzten Lauf mit Buchwert, aufgeteilt in Kurs, Handel (Ausführungspreis gegen Schluss), Gebühren,
   Dividenden und Währung (Formel in `laufvergleich.aenderung`). Nicht Trennbares steht als Rest mit Grund da, z. B. bei
   Kapitalmaßnahmen. Fehlt ein Schluss, steht der letzte bekannte Kurs mit Datum da, bewertet wird er nicht.

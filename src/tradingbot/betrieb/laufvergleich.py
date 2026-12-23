@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import difflib
 import json
+import re
 import threading
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -28,6 +30,25 @@ def _de(x: float | None, stellen: int = 2, vorzeichen: bool = False) -> str:
         x = 0.0                                            # kein „-0,00“
     t = f"{x:+,.{stellen}f}" if vorzeichen and x else f"{x:,.{stellen}f}"
     return t.replace(",", "§").replace(".", ",").replace("§", ".")
+
+
+def _genau(betrag: float, kurs: float | None, teiler: float = 1.0, ab: int = 2, bis: int = 8) -> int:
+    """Kleinste Zahl Nachkommastellen, mit der `betrag · Kurs / Teiler` aus dem gedruckten Kurs auf den Cent stimmt."""
+    if kurs is None:
+        return ab
+    ziel, s, f = Decimal(f"{betrag * kurs / teiler:.2f}"), Decimal(str(betrag)), Decimal(str(teiler))
+    return next((n for n in range(ab, bis)               # nachgerechnet wie von Hand: gedruckter Kurs, kaufmännisch gerundet
+                 if (s * Decimal(f"{kurs:.{n}f}") / f).quantize(Decimal("0.01"), ROUND_HALF_UP) == ziel), bis)
+
+
+def fx_stellen(erg, journal, buecher) -> int:
+    """Nachkommastellen für EURUSD (mindestens 4), mit denen jeder USD-Bestand aller Bücher auf den Cent nachrechenbar ist."""
+    fx = erg.fx.get("USD")
+    if not fx:
+        return 4
+    werte = [s * erg.kurse_eur[t] * fx for b in buecher for t, s in journal.bestand(b).items() if not t.endswith(".DE") and erg.kurse_eur.get(t)]
+    werte += [journal.kasse_je_waehrung(b).get("USD", 0.0) for b in buecher]
+    return next((n for n in range(4, 10) if all(f"{w / round(fx, n):.2f}" == f"{w / fx:.2f}" for w in werte)), 10)
 
 
 def _tag(x) -> str:
@@ -79,19 +100,88 @@ def alle_meldungen(erg) -> list[str]:
     return list(einmal.values())
 
 
+# Reihenfolge zählt: Tage, Uhrzeiten, Kennungen, Titel (Großbuchstaben, auch mit Ziffern), übrige Zahlen
+_TEILE = re.compile(
+    r"(?P<tag>(?<!\d)\d{4}-\d{2}(?:-\d{2})?(?![\d])|(?<!\d)\d{1,2}\.(?:0?[1-9]|1[0-2])\.(?:\d{4})?(?!\d))"
+    r"|(?P<zeit>(?<!\d)\d{1,2}:\d{2}(?::\d{2})?)"
+    r"|(?P<kennung>(?<![\d.,])\d{6,}(?!\w|[.,]\d)|(?:(?<=Conid )|(?<=CIK )|(?<=Beleg )|(?<=Order ))\d+)"
+    r"|(?P<titel>(?<![\w.])[0-9ÄÖÜ]*[A-Z][A-Z0-9ÄÖÜ]*(?:[.-][A-Z]{1,3})?(?!\w))"
+    r"|(?P<zahl>(?:(?<!\w)[-+−])?\d+(?:[.,]\d+)*(?!\w))")
+
+
+def _zerlegt(text: str) -> tuple[str, frozenset, list[re.Match]]:
+    """(Wortlaut ohne Titel, Tage und Zahlen; Titel und Tage; laufende Zahlen). Listen fallen zu einem Platzhalter zusammen."""
+    teile = list(_TEILE.finditer(text))
+    rumpf = re.sub(r"[§#](?:[\s,;:()+·…–-]*[§#])*", "§", _TEILE.sub(lambda m: "#" if m.lastgroup in ("zeit", "zahl") else "§", text))
+    return (rumpf, frozenset(m.group() for m in teile if m.lastgroup not in ("zeit", "zahl")),
+            [m for m in teile if m.lastgroup in ("zeit", "zahl")])
+
+
+def eintrag(m: str) -> list:
+    """Meldung für den Vergleichsstand: [Art, Text, Thema, betroffene Titel und Tage]."""
+    return [mld.art(m), str(m).strip(), getattr(m, "thema", ""), list(getattr(m, "betrifft", ()))]
+
+
+def _unterschied(alt: str, neu: str) -> str:
+    """Alter und neuer Wert der geänderten Zahlen; passt der Aufbau nicht zusammen, der ganze frühere Wortlaut."""
+    a, b = _zerlegt(alt)[2], _zerlegt(neu)[2]
+    if len(a) != len(b) or _TEILE.sub(lambda m: m.group() if m.lastgroup not in ("zeit", "zahl") else "#", alt) != \
+            _TEILE.sub(lambda m: m.group() if m.lastgroup not in ("zeit", "zahl") else "#", neu):
+        return f"vorher: {alt}"
+    aus = []
+    for x, y in zip(a, b):
+        if x.group() != y.group():
+            davor, danach = neu[:y.start()].split()[-1:], neu[y.end():].split()[:1]
+            aus.append(" ".join([w.strip("(),;:") for w in davor] + [f"{x.group()} → {y.group()}"] + [w.strip("(),;:") for w in danach]).strip())
+    return "; ".join(aus)
+
+
+def vergleiche(text: str, thema: str, betrifft, frueher: list[list], heute=()) -> tuple[str, str]:
+    """(„neu“ | „gleich“ | „wert“, Unterschied) gegen die Meldungen des letzten Laufs (Jakob 23.12.2026).
+
+    Maßgeblich sind Art der Meldung (Wortlaut ohne Titel, Tage und Zahlen, oder `thema`) und die betroffenen Titel und Tage.
+    Kommt ein Titel oder Tag dazu, ist die Meldung neu. Ändert sich nur eine Zahl oder fällt ein Titel weg: „wert“.
+    `heute`: was alle Zeilen desselben Themas in diesem Lauf betreffen; nur was dort fehlt, ist entfallen."""
+    alle = [(list(e) + ["", []])[1:4] for e in frueher]
+    if thema:                                                # Paare Titel/Tag stehen einzeln fest, auch über mehrere Zeilen
+        gleiche = [(t, set(bt)) for t, th, bt in alle if th == thema]
+        bekannt = set().union(*(bt for _, bt in gleiche))
+        if not betrifft or not set(betrifft) <= bekannt:
+            return "neu", ""
+        weg = sorted(bekannt - set(betrifft) - set(heute))
+        return ("wert", "entfallen: " + ", ".join(weg)) if weg else ("gleich", "")
+    if any(text == t and set(betrifft) <= set(bt) for t, _, bt in alle):
+        return "gleich", ""
+    rumpf, titel, _ = _zerlegt(text)
+    for t, th, bt in alle:
+        rumpf_alt, titel_alt, _ = _zerlegt(t)
+        gekuerzt = "…" in text and not betrifft              # gekürzte Liste ohne vollständige Angabe: nie als bekannt werten
+        if not th and rumpf == rumpf_alt and titel | set(betrifft) <= titel_alt | set(bt) and not gekuerzt:
+            return "wert", _unterschied(t, text)
+    return "neu", ""
+
+
 def zusammenfassung(meldungen, aktionen, letzter: dict | None, sauber=lambda t: t) -> list[str]:
-    """Fehler, neue Hinweise und nicht Eingeordnetes oben, unveränderte darunter; nichts fällt weg. `aktionen`: (Uhrzeit, Meldung)."""
-    frueher = {t for _, t in (letzter or {}).get("meldungen", [])}
-    je: dict[str, list[str]] = {mld.FEHLER: [], mld.HINWEIS: [], mld.UNKLAR: [], "alt": []}
-    infos = 0
+    """Fehler, neue Hinweise und nicht Eingeordnetes oben, darunter Hinweise mit geändertem Wert und ganz unveränderte; nichts
+    fällt weg. `aktionen`: (Uhrzeit, Meldung)."""
+    frueher = (letzter or {}).get("meldungen", [])
+    je: dict[str, list[str]] = {mld.FEHLER: [], mld.HINWEIS: [], mld.UNKLAR: [], "wert": [], "alt": []}
+    infos, je_thema = 0, {}
+    for m in meldungen:
+        if getattr(m, "thema", ""):
+            je_thema.setdefault(m.thema, set()).update(m.betrifft)
     for m in meldungen:
         art, text = mld.art(m), sauber(str(m)).strip()
         if art in (mld.INFO, mld.OK):
             infos += 1
-        elif art == mld.FEHLER:
-            je[art].append(text + (" (auch im letzten Lauf)" if text in frueher else ""))
+            continue
+        stand, unterschied = vergleiche(text, getattr(m, "thema", ""), getattr(m, "betrifft", ()), frueher,
+                                         je_thema.get(getattr(m, "thema", ""), ()))
+        if art == mld.FEHLER:
+            je[art].append(text + {"neu": "", "gleich": " (auch im letzten Lauf)"}.get(stand, f" (auch im letzten Lauf, Wert geändert: {unterschied})"))
         else:
-            je["alt" if text in frueher else art].append(text + (" [unklar]" if art == mld.UNKLAR and text in frueher else ""))
+            je[{"neu": art, "gleich": "alt", "wert": "wert"}[stand]].append(
+                text + (" [unklar]" if art == mld.UNKLAR and stand != "neu" else "") + (f" [{unterschied}]" if stand == "wert" else ""))
     for zeit, m in aktionen:
         art = mld.art(m)
         if art in (mld.INFO, mld.OK):
@@ -100,7 +190,7 @@ def zusammenfassung(meldungen, aktionen, letzter: dict | None, sauber=lambda t: 
             je[art].append(f"{zeit} {sauber(str(m))}")
     z = []
     for titel, art in (("Fehler", mld.FEHLER), ("Neue Hinweise", mld.HINWEIS), ("Unklar (Art noch nicht festgelegt, bitte ansehen)", mld.UNKLAR),
-                       ("Hinweise, unverändert seit dem letzten Lauf", "alt")):
+                       ("Hinweise, unverändert, Wert geändert [alt → neu]", "wert"), ("Hinweise, unverändert seit dem letzten Lauf", "alt")):
         z += [f"{titel}: {len(je[art]) or 'keine'}"] + [f"  - {t}" for t in je[art]]
     z.append(f"Infos und bestandene Prüfungen: {infos} (vollständig unten)")
     return z
@@ -195,23 +285,98 @@ def aenderung(journal, buch: str, alt: dict, alt_fx: dict, neu: dict, neu_fx: di
     return teile, neu["buchwert"] - alt["buchwert"] - sum(teile.values()), list(dict.fromkeys(gruende))
 
 
-def buch_zeilen(erg, journal, buch: str, technik: bool, neu: dict, frueher: list[dict]) -> list[str]:
+def grund_ohne_vorschlag(erg, journal, buch: str) -> str:
+    """Warum das Buch heute keinen Vorschlag hat, nur aus vorhandenen Angaben (Laufergebnis, Journal, Kalender); die
+    Signalberechnung bleibt unberührt. Was der Lauf nicht festhält, wird so benannt."""
+    from tradingbot.betrieb import buchstopp
+    from tradingbot.betrieb.buecher import erster_handelstag_im_monat, quartalsstichtag
+
+    def naechster(tag, bedingung):
+        d = pd.Timestamp(tag) + pd.Timedelta(days=1)
+        while not bedingung(d):
+            d += pd.Timedelta(days=1)
+        return _tag(d)
+    if erg.gestoppt:
+        return "ganzer Lauf gestoppt, siehe oben"
+    gest = buchstopp.gestoppt(journal)
+    if buch in gest:
+        return buchstopp.kurz(buch, gest[buch])
+    if befunde := erg.befunde.get(buch):
+        return f"Datenprüfung nicht bestanden, {len(befunde)} Befund{'' if len(befunde) == 1 else 'e'} (siehe Zusammenfassung)"
+    if buch.startswith("fundamental"):
+        for m in erg.meldungen:
+            if m.startswith(f"{buch}: ") and m.endswith(", 0 Vorschläge"):
+                return m[len(buch) + 2:-len(", 0 Vorschläge")]
+            if m.startswith("Fundamental-Bewertung gesperrt") and buch in m:
+                return "Fundamental-Bewertung gesperrt, siehe Fehler oben"
+    unterwegs = sorted({z["ticker"] for z in journal.unterwegs(buch)})
+    if unterwegs:
+        return f"Order unterwegs für {', '.join(unterwegs)}"
+    if buch.startswith("fundamental"):
+        return f"kein Quartalsstichtag; Umschichtung erst mit dem Schluss vom {naechster(erg.nyse, quartalsstichtag)}"
+    if buch == "real":
+        from tradingbot.betrieb.tageslauf import kasse_frei
+        return f"freie Kasse {_de(kasse_frei(journal, buch, erg.fx)[0])} € reicht nicht für ein weiteres Stück zum Limit samt Gebühr"
+    if buch == "regime":
+        r = erg.regime
+        if r.get("risiko_aus") is None:
+            return "noch keine Monatsbewertung"
+        haelt = journal.bestand(buch).get(r["ticker"], 0.0) > 0
+        lage = "Bestand passt zum Zustand" if haelt != bool(r["risiko_aus"]) else "freie Kasse reicht nicht für ein Stück"
+        return f"Risiko {'aus' if r['risiko_aus'] else 'an'} (Bewertung {r['monat']}), {lage}; nächste Bewertung am {_tag(r['naechste_bewertung'])}"
+    z = journal.zustand(buch).get("nach") or {}
+    ohne_order = sorted(t for t, p in (z.get("positionen") or {}).items()
+                        if p.get("kauf_tag") is None and p.get("signal_tag") == str(erg.xetra)[:10] and journal.bestand(buch).get(t, 0) <= 0)
+    text = f"am Schluss vom {_tag(erg.xetra)} kein Ausstieg ausgelöst, "
+    text += (f"Einstiegssignal {', '.join(ohne_order)} ohne Order (Kasse, ganze Stücke oder 1-%-Regel)" if ohne_order else "kein neuer Einstieg")
+    if buch == "momentum":
+        text += f"; nächste Monatsprüfung am {naechster(erg.xetra, lambda d: erster_handelstag_im_monat('xetra', d))}"
+        if offen := z.get("monatspruefung_offen"):
+            text += f", noch offen für {', '.join(sorted(offen))}"
+    return text
+
+
+def alter_buchwert(journal, buch: str) -> str | None:
+    """Letzter gespeicherter Buchwert mit Datum; gespeichert wird nur, wenn alle Schlusskurse des Laufs da waren."""
+    werte = journal.buchwerte(buch)
+    if not len(werte):
+        return None
+    tag = _tag(werte.index[-1])
+    text = f"ALT, nicht aktuell: letzter vollständiger Buchwert {_de(float(werte.iloc[-1]))} €, Stand {tag}"
+    if any(not t.endswith(".DE") for t in journal.bestand(buch)):
+        # Der Buchwert trägt den Xetra-Tag; der US-Tag steht im Ereignis des Laufs, der ihn gespeichert hat
+        us = {m.group(1) for (x,) in journal.db.execute("SELECT text FROM ereignisse WHERE art='tageslauf'") if f"'{buch}'" not in x
+              and (m := re.search(rf"Xetra {re.escape(tag)}, NYSE (\d\d\.\d\d\.\d{{4}})", x))}
+        text += f" (US-Schlusskurse vom {us.pop()})" if len(us) == 1 else ""
+    return text
+
+
+def buch_zeilen(erg, journal, buch: str, technik: bool, neu: dict, frueher: list[dict], stellen_fx: int = 4) -> list[str]:
     """Ein Buch: Kasse je Währung, jede Position, Summe gegen Buchwert, Änderung seit dem letzten bewerteten Lauf."""
     from tradingbot.betrieb.ansicht import positionen_je_buch
 
     wert = neu["buchwert"]
     z = [f"== {buch}: " + (f"Buchwert {_de(wert)} €" if wert is not None else "heute kein Buchwert") + " =="]
-    z.append("  Kasse: " + ", ".join(f"{w} {_de(b)}" for w, b in sorted(neu["kasse"].items())))
+    if wert is None and (alt_text := alter_buchwert(journal, buch)):
+        z.append(f"  {alt_text}")
+    if not any(bv.vorschlag.buch == buch for bv, _ in erg.vorschlaege):
+        try:
+            z.append(f"  Kein Vorschlag: {grund_ohne_vorschlag(erg, journal, buch)}")
+        except Exception as f:  # noqa: BLE001 – der Grund ist nur Zusatz
+            z.append(f"  Kein Vorschlag: Grund nicht bestimmbar ({type(f).__name__})")
+    fx = {"EUR": 1.0} | {w: round(x, stellen_fx) for w, x in erg.fx.items()}
+    z.append("  Kasse: " + ", ".join(f"{w} {_de(b)}" for w, b in sorted(neu["kasse"].items()))
+             + (f"; umgerechnet mit EURUSD {_de(fx['USD'], stellen_fx)}" if "USD" in fx and "USD" in neu["kasse"] else ""))
     positionen = positionen_je_buch(journal, buch, erg, technik=technik)
     if positionen:
-        z.append(f"  {'Titel':<10}{'Stück':>7}{'Kurs':>12}      {'vom':<11}{'Wert EUR':>11}{'Einstand':>11}{'Stop':>10}{'Abstand':>9}  Name")
+        z.append(f"  {'Titel':<10}{'Stück':>7}{'Kurs':>12}      {'vom':<11}{'Wert EUR':>11}{'Einstand gesamt EUR':>21}{'G/V':>9}{'Stop':>10}{'Abstand':>9}  Name")
     for p in positionen:
         boerse = erg.xetra if p.ticker.endswith(".DE") else erg.nyse
         da = p.kurs_eur is not None
         kurs, kurstag = (p.kurs, _tag(boerse)) if da else (erg.letzte_schluesse.get(p.ticker), _tag(erg.kursstand.get(p.ticker)))
         abstand = None if p.stop is None or not p.kurs_eur else 1 - p.stop / p.kurs_eur
-        z.append(f"  {p.ticker:<10}{_de(p.stueck, 0 if float(p.stueck).is_integer() else 4):>7}{_de(kurs):>12} {p.waehrung:<4} {kurstag:<11}"
-                 f"{_de(p.wert_eur):>11}{_de(p.einstand_eur):>11}{_de(p.stop):>10}{'–' if abstand is None else _de(100 * abstand, 1) + ' %':>9}"
+        z.append(f"  {p.ticker:<10}{_de(p.stueck, 0 if float(p.stueck).is_integer() else 4):>7}{_de(kurs, _genau(p.stueck, kurs, fx.get(p.waehrung, 1.0))):>12} {p.waehrung:<4} {kurstag:<11}"
+                 f"{_de(p.wert_eur):>11}{_de(p.einstand_eur):>21}{'–' if p.gv_proz is None else _de(100 * p.gv_proz, 1, True) + ' %':>9}{_de(p.stop):>10}{'–' if abstand is None else _de(100 * abstand, 1) + ' %':>9}"
                  f"  {p.name}" + ("" if da else " (alter Kurs, nicht bewertet)"))
     try:
         summe = journal.kasse_bewertet(buch, erg.fx) + sum(p.wert_eur for p in positionen)
@@ -227,7 +392,7 @@ def buch_zeilen(erg, journal, buch: str, technik: bool, neu: dict, frueher: list
     if alt is None:
         z.append("  Änderung: " + ("noch kein früherer Lauf mit Buchwert abgelegt" if frueher else "erster Lauf mit Vergleich"))
     elif wert is None:
-        z.append(f"  Änderung: heute nicht berechenbar; letzter Buchwert {_de(alt['buecher'][buch]['buchwert'])} € ({bezeichnung(alt)})")
+        z.append("  Änderung: heute nicht berechenbar")
     else:
         a = alt["buecher"][buch]
         teile, rest, gruende = aenderung(journal, buch, a, alt["fx"], neu, erg.fx)
@@ -264,7 +429,8 @@ def _sicherung(ziel: Path | None, zeitgrenze_s: float = 2.0) -> str:
     return aus.get("text", "Ziel antwortet nicht")
 
 
-def datenstand(erg, journal, betrieb: dict, ordner: Path | None, sicherungsziel: Path | None, heute: date) -> list[str]:
+def datenstand(erg, journal, betrieb: dict, ordner: Path | None, sicherungsziel: Path | None, heute: date,
+               stellen_fx: int = 4) -> list[str]:
     """Letzter Kurs je Quelle, Lücken, SEC-Stand, Alpha Vantage, letzte Datensicherung, Flex-Token, Wächter."""
     from tradingbot.daten.schicht import lesepfad
 
@@ -289,7 +455,7 @@ def datenstand(erg, journal, betrieb: dict, ordner: Path | None, sicherungsziel:
     stand = erg.kursstand
     zeile("Kurse Xetra (Yahoo)", kurse({t: d for t, d in stand.items() if t.endswith(".DE")}, erg.xetra))
     zeile("Kurse US (Yahoo)", kurse({t: d for t, d in stand.items() if not t.endswith(".DE") and "=" not in t}, erg.nyse))
-    zeile("Devisen EURUSD (Yahoo)", lambda: (f"{_de(erg.fx['USD'], 4)}, " if erg.fx.get("USD") else "kein Tageskurs, letzter ")
+    zeile("Devisen EURUSD (Yahoo)", lambda: (f"{_de(erg.fx['USD'], stellen_fx)}, " if erg.fx.get("USD") else "kein Tageskurs, letzter ")
           + f"vom {_tag(stand.get('EURUSD=X'))}")
 
     def luecken():

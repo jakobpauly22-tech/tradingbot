@@ -16,11 +16,13 @@ FEHLER, HINWEIS, INFO, OK, UNKLAR = "fehler", "hinweis", "info", "ok", "unklar"
 
 class Meldung(str):
     art: str = UNKLAR
+    thema: str = ""                                          # gleiches Thema trotz anderem Wortlaut (z. B. Kurslücke neu/weiter offen)
+    betrifft: tuple[str, ...] = ()                           # Titel und Tage, die der Text gekürzt oder nicht einzeln nennt
 
 
-def _mit_art(text: str, art: str) -> Meldung:
+def _mit_art(text: str, art: str, thema: str = "", betrifft=()) -> Meldung:
     m = Meldung(text)
-    m.art = art
+    m.art, m.thema, m.betrifft = art, thema, tuple(betrifft)
     return m
 
 
@@ -28,8 +30,10 @@ def fehler(text: str) -> Meldung:
     return _mit_art(text, FEHLER)
 
 
-def hinweis(text: str) -> Meldung:
-    return _mit_art(text, HINWEIS)
+def hinweis(text: str, *, thema: str = "", betrifft=()) -> Meldung:
+    """`thema`, `betrifft`: nur nötig, wenn der Text Titel kürzt („…“) oder derselbe Sachverhalt anders formuliert wird;
+    sonst liest der Vergleich mit dem letzten Lauf beides aus dem Text (betrieb/laufvergleich.py)."""
+    return _mit_art(text, HINWEIS, thema, betrifft)
 
 
 def info(text: str) -> Meldung:
@@ -46,4 +50,4 @@ def art(text: str) -> str:
 
 def wie(alt: str, neu: str) -> str:
     """`neu` mit der Art von `alt` (Vorsilbe, Zeitangabe)."""
-    return _mit_art(neu, art(alt))
+    return _mit_art(neu, art(alt), getattr(alt, "thema", ""), getattr(alt, "betrifft", ()))

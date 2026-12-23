@@ -208,6 +208,11 @@ def _gruppiert(luecken: set[tuple[str, str]]) -> str:
                      for d, x in sorted(je_tag.items()))
 
 
+def _hinweis(text: str, luecken: set[tuple[str, str]], thema: str = "Kurslücke") -> str:
+    """Hinweis mit allen Paaren Titel/Tag, auch wenn der Text die Liste kürzt (Vergleich mit dem letzten Lauf)."""
+    return mld.hinweis(text, thema=thema, betrifft=sorted(f"{t} {d}" for t, d in luecken))
+
+
 def lueckenmeldungen(journal, reihen: dict[str, tuple], luecken_ab, nachgetragen: dict[str, dict] | None = None) -> tuple[list[str], list[str]]:
     """(Zeilen im Bericht, Sofortmeldungen). Neue Lücken einmal sofort, bekannte nur als eine Zeile, nachgelieferte einmal
     im Bericht. Der Stand liegt im Journal; Titel, die heute nicht geladen wurden, behalten ihren Stand.
@@ -218,19 +223,20 @@ def lueckenmeldungen(journal, reihen: dict[str, tuple], luecken_ab, nachgetragen
     zeilen, sofort = [], []
     if neu:
         text = f"Kurslücke: kein Schlusskurs von Yahoo am {_gruppiert(neu)} – nichts geschätzt, wird bei jedem Lauf neu abgerufen"
-        zeilen.append(mld.hinweis(text))
+        zeilen.append(_hinweis(text, neu))
         sofort.append(text)
         journal.ereignis("kursluecke", text)
     fremd = {(t, d) for t, tage in (nachgetragen or {}).items() for d in tage}
     if fremd:
         quellen = sorted({v["quelle"] for tage in nachgetragen.values() for v in tage.values()})
-        zeilen.append(mld.hinweis(f"Schlusskurse aus fremder Quelle ({', '.join(quellen)}, mit Freigabe eingetragen, Yahoo fehlt weiter): {_gruppiert(fremd)}"))
+        zeilen.append(_hinweis(f"Schlusskurse aus fremder Quelle ({', '.join(quellen)}, mit Freigabe eingetragen, Yahoo fehlt weiter): {_gruppiert(fremd)}",
+                               fremd, "Schlusskurse aus fremder Quelle"))
     if von_yahoo := geschlossen - fremd:
         text = f"Kurslücke geschlossen, Schlusskurs nachgeliefert am {_gruppiert(von_yahoo)}"
         zeilen.append(mld.info(text))
         journal.ereignis("kursluecke", text)
     if offen & bekannt:
-        zeilen.append(mld.hinweis(f"Kurslücken weiter offen (schon gemeldet): {_gruppiert(offen & bekannt)}"))
+        zeilen.append(_hinweis(f"Kurslücken weiter offen (schon gemeldet): {_gruppiert(offen & bekannt)}", offen & bekannt))
     if neu or geschlossen:
         journal.zustand_speichern(ZUSTAND, {"offen": sorted((bekannt | neu) - geschlossen)})
     return zeilen, sofort

@@ -53,8 +53,54 @@ def test_fehler_und_neues_oben_unveraendertes_darunter_nichts_faellt_weg():
     z = lv.zusammenfassung(meldungen, [("22:10:00", "Order gesendet"), ("22:11:00", mld.info("getrennt"))], letzter)
     assert z == ["Fehler: 2", "  - alt F (auch im letzten Lauf)", "  - neu F", "Neue Hinweise: 1", "  - neu H",
                  "Unklar (Art noch nicht festgelegt, bitte ansehen): 2", "  - neu U", "  - 22:10:00 Order gesendet",
+                 "Hinweise, unverändert, Wert geändert [alt → neu]: keine",
                  "Hinweise, unverändert seit dem letzten Lauf: 2", "  - alt H", "  - alt U [unklar]",
                  "Infos und bestandene Prüfungen: 3 (vollständig unten)"]
+
+
+@pytest.mark.parametrize("alt, neu, stand, unterschied", [
+    ("Technik: fehlende Schlüsse: 4GLD.DE 1, IUSA.DE 1", "Technik: fehlende Schlüsse: 4GLD.DE 2, IUSA.DE 1", "wert", "4GLD.DE 1 → 2"),
+    ("Flex-Token läuft in 14 Tagen ab (22.12.2027)", "Flex-Token läuft in 13 Tagen ab (22.12.2027)", "wert", "in 14 → 13 Tagen"),
+    ("Schluss fehlt (2 Titel: ADBE, BBY)", "Schluss fehlt (3 Titel: ADBE, BBY, CF)", "neu", ""),                     # Titel dazu
+    ("Schluss fehlt (2 Titel: ADBE, BBY)", "Schluss fehlt (2 Titel: ADBE, CF)", "neu", ""),                          # Titel getauscht
+    ("Schluss fehlt (2 Titel: ADBE, BBY)", "Schluss fehlt (1 Titel: BBY)", "wert", "vorher: Schluss fehlt (2 Titel: ADBE, BBY)"),
+    ("crossover: 21.12.2026 ohne Schlusskurs", "crossover: 22.12.2026 ohne Schlusskurs", "neu", ""),                 # Tag neu
+    ("crossover: pausiert", "momentum: pausiert", "neu", ""),
+    ("Neue Conid aus Beleg 123: Conid 8314", "Neue Conid aus Beleg 124: Conid 8314", "neu", ""),                     # Kennung ist kein Wert
+    ("Kasse weicht ab (USD +12,00)", "Kasse weicht ab (USD +15,50)", "wert", "USD +12,00 → +15,50"),
+    ("Freigabe ab 22:05 (jetzt 21:10)", "Freigabe ab 22:05 (jetzt 21:40)", "wert", "jetzt 21:10 → 21:40"),
+    ("Yahoo ohne Antwort: AAA, …", "Yahoo ohne Antwort: AAA, … 2", "neu", "")])
+def test_neu_nach_art_titeln_und_tagen(alt, neu, stand, unterschied):
+    assert lv.vergleiche(neu, "", (), [["hinweis", alt, "", []]]) == (stand, unterschied)
+    assert lv.vergleiche(alt, "", (), [["hinweis", alt]]) == ("gleich", "")
+
+
+def test_gekuerzte_liste_und_gleiches_thema():
+    """Ein neuer Titel hinter „…“ wird erkannt; „neu“ und am nächsten Abend „weiter offen“ ist dieselbe Lücke."""
+    from tradingbot.betrieb.kursluecken import _hinweis
+
+    gestern = [lv.eintrag(_hinweis("Kurslücke: 1 Titel (AAA)", {("AAA", "2026-12-22")})),
+               lv.eintrag(_hinweis("Kurslücken weiter offen: 1 Titel (BBB)", {("BBB", "2026-12-21")}))]
+
+    def heute(paare):
+        m = _hinweis("Kurslücken weiter offen: … Titel (AAA, …)", paare)
+        return lv.vergleiche(str(m), m.thema, m.betrifft, gestern)
+    alle = {("AAA", "2026-12-22"), ("BBB", "2026-12-21")}
+    assert heute(alle) == ("gleich", "") and heute(alle | {("CCC", "2026-12-21")})[0] == "neu"
+    assert heute({("AAA", "2026-12-21")})[0] == "neu"       # bekannter Titel, bekannter Tag, aber neues Paar
+    assert heute({("AAA", "2026-12-22")}) == ("wert", "entfallen: BBB 2026-12-21")
+    zeilen = lv.zusammenfassung([_hinweis("Kurslücke: AAA", {("AAA", "2026-12-22")}), _hinweis("Kurslücken weiter offen: BBB", {("BBB", "2026-12-21")})],
+                                [], {"meldungen": gestern})
+    assert "Hinweise, unverändert, Wert geändert [alt → neu]: keine" in zeilen and "Hinweise, unverändert seit dem letzten Lauf: 2" in zeilen
+    kurz = mld.hinweis("ohne Antwort: A, …", betrifft=["A", "B", "C"])
+    assert lv.vergleiche(str(kurz), "", kurz.betrifft, [["hinweis", "ohne Antwort: A, …", "", ["A", "B"]]])[0] == "neu"
+
+
+def test_wert_geaendert_steht_unter_den_neuen_und_beim_fehler():
+    letzter = {"meldungen": [["hinweis", "noch 14 Tage", "", []], ["fehler", "3 Versuche gescheitert", "", []]]}
+    z = lv.zusammenfassung([mld.hinweis("noch 13 Tage"), mld.fehler("4 Versuche gescheitert")], [], letzter)
+    assert "  - 4 Versuche gescheitert (auch im letzten Lauf, Wert geändert: 3 → 4 Versuche)" in z and "Neue Hinweise: keine" in z
+    assert z[z.index("Hinweise, unverändert, Wert geändert [alt → neu]: 1") + 1] == "  - noch 13 Tage [noch 14 → 13 Tage]"
 
 
 def test_alle_meldungen_mit_stopp_sofort_und_datenbefunden():
@@ -162,6 +208,71 @@ def test_ohne_schluss_vom_tag_steht_der_letzte_kurs_mit_datum(journal):
     z = lv.buch_zeilen(e, journal, "fundamental_a", False, buch_stand(e, journal, "fundamental_a"), [])
     zeile = next(x for x in z if x.startswith("  AAA "))
     assert "123,45 USD  21.12.2026" in zeile and "alter Kurs, nicht bewertet" in zeile
+
+
+@pytest.mark.parametrize("saat", range(20))
+def test_gedruckter_kurs_mal_stueck_ergibt_den_wert(journal, saat):
+    z, b = random.Random(saat), "fundamental_a"
+    for i, (t, w) in enumerate({"AAA": "USD", "BBB": "USD", "CCC.DE": "EUR", "DDD.DE": "EUR"}.items()):
+        kauf(journal, f"k{i}", b, t, 1, z.randint(1, 900), 50.0, w)
+    e, fx = erg_mit(), z.uniform(1.0, 1.3)
+    e.fx, k = {"USD": fx}, {t: z.uniform(5, 400) for t in ("AAA", "BBB", "CCC.DE", "DDD.DE")}
+    e.kurse_eur = {t: x / (1 if t.endswith(".DE") else fx) for t, x in k.items()}
+    zeilen = lv.buch_zeilen(e, journal, b, False, buch_stand(e, journal, b), [], lv.fx_stellen(e, journal, [b]))
+
+    def zahl(x):
+        return float(x.replace(".", "").replace(",", "."))
+    kurs_fx = zahl(next(x for x in zeilen if "EURUSD" in x).split("EURUSD ")[1])
+    for t in k:
+        _, stueck, kurs, w, _, wert = next(x for x in zeilen if x.startswith(f"  {t} ")).split()[:6]
+        assert abs(zahl(stueck) * zahl(kurs) / (kurs_fx if w == "USD" else 1) - zahl(wert)) <= 0.005 + 1e-9
+
+
+def test_kursstellen_so_wenige_wie_noetig():
+    assert [lv._genau(s, k) for s, k in ((842, 11.63400), (53, 40.485001), (20, 106.24), (15, 153.9))] == [3, 3, 2, 2]
+
+
+def test_einstand_gesamt_und_gewinn_in_prozent(journal):
+    kauf(journal, "a", "crossover", "AAA.DE", 1, 10, 50.0, gebuehr=0.0)
+    e = erg_mit()
+    e.kurse_eur = {"AAA.DE": 55.0}
+    z = lv.buch_zeilen(e, journal, "crossover", True, buch_stand(e, journal, "crossover"), [])
+    assert any("Einstand gesamt EUR" in x and "G/V" in x for x in z)
+    assert "500,00  +10,0 %" in next(x for x in z if x.startswith("  AAA.DE"))
+
+
+def test_grund_ohne_vorschlag(journal):
+    e = erg_mit()                                          # Xetra 10.11.2026, NYSE 07.11.2026
+    e.fx = {"USD": 1.1}
+
+    def grund(b):
+        return lv.grund_ohne_vorschlag(e, journal, b)
+    assert grund("fundamental_a") == "kein Quartalsstichtag; Umschichtung erst mit dem Schluss vom 04.01.2027"
+    e.meldungen = [mld.info("fundamental_a: Quartalsstichtag; nicht kaufbar: AZO, 0 Vorschläge")]
+    assert grund("fundamental_a") == "Quartalsstichtag; nicht kaufbar: AZO"
+    assert "500,00 € reicht nicht" in grund("real") and grund("regime") == "noch keine Monatsbewertung"
+    e.regime = {"risiko_aus": True, "monat": "2026-10", "ticker": "SPYI.DE", "naechste_bewertung": date(2026, 11, 30)}
+    assert grund("regime") == "Risiko aus (Bewertung 2026-10), Bestand passt zum Zustand; nächste Bewertung am 30.11.2026"
+    assert grund("crossover") == "am Schluss vom 10.11.2026 kein Ausstieg ausgelöst, kein neuer Einstieg"
+    assert grund("momentum").endswith("nächste Monatsprüfung am 01.12.2026")
+    journal.zustand_nach_lauf("crossover", "2026-11-10", {}, {"positionen": {"AAA.DE": {"signal_tag": "2026-11-10", "kauf_tag": None}}})
+    assert "Einstiegssignal AAA.DE ohne Order" in grund("crossover")
+    e.befunde = {"crossover": ["AAA.DE: Schluss fehlt"]}
+    assert grund("crossover") == "Datenprüfung nicht bestanden, 1 Befund (siehe Zusammenfassung)"
+    e.gestoppt = "Abgleich"
+    assert grund("real") == "ganzer Lauf gestoppt, siehe oben"
+
+
+def test_alter_buchwert_mit_datum_und_us_tag(journal):
+    b = "fundamental_a"
+    kauf(journal, "a", b, "AAA", 1, 5, 100.0, "USD")
+    assert lv.alter_buchwert(journal, b) is None
+    journal.buchwert_speichern(b, "2026-12-22", 9893.76, 100.0)
+    journal.ereignis("tageslauf", "0 Vorschläge, Befunde in []; Xetra 22.12.2026, NYSE 21.12.2026")
+    journal.ereignis("tageslauf", f"0 Vorschläge, Befunde in ['{b}']; Xetra 22.12.2026, NYSE 22.12.2026")   # ohne Buchwert
+    e = erg_mit()
+    z = lv.buch_zeilen(e, journal, b, False, buch_stand(e, journal, b), [])
+    assert z[1] == "  ALT, nicht aktuell: letzter vollständiger Buchwert 9.893,76 €, Stand 22.12.2026 (US-Schlusskurse vom 21.12.2026)"
 
 
 # --- im Protokoll --------------------------------------------------------------------------------------------------------------

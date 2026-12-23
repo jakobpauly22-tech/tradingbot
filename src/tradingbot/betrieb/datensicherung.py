@@ -383,7 +383,7 @@ def im_tageslauf(erg, jetzt: datetime, konfig: dict, *, orte_=None, abfragen=_on
         hinweise += [mld.hinweis(x) for x in aus["erg"].hinweise] + ueberfaellig(ziel, konfig, jetzt)
         neu = unbekannte(daten, konfig)
         if neu:
-            erg.meldungen.append(mld.hinweis("Datensicherung: nicht eingeordnet (config/datensicherung.yaml): " + ", ".join(neu[:5])))
+            erg.meldungen.append(mld.hinweis("Datensicherung: nicht eingeordnet (config/datensicherung.yaml): " + ", ".join(neu[:5]), betrifft=neu))
     h = onedrive_hinweis(ordner, jetzt, konfig, abfragen=abfragen)
     hinweise += [mld.hinweis(h)] if h else []
     erg.datensicherung += hinweise

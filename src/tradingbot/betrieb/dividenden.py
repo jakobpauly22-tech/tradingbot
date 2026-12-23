@@ -353,7 +353,8 @@ def erwartete_dividenden(journal, buecher: list[str], heute: date, *, fenster_ta
             out.append({"ticker": ticker, "waehrung": waehrung or "EUR", "ex_tag": ex_tag, "satz": satz, "stueck": stueck,
                         "brutto": brutto, "netto": {q: round(brutto - round(brutto * q, 2), 2) for q in saetze}})
     if fehler and meldungen is not None:
-        meldungen.append(mld.hinweis("Erwartete Dividenden: Yahoo ohne Antwort für " + ", ".join(fehler[:10]) + (", …" if len(fehler) > 10 else "")))
+        meldungen.append(mld.hinweis("Erwartete Dividenden: Yahoo ohne Antwort für " + ", ".join(fehler[:10]) + (", …" if len(fehler) > 10 else ""),
+                                     betrifft=[str(x) for x in fehler]))
     return sorted(out, key=lambda x: (x["ex_tag"], x["ticker"]))
 
 

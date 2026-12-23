@@ -231,6 +231,8 @@ class Laufprotokoll:
         summen, inhalte = einstellungen_lesen()
         buecher = {b: buch_stand(e, j, b) for b in self._betrieb["buecher"]}
 
+        stellen = lv.fx_stellen(e, j, self._betrieb["buecher"])
+
         def teil(name, f):                                 # ein Fehler in einem Teil verdeckt die anderen nicht
             try:
                 self._teile[name] = f()
@@ -245,8 +247,8 @@ class Laufprotokoll:
             letzter, summen, {n: bereinigen(t, self._muster) for n, t in inhalte.items()}, frueherer_inhalt)
             + [f"Programm: {c}" for c in commits_seit(((letzter or {}).get("git") or {}).get("commit"), self._git.get("commit"))])
         for b, bk in self._betrieb["buecher"].items():
-            teil(f"BUCH {b}", lambda b=b, bk=bk: lv.buch_zeilen(e, j, b, bk.get("rolle") == "satellite", buecher[b], self._staende))
-        teil("DATENSTAND", lambda: lv.datenstand(e, j, self._betrieb, self._betriebsordner, self._sicherungsziel, self.beginn.date()))
+            teil(f"BUCH {b}", lambda b=b, bk=bk: lv.buch_zeilen(e, j, b, bk.get("rolle") == "satellite", buecher[b], self._staende, stellen))
+        teil("DATENSTAND", lambda: lv.datenstand(e, j, self._betrieb, self._betriebsordner, self._sicherungsziel, self.beginn.date(), stellen))
         self._stand_ablegen(summen, inhalte, buecher)
 
     @_nie_werfen
@@ -372,6 +374,6 @@ class Laufprotokoll:
         stand = {"version": STAND_VERSION, "lauf": self._lauf, "beginn": self.beginn.isoformat(timespec="seconds"), "protokoll": self.datei.name,
                  "gestoppt": bool(e.gestoppt), "git": self._git, "einstellungen": summen,
                  "xetra": None if e.xetra is None else str(e.xetra)[:10], "nyse": None if e.nyse is None else str(e.nyse)[:10],
-                 "fx": dict(e.fx), "meldungen": [[mld.art(m), str(m).strip()] for m in self._meldungen], "buecher": buecher}
+                 "fx": dict(e.fx), "meldungen": [lv.eintrag(m) for m in self._meldungen], "buecher": buecher}
         self._schreiber.auftrag(ordner / f"{self.datei.stem}.json",
                                 json.dumps(bereinigt(stand, self._muster), ensure_ascii=False, indent=1))
