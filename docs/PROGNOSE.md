@@ -824,8 +824,20 @@ Firma-Stichtage, nach Meldedatum, ohne Beträge anzusehen:
 
 - Grund: 22,5 % der Firmen melden einen Umsatz, aber keine Umsatzkosten nach unserer Begriffsliste, vor allem Versorger, Ölförderer, Kliniken und Kabelnetze. Die Liste wird
   nach dieser Zählung nicht erweitert, um die Grenze doch noch zu erreichen.
-- **ROIC leicht überschätzt:** Ob das investierte Kapital größer als 0 ist, war hier noch nicht geprüft. Diese Zählung folgt nach dem Abruf der Abschlüsse (E12), mit der
-  zweiten Regel oben.
+- Ob das investierte Kapital größer als 0 ist, war hier noch nicht geprüft; das folgt im nächsten Absatz.
+
+**Ergebnis der zweiten Regel (24.12.2026): ROIC bleibt.** `tools/prognose_v2_roic.py`, mit der Funktion aus `cashflow.py` und dem Wissensstand jedes Stichtags. Der
+Durchschnitt der 98 Stichtags-Quoten ist **90,0 %** (niedrigste 81,8 % am 01.03.2022, höchste 94,1 % am 01.03.2019), kein Stichtag liegt unter 80 %.
+
+| Lage am Stichtag | Firma-Stichtage | Firmen |
+| --- | --- | --- |
+| berechenbar | 25.956 | 631 |
+| investiertes Kapital nicht größer als 0 | 535 (1,9 %) | 40 |
+| EBIT, Eigenkapital oder langfristige Schulden fehlen | 1.328 | 63 |
+| kein Abschluss der letzten 15 Monate | 1.047 | 141 |
+
+- Eine Firma kann in mehreren Zeilen stehen. Die Quote liegt trotz der strengeren Bedingung etwas über den 89,4 % oben, weil dort nur eine Näherung über die gemeldeten
+  Begriffe gezählt wurde, hier rechnet die echte Funktion.
 - **Zu beachten:** ROIC und EBIT/EV nutzen dasselbe EBIT, die Gruppen Qualität und Bewertung hängen dadurch etwas enger zusammen als mit Gross Profitability.
 
 **Umsatz (Entscheidung Jakob 23.12.2026):** Es gilt der Umsatz aus der Umsatzzeile der Gewinn- und Verlustrechnung (Konzernsumme), nicht eine feste Reihenfolge der
@@ -1005,6 +1017,17 @@ Monatsenden fehlt der Wert.
   4. **Belegte Abspaltung ohne Eintrag** (8-K Punkt 2.01): Faktor aus dem ersten Tochterkurs und dem Verhältnis in den SEC-Unterlagen. Ist er nicht
      belegbar, fehlt das Label dieses Monats, und das Momentum fehlt, solange das Ereignis im Fenster liegt.
   5. Unklare Fälle entscheidet Jakob **vor** dem Einfrieren anhand einer Liste ohne Kurse.
+
+  **Zählung (24.12.2026, ohne die 21 unbrauchbaren Reihen; Fenster = 13 Monate vor dem ersten bis 1 Monat nach dem letzten Stichtag der Firma):**
+
+  | Faktor in der Quelle | Einträge | Firmen | davon im Fenster |
+  | --- | --- | --- | --- |
+  | gewöhnlicher Split (2:1, 3:2 und ähnlich) | 38 | 29 | 20 |
+  | umgekehrter Split | 25 | 25 | 8 |
+  | krumm (Abspaltung, Aktiendividende, Umbau) | 37 | 30 | 33 bei 26 Firmen |
+
+  Von der Regel betroffen sein können damit rund 36 von 677 Firmen: 26 mit krummem Faktor, 3 mit einer großen Ausschüttung und 7 mit gemeldeter
+  Abspaltung ohne Eintrag (Nachtrag (5)). Bei den gewöhnlichen und umgekehrten Splits ist nur Schritt 1 und 2 nötig.
 - **NetSuite (2 Firma-Stichtage) und Extraction Oil & Gas (32):** nicht im Test, nichts ersetzt. Extraction war eine Pleite, ihr Fehlen beschönigt. Grobe Obergrenze: Wäre
   sie im besten Fünftel (rund 58 Firmen) ganz wertlos geworden, kostete das über acht Jahre einmalig 1,7 %, also etwa 0,2 Prozentpunkte pro Jahr. Liegt das
   Ergebnis näher als das an der Hürde, steht im Urteil „mit Vorbehalt“.
@@ -1126,8 +1149,8 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
 | Teil | Quelle | Umfang | Stand 23.12.2026 |
 | --- | --- | --- | --- |
 | Meldungen: 10-Q, 10-K, 8-K mit Punkt 2.02 oder 2.01, Uhrzeit in New Yorker Zeit | gespeicherte Einreichungslisten | 686 CIK (677 Firmen und 9 alte CIK), ab 09/2015 | fertig: 40.460 Zeilen, 19.882 mit Punkt 2.02 von 670 Firmen |
-| Form 3, 4, 5 | Quartalsdatensätze der SEC | 41 Quartale ab 10/2014 (24 Monate vor dem ersten Stichtag, E5) | 35 fertig: 269.022 Einreichungen, 491.347 Geschäfte; 6 Dateien fehlen |
-| Abschlüsse | companyfacts | 686 CIK, Zeiträume ab 2012 (Vorgeschichte für SUE) | läuft nach dem Kursabruf an |
+| Form 3, 4, 5 | Quartalsdatensätze der SEC | 41 Quartale ab 10/2014 (24 Monate vor dem ersten Stichtag, E5) | fertig: 41 Quartale, 311.950 Einreichungen, 563.727 Geschäfte |
+| Abschlüsse | companyfacts | 686 CIK, Zeiträume ab 2012 (Vorgeschichte für SUE) | fertig am 24.12.: 686 von 686, keine Fehler |
 
 - **Tresor:** Alles endet nach Meldedatum am 31.12.2024; der Code schneidet vor der Ablage ab und verweigert ein späteres Ende. Daten vor 10/2016 sind nur Vorgeschichte, für
   2012–2016 wird nichts gerechnet.
@@ -1135,7 +1158,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
   werden in Stücken gelesen.
 - **Fortsetzbar und nachprüfbar:** Vorhandenes wird übersprungen. Je Abruf stehen Zeit und SHA-256 der Originaldatei im Protokoll.
 - **Zeitpunkt:** Der Abruf wartet auf die Sperrdatei des Ablaufs vom 23.12. und beginnt erst, wenn Kursabruf, Messung und Kurszählung beendet sind.
-- **Danach, nur zählen:** investiertes Kapital nicht größer als 0 (E3); vergleichbares Vorjahr (E3); Splits und Abspaltungen (E7).
+- **Danach, nur zählen:** investiertes Kapital nicht größer als 0 (E3, erledigt 24.12.); Splits und Abspaltungen (E7, erledigt 24.12.); vergleichbares Vorjahr (E3, offen).
 
 ### E13. Entscheidungen und offene Punkte
 
@@ -1152,14 +1175,14 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
 | 9 | Vergleich der Kursreaktion | Durchschnitt der mittelgroßen Firmen |
 | 10 | Aktienausgabe | je Geschäftsjahr |
 | 11 | Grundentscheidungen vom 22.12. | nachgetragen in E1, kein Widerspruch |
-| 12 | Qualität | ROIC statt Gross Profitability; ROIC unter 80 %: nur Piotroski und Accruals |
+| 12 | Qualität | ROIC statt Gross Profitability; ROIC unter 80 %: nur Piotroski und Accruals. Gezählt 24.12.: 90,0 %, ROIC bleibt |
 | 15 | Umsatz | Umsatzzeile der Gewinn- und Verlustrechnung statt fester Reihenfolge der Begriffe (E3) |
 
 **Noch offen vor dem Einfrieren:**
 
 | Nr. | Frage | Empfehlung |
 | --- | --- | --- |
-| 6 | Regel für Splits und Abspaltungen | nach der Zählung |
+| 6 | Regel für Splits und Abspaltungen | Regel aus E7 übernehmen (rund 36 Firmen betroffen) |
 | 13 | Vorwärtsprotokoll: eine einzige Auswertung nach 36 Stichtagen (E11)? | Ja |
 | 14 | „Der Markt“ in Stufe 2: MSCI ACWI IMI in Euro? | Ja, Hauptmaßstab des Projekts |
 | 16 | Piotroski: Vorjahr aus demselben Jahresbericht (E3)? | nach der Zählung |
