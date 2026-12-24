@@ -204,3 +204,33 @@ Jakob hat den Abschnitt in der vorhandenen Flex-Abfrage ergänzt (Summary, mit M
 - **Einordnung:** Für gehaltene US-Titel ist Mark Price in dieser Stichprobe der amtliche Schluss. IBKR ist ein anderer Anbieter als Tiingo;
   woher IBKR den Schlusskurs bezieht, ist nicht dokumentiert. Offen: ab wann nachts der Vortag enthalten ist (Messung ab 22:50 Uhr) und
   Titel, die nicht gehalten werden.
+
+## Nachtrag 24.12.2026, 01:15 Uhr: Messung, Kopfwert von Yahoo, Vorschlag
+
+**Messung am 23.12. (alle 15 Minuten, 34 gehaltene US-Titel):**
+
+| Quelle | Schluss vom 23.12. da |
+| --- | --- |
+| Yahoo, Tageskurs | 34 von 34 ab der ersten Messung um 22:02 Uhr |
+| Tiingo, Tagesschluss (nur ABBV) | zwischen 22:31 und 22:46 Uhr |
+| Tiingo, Sammelabruf | 1 um 23:01, 16 um 23:16, 18 um 23:31, alle 34 ab 23:47 Uhr |
+| IBKR Flex-Bericht | um 01:12 Uhr noch nicht, reicht bis 22.12. |
+
+- Geprüft wurde bei Yahoo nur, ob ein Wert da ist, nicht ob er um 22:02 Uhr schon endgültig war. Es ist ein einzelner Abend; am 22.12. fehlten die
+  Schlüsse ganz.
+- **Empfehlung für den 04.01.2027: Start um 22:20 Uhr.** 22:15 Uhr reichte an diesem Abend, die fünf Minuten sind Abstand zur Sperre „ZU FRÜH“.
+
+**Prüfung b: Kopfwert der Kursabfrage bei Yahoo** (24.12., 01:13 Uhr, nach US-Schluss): bei 34 von 34 Titeln auf den Cent gleich dem Tageskurs,
+Zeitstempel 16:00 bis 16:03 Uhr New York. Der Sammelabruf von Tiingo (00:47 Uhr) stimmt ebenfalls bei 34 von 34 auf den Cent.
+**Nicht geprüft:** ob der Kopfwert stimmt, wenn der Tageskurs fehlt. An diesem Abend fehlte keiner, das geht erst bei der nächsten Lücke.
+Nach der nächsten US-Eröffnung (15:30 Uhr) zeigt der Kopfwert den laufenden Kurs und taugt nicht mehr.
+
+**Prüfung c: Vorschlag für den 04.01.2027 (nicht eingebaut)**
+
+| Titel | Bestätigung des Tiingo-Schlusses (höchstens 0,05 %) | Bleibt offen |
+| --- | --- | --- |
+| gehalten | Yahoo-Kopfwert; sonst Mark Price aus dem Flex-Bericht | Flex kommt frühestens nachts |
+| vorgeschlagen, nicht gehalten | nur Yahoo-Kopfwert | fehlt auch er, bleibt der Titel ungeprüft und wird nicht eingetragen |
+
+- Der Kopfwert müsste zwischen US-Schluss und 15:30 Uhr des Folgetags mit Zeitstempel gespeichert werden, am einfachsten im Tageslauf, wenn der Tageskurs fehlt.
+- Gültig nur mit Zeitstempel ab 16:00 Uhr New York am gesuchten Handelstag (an verkürzten Tagen ab 13:00 Uhr). Freigabe je Tag durch Jakob wie entschieden.

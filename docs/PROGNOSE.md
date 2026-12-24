@@ -676,6 +676,50 @@ Kurse oder Renditen wurden dafür nicht angesehen.
 - NetSuite und Extraction bleiben als fehlend ausgewiesen, nichts wird ersetzt. Extraction ist eine Pleite: Ihr Fehlen beschönigt
   Ergebnisse von Version 2 und ist dort zu nennen.
 
+## Nachtrag 24.12.2026 (5): Kursabruf fertig, 19 Tiingo-Reihen unbrauchbar
+
+Nur Zählungen, keine Kurse oder Renditen. Alle 672 Reihen sind abgerufen (444 Yahoo, 228 Tiingo).
+
+| Quelle | Firma-Stichtage | mit Kurs | Reihe beginnt später | schon beendet | Lücke |
+| --- | --- | --- | --- | --- | --- |
+| Yahoo | 21.638 | 21.638 | 0 | 0 | 0 |
+| Tiingo, wie gezählt | 7.175 | 6.141 | 694 | 335 | 5 |
+
+**Ursache der Tiingo-Lücken: neu vergebene Kürzel.** Die Titelliste von Tiingo nennt den alten Inhaber mit Zeitraum, der Abruf unter dem Kürzel
+liefert aber nur den heutigen (S ist heute SentinelOne, SIX und PINC sind ETFs). Die Zeitraumprüfung im Plan sah nur die Liste, nicht die Antwort.
+
+| Befund | Reihen | Firmen |
+| --- | --- | --- |
+| Antwort leer | 18 (655 Firma-Stichtage) | WR, S, SIX, USG, WOOF, GPOR, WOLF, DO, ULTI, RGC, MIC, PAY, XPRO, PINC, INOV, PS, BEPC, INFA |
+| **Falsche Firma** | 1 (23) | P: Pandora hat die Kurse von Pure Storage. Die Zählung oben führt sie als „mit Kurs“. |
+| Reihe viel zu kurz | 2 (47) | WLL erst ab 09/2020 (neue Aktie nach der Insolvenz), KLG nur bis 02.10.2023 (Ursache offen) |
+
+- **Umfang:** 697 von 28.866 Firma-Stichtagen (2,4 %, gezählt bis zum Handelsende laut Liste). Höchstens 5,4 % an einem Stichtag (01.08.2017),
+  **an 43 von 98 Stichtagen mehr als 2 %. Damit greift die Stopp-Regel aus E7.** NetSuite und Extraction kommen noch hinzu.
+- Von den 12 Firmen aus Nachtrag (4) sind GPOR und WOLF weiter ohne Kurse.
+- **Geprüft:** Bei den übrigen 207 Reihen passen Anfang und Ende zum Plan, zur Abmeldung oder zum Handelsbeginn, bei BUFF fehlt das erste Jahr (Beginn 20.10.2016).
+- **Version 1 und der Fundamental-Rücktest:** Dort prüft `daten/kursquellen.py` den Zeitraum der Antwort, mit Tests zu neu vergebenen Kürzeln.
+- **Weg zu den richtigen Reihen:** Tiingo führt je Aktie eine feste Kennung (permaTicker). Die Suche findet sie für die meisten Firmen.
+  **Test an Sprint gelungen:** 1.154 Handelstage vom 01.09.2015 bis 01.04.2020, genau der Zeitraum aus dem Plan. Offen sind die Kennungen für VCA, USG, Premier,
+  Frank's (XPRO), Brookfield Renewable Corp und Macquarie: Die Namenssuche fand dort keinen eindeutigen Eintrag. KLG und Pandora sind noch nicht gesucht.
+- **Noch nicht abgerufen:** Der eigene Zähler steht bei 450 von 450 erlaubten Titeln; 50 weitere sind Reserve für den Betrieb. Ob die Kennung bei
+  schon gezählten Kürzeln als neuer Titel zählt, ist nicht belegt.
+
+**Abgänge** (letzter Kurs gegen Abmeldung, ohne die Fälle oben noch nicht neu gezählt): 126 von 133 Übernahmen am selben Tag, 2 ein bis fünf
+Handelstage davor, 5 ohne passende Abmeldung in 45 Tagen; Pleiten 4 am selben Tag, 12 ohne Abmeldung in 45 Tagen, 1 über fünf Tage; unbekannt 3; nach 2024: 57.
+**Handelbarkeit:** 47 von 27.823 Firma-Stichtagen haben keine 60 Handelstage.
+
+**Abspaltungen und Splits:** 27 Firmen melden eine vollzogene Abspaltung (8-K Punkt 2.01). In der verwendeten Quelle stehen sie so:
+
+| Eintrag in der Quelle | Firmen |
+| --- | --- |
+| krummer Split-Faktor | 15 |
+| glatter Split-Faktor | 2 |
+| Ausschüttung über 10 % des Kurses | 3 |
+| nichts | 7 (Armstrong World, Computer Sciences, Integra, Clear Channel Outdoor, LogMeIn, Alkermes, CommerceHub) |
+
+Weitere 22 krumme Faktoren haben keinen solchen Beleg (umgekehrter Split, Aktiendividende, Umbau oder Abspaltung ohne 8-K). Sie sind einzeln über die Aktienzahl zu klären.
+
 ## Entwurf Version 2 (23.12.2026): Festlegung des Tests – **ENTWURF, NICHT EINGEFROREN**
 
 Grundlage: Entscheidungen Jakob vom 23.12.2026 in der letzten Fassung (sechs Gruppen, Hürden, Folgen) und das Universum aus den
@@ -954,7 +998,7 @@ Monatsenden fehlt der Wert.
   weiterlaufen, auch außerbörslich, gelten diese bis e′, ohne zusätzlichen Abschlag. Der Erlös liegt bis e′ als Kasse ohne Zins.
 - **Insolvenz mit neuer Aktie:** zwei Reihen, nie eine Rendite über den Bruch. Für die alte gilt die Abgangsregel. Die Teilung in zwei Gattungen
   (Lions Gate) ist keine Pleite: letzter Kurs ohne Abschlag.
-- **Splits und Abspaltungen, die nur eine Quelle führt [Vorschlag, Zahlen folgen nach dem Kursabruf]:**
+- **Splits und Abspaltungen, die nur eine Quelle führt [Vorschlag, Zahlen in Nachtrag (5)]:**
   1. Es entscheidet die Aktienzahl aus den SEC-Berichten vor und nach dem Ereignis: Verhältnis gleich Faktor = Split; unverändert = Abspaltung.
   2. **Split:** Reihe mit dem Faktor bereinigen, egal welche Quelle ihn führt.
   3. **Abspaltung:** Der Wert der Tochter ist Ertrag des Aktionärs, D = P_{t−1} · (1 − 1/f), am Ex-Tag reinvestiert, für Label und Momentum gleich.
