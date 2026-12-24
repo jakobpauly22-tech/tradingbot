@@ -214,8 +214,10 @@ Jakob hat den Abschnitt in der vorhandenen Flex-Abfrage ergänzt (Summary, mit M
 | Yahoo, Tageskurs | 34 von 34 ab der ersten Messung um 22:02 Uhr |
 | Tiingo, Tagesschluss (nur ABBV) | zwischen 22:31 und 22:46 Uhr |
 | Tiingo, Sammelabruf | 1 um 23:01, 16 um 23:16, 18 um 23:31, alle 34 ab 23:47 Uhr |
-| IBKR Flex-Bericht | um 01:12 Uhr noch nicht, reicht bis 22.12. |
+| IBKR Flex-Bericht | zwischen 05:29 und 06:29 Uhr am 24.12. (stündlich geprüft; um 05:29 Uhr noch bis 22.12., um 06:29 Uhr bis 23.12.) |
 
+- Beim Flex-Bericht wurde nur sein Enddatum geprüft, nicht ob die Mark Prices vom 23.12. vollständig darin stehen. Ein einzelner Tag; die offene
+  Frage oben, ab wann der Vortag enthalten ist, ist damit für den 24.12. beantwortet.
 - Geprüft wurde bei Yahoo nur, ob ein Wert da ist, nicht ob er um 22:02 Uhr schon endgültig war. Es ist ein einzelner Abend; am 22.12. fehlten die
   Schlüsse ganz.
 - **Empfehlung für den 04.01.2027: Start um 22:20 Uhr.** 22:15 Uhr reichte an diesem Abend, die fünf Minuten sind Abstand zur Sperre „ZU FRÜH“.
@@ -229,7 +231,7 @@ Nach der nächsten US-Eröffnung (15:30 Uhr) zeigt der Kopfwert den laufenden Ku
 
 | Titel | Bestätigung des Tiingo-Schlusses (höchstens 0,05 %) | Bleibt offen |
 | --- | --- | --- |
-| gehalten | Yahoo-Kopfwert; sonst Mark Price aus dem Flex-Bericht | Flex kommt frühestens nachts |
+| gehalten | Yahoo-Kopfwert; sonst Mark Price aus dem Flex-Bericht | Flex kam am 24.12. erst zwischen 05:29 und 06:29 Uhr, also nicht am selben Abend |
 | vorgeschlagen, nicht gehalten | nur Yahoo-Kopfwert | fehlt auch er, bleibt der Titel ungeprüft und wird nicht eingetragen |
 
 - Der Kopfwert müsste zwischen US-Schluss und 15:30 Uhr des Folgetags mit Zeitstempel gespeichert werden, am einfachsten im Tageslauf, wenn der Tageskurs fehlt.
