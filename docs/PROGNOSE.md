@@ -864,6 +864,34 @@ EQ_OFFER und SUE (E4)?
   - Zusätzlich gezählt: Begriffswechsel, Vorjahr fehlt im Bericht, 8-K mit Punkt 2.01 (Kauf oder Verkauf abgeschlossen) in den 15 Monaten vor dem Bericht.
 - Entschieden wird nach dieser Zählung durch Jakob, vor dem Einfrieren, nie nach einem Ergebnis.
 
+**Ergebnis der Zählung (24.12.2026):** 2.878 Firmenjahre von 656 Firmen; bei 21 Firmen gibt es kein vergleichbares Jahrespaar. Ein erster Aufruf brach vor jeder Ausgabe
+mit einem Technikfehler ab (Firmen ohne Jahrespaar), behoben mit Test; Regel und Schwellen blieben unverändert.
+
+| Mindestens ein Posten weicht ab um mehr als | Firmenjahre | Firmen | Firma-Stichtage | davon Firmenjahre mit 8-K zu Kauf oder Verkauf |
+| --- | --- | --- | --- | --- |
+| 1 % | 482 (16,7 %) | 324 | 4.404 (15,3 %) | 150 |
+| **5 %** | **287 (10,0 %)** | **208** | **2.690 (9,3 %)** | **111** |
+| 10 % | 206 (7,2 %) | 157 | 1.970 (6,8 %) | 94 |
+
+| Posten des Vorjahres | verglichen | über 5 % | davon anderer Begriff | Vorjahr nicht im Bericht |
+| --- | --- | --- | --- | --- |
+| Umsatz | 2.601 | 122 | 27 | 4 |
+| Umsatzkosten | 1.883 | 88 | 14 | 7 |
+| Bruttoergebnis (gemeldet) | 1.431 | 60 | 0 | 1 |
+| Umlaufvermögen | 2.624 | 71 | 0 | 2 |
+| Kurzfristige Verbindlichkeiten | 2.623 | 38 | 0 | 2 |
+| Jahresüberschuss | 2.691 | 66 | 10 | 9 |
+| Langfristige Finanzschulden | 2.087 | 52 | 31 | 146 |
+| Bilanzsumme | 2.701 | 21 | 0 | 1 |
+
+- **Die Bilanzsumme von vor zwei Jahren steht nur in 581 von 2.878 Berichten (20 %).** ΔROA, ΔLEVER und ΔTURN brauchen sie. Dort stünde sonst ein angepasster Zähler über einem
+  nicht angepassten Nenner.
+- Gezählt sind Abweichungen der Posten, nicht wie oft ein Signal dadurch kippt. Das wäre schon ein Merkmalswert.
+- **Empfehlung (Entscheidung Jakob offen): ja, aber nur für ΔMARGIN und ΔLIQUID.** Beide brauchen nur Posten, deren Vorjahr im selben Bericht steht. ΔROA, ΔLEVER und ΔTURN
+  bleiben bei den zuerst gemeldeten Werten. Fehlt ein Vorjahreswert im Bericht, gilt für das ganze Signal die heutige Regel, mit Vermerk und Zählung.
+- **Nachteil der Empfehlung:** Bei ΔTURN und ΔROA zählen Käufe und Verkäufe von Sparten weiter als Wachstum oder Schrumpfung (Fall TKO). Und Piotroski weicht von
+  Fundamental A und B ab, bis die Regel dort eigens geprüft ist.
+
 **Bewertung (Entscheidung Jakob): je ein Drittel** Rang E/P, Rang EBIT/EV und Rang FCF Yield je Vergleichsgruppe.
 
     FCF Yield = (operativer Cashflow − Investitionen) / Marktwert des Eigenkapitals am Stichtag
@@ -1158,7 +1186,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
   werden in Stücken gelesen.
 - **Fortsetzbar und nachprüfbar:** Vorhandenes wird übersprungen. Je Abruf stehen Zeit und SHA-256 der Originaldatei im Protokoll.
 - **Zeitpunkt:** Der Abruf wartet auf die Sperrdatei des Ablaufs vom 23.12. und beginnt erst, wenn Kursabruf, Messung und Kurszählung beendet sind.
-- **Danach, nur zählen:** investiertes Kapital nicht größer als 0 (E3, erledigt 24.12.); Splits und Abspaltungen (E7, erledigt 24.12.); vergleichbares Vorjahr (E3, offen).
+- **Danach, nur zählen:** investiertes Kapital nicht größer als 0 (E3, erledigt 24.12.); Splits und Abspaltungen (E7, erledigt 24.12.); vergleichbares Vorjahr (E3, erledigt 24.12.).
 
 ### E13. Entscheidungen und offene Punkte
 
@@ -1185,7 +1213,7 @@ Vollständige Liste, gezählt in `daten/prognose/varianten.csv`. Was hier fehlt,
 | 6 | Regel für Splits und Abspaltungen | Regel aus E7 übernehmen (rund 36 Firmen betroffen) |
 | 13 | Vorwärtsprotokoll: eine einzige Auswertung nach 36 Stichtagen (E11)? | Ja |
 | 14 | „Der Markt“ in Stufe 2: MSCI ACWI IMI in Euro? | Ja, Hauptmaßstab des Projekts |
-| 16 | Piotroski: Vorjahr aus demselben Jahresbericht (E3)? | nach der Zählung |
+| 16 | Piotroski: Vorjahr aus demselben Jahresbericht (E3)? | Ja, aber nur bei ΔMARGIN und ΔLIQUID (gezählt 24.12.: 10,0 % der Firmenjahre über 5 %) |
 
 ### E14. Liste für Version 3 (nicht in Version 2, nichts davon wird mitgerechnet)
 

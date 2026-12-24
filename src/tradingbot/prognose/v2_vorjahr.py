@@ -84,6 +84,8 @@ def vergleiche(t: pd.DataFrame, grenzen: tuple[float, ...]) -> pd.DataFrame:
 
 def geltendes_jahr(jahre: pd.DataFrame, stichtag, monate: int = 15):
     """Jüngstes Geschäftsjahr (Spalten ende, bericht), dessen Bericht vor dem Stichtag gemeldet und dessen Ende höchstens `monate` alt ist."""
+    if jahre.empty:                                          # ohne Zeilen fehlt der Datumstyp
+        return None
     d = pd.Timestamp(stichtag)
     g = jahre[(jahre["bericht"] + pd.Timedelta(days=1) <= d) & (jahre["ende"] >= d - pd.DateOffset(months=monate))]
     return None if g.empty else g["ende"].max()

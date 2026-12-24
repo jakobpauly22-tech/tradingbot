@@ -64,3 +64,7 @@ def test_geltendes_jahr_erst_nach_dem_meldetag_und_hoechstens_15_monate_alt():
     assert vj.geltendes_jahr(j, "2022-02-20") == pd.Timestamp("2020-12-31")
     assert vj.geltendes_jahr(j, "2022-02-21") == pd.Timestamp("2021-12-31")
     assert vj.geltendes_jahr(j, "2023-06-30") is None
+
+def test_firma_ohne_jahrespaar_hat_kein_geltendes_jahr():
+    e = vj.vergleiche(vj.zeilen(_fakten(Revenues=[_w(2020, 2021, 100.0)]), BEGRIFFE, BIS), GRENZEN)
+    assert e.empty and vj.geltendes_jahr(e[["ende", "bericht"]].drop_duplicates(), "2021-06-01") is None
